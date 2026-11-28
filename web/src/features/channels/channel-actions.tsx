@@ -136,14 +136,13 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
   return <>
     <div className="action-row">
       <button type="button" className="secondary" disabled={startDisabled} onClick={() => { void run('start'); }}>{t('channelAction.login')}</button>
-      <button type="button" className="secondary" disabled>{t('channelAction.pair')}</button>
       <button type="button" className="secondary danger" disabled={!session || pending || readingStep || !login || !connected || Boolean(progress?.operation) || phase === 'uncertain'} onClick={() => { if (window.confirm(t('channelAction.confirmLogout'))) void run('logout'); }}>{t('channelAction.logout')}</button>
       {channel.pairedUser && <button type="button" className="secondary danger" disabled={pending} onClick={() => { if (window.confirm(t('channelAction.confirmUnpair'))) void run('unpair'); }}>{t('channelAction.unpair')}</button>}
       <button type="button" className="secondary danger" disabled>{t(channel.voiceVerified ? 'channelAction.unverify' : 'channelAction.verify')}</button>
     </div>
     {!login && <p>{t('channelAction.loginUnavailable')}</p>}
     {login && !connected && <p role="status">{t('channelAction.socketRequired')}</p>}
-    <p>{t('channelAction.pairVoiceUnavailable')}</p>
+    <p>{t('channelAction.voiceUnavailable')}</p>
     {phase === 'uncertain' ? <p role="alert" className="form-error">{t('channelAction.submitUnknown')}</p> : <ErrorMessage error={error}/>}
     {missedPrompt && <p role="status">{t('channelAction.loginRecovery')}</p>}
     {phase === 'waiting' && <p role="status">{t('channelAction.waitingStep')}</p>}

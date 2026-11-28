@@ -22,18 +22,29 @@ class SmsPartsSourceTest(unittest.TestCase):
         self.assertEqual(body.count("require("), 2)
         self.assertNotIn("it.receivedAt", body)
 
-    def test_receiver_persists_before_notifying_without_starting_the_gateway(self):
+    def test_receiver_only_requests_cold_start_after_a_committed_unhandled_event(self):
         app = ANDROID / "app/src/main/kotlin/io/voipgw/gateway"
         receiver = (app / 'sms/SmsReceiver.kt').read_text(encoding='utf-8')
         hook = (app / 'core/OutboxWake.kt').read_text(encoding='utf-8')
+        outbox = (app / 'core/Outbox.kt').read_text(encoding='utf-8')
+        cold = (app / 'sms/InboundSmsWake.kt').read_text(encoding='utf-8')
         stages = ('extras.get("pdus")', 'for (raw in pdus)', 'SmsParts.assemble(parts)',
-                  'Outbox.shared(context).enqueue("sms.received", payload.toString())', 'OutboxWake.notifyCommitted()')
+                  'Outbox.shared(context).enqueueInboundSms(payload.toString())', 'OutboxWake.notifyCommitted()',
+                  'if (!signalled) InboundSmsWake.request(context, committed)')
         positions = [receiver.index(stage) for stage in stages]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn('put("subId", JSONObject.NULL)', receiver)
+        self.assertIn('observation.subId ?: JSONObject.NULL', receiver)
         for unsupported in ('startService(', 'startForegroundService(', 'GatewayStart'):
             self.assertNotIn(unsupported, receiver)
             self.assertNotIn(unsupported, hook)
+        enqueue = outbox.partition('private fun enqueueCommitted(')[2].partition('internal fun hasPendingInboundSms(')[0]
+        proof = ('db.insertOrThrow("outbox"', 'db.setTransactionSuccessful()', 'db.endTransaction()',
+                 'return CommittedEvent(id, committedBindingId)')
+        self.assertEqual([enqueue.index(step) for step in proof], sorted(enqueue.index(step) for step in proof))
+        self.assertIn('id = ? AND binding_id = ? AND type =', outbox)
+        self.assertIn('val bindingId = committed.bindingId ?: return', cold)
+        self.assertIn('Credentials(app).fence.startBindingId() != bindingId', cold)
+        self.assertIn('currentConsent(context.applicationContext, bindingId) == grant.consent && outbox.hasPendingInboundSms(bindingId, id)', cold)
 
     def test_model_large_gap_order_and_rejections(self):
         parts = [("sender", "first", 2**63 - 1), ("sender", " second", -(2**63)), ("sender", " third", 0)]

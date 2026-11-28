@@ -6,7 +6,7 @@ import {SimRateLimiter} from '../src/sms/state.js';
 
 afterEach(()=>vi.useRealTimers());
 const deferred=<T>()=>{let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>resolve=r);return {promise,resolve};};
-const row=(simId:string,i:number,createdAt=i):DispatchRecord=>({id:simId+i,simId,deviceId:'device',createdAt,slot:simId==='a'?0:1,subId:null,to:'synthetic',body:'synthetic'});
+const row=(simId:string,i:number,createdAt=i):DispatchRecord=>({id:simId+i,simId,origin:'admin',deviceId:'device',createdAt,slot:simId==='a'?0:1,subId:null,to:'synthetic',body:'synthetic'});
 const ids=(tasks:QueuedSms[])=>tasks.map(t=>t.id);
 
 it('queries a FIFO page plus lookahead for each active SIM without a global head-of-line limit',async()=>{
@@ -16,7 +16,7 @@ it('queries a FIFO page plus lookahead for each active SIM without a global head
   const page=await repo.queued('device');
   expect(query.mock.calls[0]![0]).toContain('JOIN LATERAL');
   expect(query.mock.calls[0]![0]).toMatch(/m.sim_id=s.id[\s\S]*ORDER BY q.created_at,q.id LIMIT \$2/);
-  expect(query.mock.calls[0]![1]).toEqual(['device',SMS_QUEUE_PER_SIM+1]);
+  expect(query.mock.calls[0]![1]).toEqual(['device',SMS_QUEUE_PER_SIM+1,null]);
   expect(page).toHaveLength(SMS_QUEUE_PER_SIM+1);
   expect(page.filter(t=>t.moreForSim).map(t=>t.id)).toEqual(['a'+(SMS_QUEUE_PER_SIM-1)]);
   expect(page.at(-1)?.id).toBe('b0');

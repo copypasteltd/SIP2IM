@@ -1,4 +1,5 @@
 .toolchain/
+.dsh-ops/
 evidence/
 node_modules/
 **/node_modules/
@@ -18,6 +19,8 @@ release/
 
 # Never commit local live data, archives or signing and authentication material.
 *.tgz
+*.tar.gz
+voip-gateway-*.tar.gz.sha256
 *.zip
 *.apk
 *.aab
@@ -34,6 +37,9 @@ release/
 local.properties
 *.session-wal
 *.session-shm
+telegram.session.json
+telegram.session.next
+telegram.lock
 *.sqlite-wal
 *.sqlite-shm
 *.sqlite3-wal

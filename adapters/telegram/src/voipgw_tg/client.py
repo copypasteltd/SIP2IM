@@ -1,7 +1,9 @@
 """Core IPC client. A lost ACK is unknown and is never replayed."""
 import asyncio
 import json
+import os
 import re
+import socket
 import struct
 from collections import OrderedDict
 from contextvars import ContextVar
@@ -52,7 +54,10 @@ def validate(message: Any) -> bool:
         return p.get('ok') is False and isinstance(error, str) and error in _ACK_ERRORS
     if kind in ('account.login', 'account.logout'): return True
     if kind == 'account.login.submit': return p.get('step') in ('qr', 'phone', 'code', 'password') and isinstance(p.get('value'), str)
-    if kind == 'message.send': return isinstance(p.get('userId'), str) and isinstance(p.get('text'), str)
+    if kind == 'message.send':
+        return (isinstance(p.get('userId'), str) and isinstance(p.get('text'), str)
+                and ('accountId' not in p or isinstance(p['accountId'], str))
+                and ('notificationKind' not in p or p['notificationKind'] in ('sms', 'alert')))
     if kind == 'call.hangup': return isinstance(p.get('callId'), str) and bool(_CALL_ID.fullmatch(p['callId']))
     if kind == 'call.dial': return isinstance(p.get('callId'), str) and bool(_CALL_ID.fullmatch(p['callId'])) and isinstance(p.get('userId'), str) and type(p.get('audioChannel')) is int and 0 <= p['audioChannel'] <= 255
     return False
@@ -74,8 +79,11 @@ class _PendingAck:
 
 class AdapterClient:
     def __init__(self, socket_path: str, handler: Handler = unsupported, ack_timeout: float = 10.0,
-                 *, clock: Callable[[], float] | None = None) -> None:
+                 *, clock: Callable[[], float] | None = None, require_owner_peer: bool = False) -> None:
+        if require_owner_peer and (not hasattr(socket, 'SO_PEERCRED') or not hasattr(os, 'geteuid')):
+            raise OSError('Telegram persistent mode requires a verifiable local IPC peer')
         self.socket_path = socket_path
+        self.require_owner_peer = require_owner_peer
         self.startup_provider = None
         self.handler = handler
         self.ack_timeout = ack_timeout
@@ -83,6 +91,7 @@ class AdapterClient:
         self.pending: dict[str, _PendingAck] = {}
         self.recent: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self.writer: asyncio.StreamWriter | None = None
+        self._owner_writer: asyncio.StreamWriter | None = None
         self.inflight: dict[str, asyncio.Task[dict[str, Any]]] = {}
         self.dispatches: set[asyncio.Task[None]] = set()
         self.ready_at: float | None = None
@@ -125,6 +134,14 @@ class AdapterClient:
         else:
             entry.drained = True
             self._finish_if_ready(msg_id, entry)
+
+    def text_scope(self) -> asyncio.StreamWriter | None:
+        """Return the exact same-UID IPC connection after its startup ACKs."""
+        writer, owner = self.writer, _HANDLER_WRITER.get()
+        if (writer is not None and writer is self._owner_writer and self.ready_at is not None
+                and (owner is None or owner is writer) and not writer.is_closing()):
+            return writer
+        return None
 
     async def send(self, message: dict[str, Any]) -> dict[str, Any]:
         owner = _HANDLER_WRITER.get()
@@ -256,6 +273,8 @@ class AdapterClient:
             # Close admission for this writer before awaiting child cleanup.
             if self.writer is writer:
                 self.writer = None
+            if self._owner_writer is writer:
+                self._owner_writer = None
             for msg_id, entry in list(self.pending.items()):
                 if entry.writer is writer:
                     self._fail_pending(msg_id, entry, ConnectionError('disconnected; outcome unknown'))
@@ -268,12 +287,30 @@ class AdapterClient:
             writer.close()
             await writer.wait_closed()
 
+    async def _verify_peer(self, writer: asyncio.StreamWriter) -> None:
+        if not self.require_owner_peer:
+            return
+        try:
+            peer = writer.get_extra_info('socket')
+            if peer is None or peer.family != socket.AF_UNIX:
+                raise ConnectionError('local IPC peer unavailable')
+            credentials = peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('=iII'))
+            _, uid, _ = struct.unpack('=iII', credentials)
+            if uid != os.geteuid():
+                raise ConnectionError('unexpected local IPC peer owner')
+            self._owner_writer = writer
+        except (OSError, ValueError, struct.error):
+            writer.close()
+            await writer.wait_closed()
+            raise ConnectionError('Telegram IPC peer could not be confirmed') from None
+
     async def run(self) -> None:
         delay = 1.0
         while True:
             self.ready_at = None
             try:
                 reader, writer = await asyncio.open_unix_connection(self.socket_path)
+                await self._verify_peer(writer)
                 await self.connected(reader, writer)
             except (OSError, EOFError, asyncio.IncompleteReadError, asyncio.TimeoutError, ValueError, ConnectionError):
                 pass

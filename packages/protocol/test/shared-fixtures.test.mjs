@@ -24,6 +24,14 @@ test('shared call.reject vectors preserve optional generation and reject bad IDs
   }
 });
 
+test('shared command ingress vectors agree on valid v1 message shapes', () => {
+  for (const [name,,valid,json] of rows('device/command-ingress.tsv')) {
+    const frame = JSON.parse(json);
+    if (valid === 'true') assert.deepEqual(parseDeviceMessage(frame, 'command'), frame, name);
+    else assert.throws(() => parseDeviceMessage(frame, 'command'), undefined, name);
+  }
+});
+
 test('shared media vectors encode and decode exact v1 bytes', () => {
   for (const [name, valid, headerHex, sampleHex, samples, format, flags, seq, captureTs] of rows('media-v1.tsv')) {
     assert.ok(['true', 'false'].includes(valid), name);

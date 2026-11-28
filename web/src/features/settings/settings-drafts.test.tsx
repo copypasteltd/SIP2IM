@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import { useSession } from '../../stores/session';
 import { Form, SettingsPage } from './settings';
 
 const initial = {smsForward:false,smsRatePerMin:10,heartbeatSec:30,offlineAfterSec:90,botLocale:'en' as const,defaultDeviceId:null,inboundRingTimeoutSec:20,outboundUserAnswerTimeoutSec:15,outboundCalleeAnswerTimeoutSec:30,outboundCallbackRingTimeoutSec:30,alertPushIntervalSec:1800,earlyMediaThresholdDbfs:-50};
-afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+beforeEach(() => { useSession.getState().setSession({ token: 'synthetic-settings-draft', username: 'fixture', expiresAt: Date.now() + 60_000 }); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); useSession.getState().setSession(null); });
 async function setup() {
   await i18n.changeLanguage('en');
   const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
@@ -89,7 +91,7 @@ it('reports a committed write with unconfirmed effects separately',async()=>{
   fetcher.mockResolvedValueOnce(new Response(JSON.stringify({error:{code:'SETTINGS_WRITE_COMMITTED_EFFECTS_UNKNOWN'}}),{status:503}));
   fireEvent.click(screen.getByLabelText('Forward messages'));
   fireEvent.click(saveButton('Message settings'));
-  expect(await screen.findByText(/settings were saved, but follow-up effects/i)).toBeInTheDocument();
+  expect((await screen.findByText(/server committed the changes, but follow-up effects could not be confirmed/i)).closest('[role="alert"]')).not.toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 it('reports an invalid request as rejected',async()=>{

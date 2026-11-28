@@ -23,7 +23,8 @@ def statements(source):
 
 
 V4_DDL = tuple(statements(section(OUTBOX, "private fun addBindingFence", "private fun addBindingReplay")))
-V5_DDL = tuple(statements(section(OUTBOX, "private fun addBindingReplay", "fun enqueue")))
+V5_DDL = tuple(statements(section(OUTBOX, "private fun addBindingReplay", "private fun addBindingRetirement")))
+V6_DDL = (re.search(r'db\.execSQL\("""(CREATE TABLE gateway_binding_retirement .*?)"""', OUTBOX, re.S)[1],)
 
 
 def create(db, legacy):
@@ -39,7 +40,7 @@ def create(db, legacy):
             for sql in V4_DDL:
                 db.execute(sql)
             if legacy == 0:
-                for sql in V5_DDL:
+                for sql in (*V5_DDL, *V6_DDL):
                     db.execute(sql)
             db.execute(next(sql for sql in statements(OUTBOX) if "VALUES (1, 'UNBOUND')" in sql))
 
@@ -56,10 +57,14 @@ def upgrade(db, legacy, interrupt=False):
             for sql in V4_DDL:
                 db.execute(sql)
             db.execute(next(sql for sql in statements(OUTBOX) if "VALUES (1, 'LEGACY')" in sql))
-        for sql in V5_DDL:
-            db.execute(sql)
-            if interrupt:
-                raise RuntimeError("Interrupted adding replay columns")
+        if legacy < 5:
+            for sql in V5_DDL:
+                db.execute(sql)
+                if interrupt:
+                    raise RuntimeError("Interrupted adding replay columns")
+        if legacy < 6:
+            for sql in V6_DDL:
+                db.execute(sql)
 
 
 class BindingFenceSqliteTest(unittest.TestCase):
@@ -213,6 +218,31 @@ class BindingFenceSqliteTest(unittest.TestCase):
             outbox_scope = re.search(r'"(binding_id = \?)", arrayOf\(bindingId\), null, null, "created_at ASC, rowid ASC"', OUTBOX)[1]
             self.assertEqual(db.execute(f"SELECT id FROM outbox WHERE {outbox_scope} ORDER BY created_at, rowid", ("binding",)).fetchall(), [("old",), ("current",)])
             self.assertEqual(db.execute("SELECT count(*) FROM outbox").fetchone(), (4,))
+
+
+    def test_v6_retirement_does_not_move_old_queues_or_archive_credentials(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            create(db, 4)
+            with db:
+                db.execute("UPDATE gateway_binding SET phase='TERMINAL', binding_id='old', device_id='fixture-device', token='fixture-only', origin='http://offline.invalid', reason='ws:4010'")
+                db.execute("INSERT INTO outbox (id,type,payload,created_at,binding_id) VALUES ('historical','sms.received','{}',1,'old')")
+                db.execute("INSERT INTO sms_task (task_id,command_id,payload,state,binding_id,connection_id) VALUES ('task','cmd','{}','queued','old','original')")
+            with db:
+                for sql in V5_DDL:
+                    db.execute(sql)
+            upgrade(db, 5)
+            self.assertEqual(db.execute("SELECT phase, binding_id FROM gateway_binding").fetchone(), ("TERMINAL", "old"))
+            self.assertEqual(db.execute("SELECT count(*) FROM gateway_binding_retirement").fetchone(), (0,))
+            with db:
+                db.execute("INSERT INTO gateway_binding_retirement VALUES ('old','receipt','TERMINAL','fixture-device',1)")
+                db.execute("UPDATE gateway_binding SET phase='UNBOUND', binding_id=NULL, token=NULL, origin=NULL, device_id=NULL, reason=NULL WHERE singleton=1 AND binding_id='old'")
+            self.assertEqual(db.execute("SELECT phase, token FROM gateway_binding").fetchone(), ("UNBOUND", None))
+            self.assertEqual(db.execute("SELECT * FROM gateway_binding_retirement").fetchone(), ("old", "receipt", "TERMINAL", "fixture-device", 1))
+            self.assertEqual(db.execute("SELECT id, binding_id FROM outbox").fetchall(), [("historical", "old")])
+            self.assertEqual(db.execute("SELECT state, binding_id, connection_id FROM sms_task").fetchall(), [("queued", "old", "original")])
+            self.assertEqual(db.execute("SELECT id FROM outbox WHERE binding_id='replacement'").fetchall(), [])
+            with self.assertRaises(sqlite3.IntegrityError), db:
+                db.execute("INSERT INTO gateway_binding_retirement VALUES ('old','another','PENDING',NULL,2)")
 
 
 if __name__ == "__main__":

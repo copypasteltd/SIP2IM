@@ -42,32 +42,65 @@ private class SqliteBindingStore(private val helper: Outbox) : BindingStore {
         try {
             val current = readRecord(db)
             if (!expected.matches(current)) return false
-            val values = ContentValues().apply {
-                put("singleton", 1)
-                put("phase", next.phase.name)
-                put("binding_id", next.id)
-                put("device_id", next.identity?.deviceId)
-                put("token", next.identity?.token)
-                put("origin", next.identity?.origin)
-                put("connection_id", next.generation)
-                put("reason", next.reason)
-                val pending = next.pending
-                put("replay_version", pending?.version)
-                put("replay_attempt_id", pending?.attemptId)
-                put("replay_bearer", pending?.bearer)
-                put("replay_origin", pending?.origin)
-                put("replay_code", pending?.code)
-                put("replay_manufacturer", pending?.metadata?.manufacturer)
-                put("replay_model", pending?.metadata?.model)
-                put("replay_api_level", pending?.metadata?.apiLevel)
-                put("replay_apk_version", pending?.metadata?.apkVersion)
-                put("replay_apk_code", pending?.metadata?.apkCode)
-                put("replay_locale", pending?.metadata?.locale)
-            }
-            check(db.update("gateway_binding", values, "singleton = 1", null) == 1)
+            if (next.phase == BindingRecord.Phase.PENDING && db.rawQuery(
+                "SELECT 1 FROM gateway_binding_retirement WHERE binding_id = ?", arrayOf(checkNotNull(next.id))
+            ).use { it.moveToFirst() }) return false
+            writeRecord(db, next)
             db.setTransactionSuccessful()
             return true
         } finally { db.endTransaction() }
+    }
+
+    override fun retire(expected: BindingRecord, receiptId: String): Boolean {
+        val id = expected.id ?: return false
+        if (expected.phase !in setOf(BindingRecord.Phase.PENDING, BindingRecord.Phase.OPEN, BindingRecord.Phase.TERMINAL)) return false
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            if (!expected.matches(readRecord(db))) return false
+                val values = ContentValues().apply {
+                    put("binding_id", id)
+                    put("receipt_id", receiptId)
+                    put("prior_phase", expected.phase.name)
+                    put("device_id", expected.identity?.deviceId)
+                    put("retired_at", System.currentTimeMillis())
+                }
+                check(db.insertOrThrow("gateway_binding_retirement", null, values) != -1L)
+                writeRecord(db, BindingRecord(BindingRecord.Phase.UNBOUND))
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+            // Read back only after the write transaction ended. Old queue rows were never changed.
+            val receipt = db.query("gateway_binding_retirement", arrayOf("prior_phase", "device_id"),
+                "binding_id = ? AND receipt_id = ?", arrayOf(id, receiptId), null, null, null).use { row ->
+                row.moveToFirst() && row.getString(0) == expected.phase.name && row.getString(1) == expected.identity?.deviceId
+            }
+            return receipt && BindingRecord(BindingRecord.Phase.UNBOUND).matches(readRecord(db))
+        }
+    
+        private fun writeRecord(db: SQLiteDatabase, next: BindingRecord) {
+        val values = ContentValues().apply {
+            put("singleton", 1)
+            put("phase", next.phase.name)
+            put("binding_id", next.id)
+            put("device_id", next.identity?.deviceId)
+            put("token", next.identity?.token)
+            put("origin", next.identity?.origin)
+            put("connection_id", next.generation)
+            put("reason", next.reason)
+            val pending = next.pending
+            put("replay_version", pending?.version)
+            put("replay_attempt_id", pending?.attemptId)
+            put("replay_bearer", pending?.bearer)
+            put("replay_origin", pending?.origin)
+            put("replay_code", pending?.code)
+            put("replay_manufacturer", pending?.metadata?.manufacturer)
+            put("replay_model", pending?.metadata?.model)
+            put("replay_api_level", pending?.metadata?.apiLevel)
+            put("replay_apk_version", pending?.metadata?.apkVersion)
+            put("replay_apk_code", pending?.metadata?.apkCode)
+            put("replay_locale", pending?.metadata?.locale)
+        }
+        check(db.update("gateway_binding", values, "singleton = 1", null) == 1)
     }
 
     private fun readRecord(db: SQLiteDatabase): BindingRecord? = db.query(

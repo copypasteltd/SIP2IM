@@ -6,7 +6,7 @@ import { runWithSignals } from './signal-handling.js';
 import { acquireCoreOwnership } from './db/ownership.js';
 import { TrackedInterval } from './tracked-interval.js';
 import { MediaTransport } from './media/transport.js';
-import { loadConfig } from './config/load.js';
+import { ConfigLoadError, loadConfig } from './config/load.js';
 import { createPool,transaction } from './db/pool.js';
 import { migrate } from './db/migrate.js';
 import { AuthService,tokenHash } from './auth/service.js';
@@ -32,6 +32,7 @@ import { SmsDispatcher } from './sms/dispatch.js';
 import { SimRateLimiter } from './sms/state.js';
 import { SmsRepository } from './sms/repo.js';
 import { SmsAttemptRepository } from './sms/attempt-repo.js';
+import {failRevokedTelegramSms,sendAuthorizedTelegramSms} from './sms/telegram-command-authority.js';
 import { IncomingSmsOutbox } from './sms/incoming-outbox.js';
 import { SmsQueueRepository,type DispatchRecord } from './sms/queue-repo.js';
 import { SmsCreateRepository } from './sms/create.js';
@@ -48,7 +49,11 @@ import { ChannelRepository } from './channels/repo.js';
 import { AdapterRuntime } from './channels/adapter-runtime.js';
 import { AdapterAdmissionRejected } from './channels/adapter-manager.js';
 import { LoginOperationRepository, PersistentLoginOperations } from './channels/login-persistent.js';
-import { registerChannelRoutes } from './channels/routes.js';
+import { registerChannelRoutes, type PairingIssuer } from './channels/routes.js';
+import {TelegramPairingAccountUnavailable,TelegramPairingStore} from './channels/telegram-pairing-store.js';
+import {TelegramSmsCommandStore} from './channels/telegram-sms-command.js';
+import {TelegramSmsFeedback,TelegramSmsFeedbackAdmissionRejected} from './channels/telegram-sms-feedback.js';
+import {TelegramNotifications} from './channels/telegram-notifications.js';
 import { registerChannelControlRoutes } from './channels/control-routes.js';
 import { CallReadRepository } from './calls/read-repo.js';
 import { RejectIntentWorker } from './calls/device-events.js';
@@ -80,7 +85,12 @@ const watchShutdown = () => {
 };
 const outcome = await runWithSignals(process, async (stopping, requestStop) => {
   stopping.addEventListener('abort', watchShutdown, { once: true });
-const config = await loadConfig(process.env.VOIPGW_CONFIG ?? '/etc/voip-gateway/config.toml');
+const config = await loadConfig(process.env.VOIPGW_CONFIG ?? '/etc/voip-gateway/config.toml').catch(error=>{
+  if (error instanceof ConfigLoadError) {
+    process.stderr.write(JSON.stringify({event:'core.configuration.failed',stage:error.stage,fields:error.fields})+'\n');
+  }
+  throw error;
+});
 if (stopping.aborted) return;
 const ownership = await acquireCoreOwnership(config.database, () => {
   ownershipLost = true;
@@ -109,16 +119,45 @@ if (custodyMode !== 'disabled' || custodyAdmin !== undefined) {
   if (stopping.aborted) return;
 }
 const shizuku = readShizukuConfig(process.env.VOIPGW_SHIZUKU_DEVICE_MAP, process.env.VOIPGW_SHIZUKU_REPORT_TOKEN);
-const auth=new AuthService(new PgAuthRepository(pool));const binding=new BindingRepository(pool);const status=new DeviceStatusRepository(pool);const events=new DeviceEvents(pool, { smsCustody: custodyMode });const deviceAdmin=new DeviceAdminRepository(pool);const smsCreate=new SmsCreateRepository(pool);const simRepo=new SimRepository(pool);const smsHistory=new SmsHistory(pool);const smsHistoryOptions=new SmsHistoryOptions(pool);const settingsRepo=new SettingsRepository(pool);const channels=new ChannelRepository(pool);const calls=new CallReadRepository(pool);const deviceDetail=new DeviceDetailRepository(pool, deviceAdmin, shizuku?.devices);
+const telegramConfig=config.adapters.telegram;
+const telegramTextAccount=telegramConfig.enabled && telegramConfig.text_enabled===true &&
+  telegramConfig.session_mode==='persistent' && telegramConfig.account_id!==undefined ? String(telegramConfig.account_id) : null;
+const telegramForward=telegramTextAccount!==null && telegramConfig.sms_forward_enabled===true;
+const telegramAlertPush=telegramTextAccount!==null && telegramConfig.alert_push_enabled===true;
+const auth=new AuthService(new PgAuthRepository(pool));const binding=new BindingRepository(pool);const status=new DeviceStatusRepository(pool);const events=new DeviceEvents(pool,{smsCustody:custodyMode,telegramForwardAccount:telegramForward?telegramTextAccount??undefined:undefined});const deviceAdmin=new DeviceAdminRepository(pool);const smsCreate=new SmsCreateRepository(pool);const simRepo=new SimRepository(pool);const smsHistory=new SmsHistory(pool);const smsHistoryOptions=new SmsHistoryOptions(pool);const settingsRepo=new SettingsRepository(pool);const channels=new ChannelRepository(pool);const calls=new CallReadRepository(pool);const deviceDetail=new DeviceDetailRepository(pool, deviceAdmin, shizuku?.devices);
 let adapterRuntime: AdapterRuntime | undefined;
+const telegramPairing=telegramTextAccount===null ? null : new TelegramPairingStore(pool);
+const telegramSms=telegramPairing && telegramConfig.sms_commands_enabled===true ? new TelegramSmsCommandStore(pool) : null;
+const telegramSmsFeedback=telegramSms ? new TelegramSmsFeedback(pool) : null;
+const pairingPort:PairingIssuer|undefined=telegramPairing ? {
+  available:platform=>platform==='telegram' && adapterRuntime?.captureTelegramText()!=null,
+  issue:async(platform,authority)=>{
+    const attachment=platform==='telegram'?adapterRuntime?.captureTelegramText():null;
+    if(!attachment)throw new TelegramPairingAccountUnavailable();
+    const admit=()=>{
+      assertAdmission();
+      if(!attachment.isCurrent())throw new TelegramPairingAccountUnavailable();
+    };
+    return telegramPairing.issue(attachment.accountId,admit,authority);
+  },
+} : undefined;
 let webCalls: WebCalls | undefined;
 let smsRateRuntime: SmsRateRuntime | undefined;
-const deviceOperations=createDeviceAdminOperations({update:(id,patch)=>deviceAdmin.update(id,patch),revoke:id=>deviceAdmin.revoke(id),get:id=>deviceAdmin.get(id),revokeSession:(id,code)=>sessions.revoke(id,code),revokeMedia:id=>media.revokeDevice(id)});
+const deviceOperations=createDeviceAdminOperations({update:(id,patch,authority)=>deviceAdmin.update(id,patch,authority),revoke:async(id,authority)=>{const result=await deviceAdmin.revoke(id,authority,assertAdmission);if(result==='revoked')invalidateDevice(id);return result;},get:id=>deviceAdmin.get(id),revokeSession:(id,code)=>sessions.revoke(id,code),revokeMedia:id=>media.revokeDevice(id)});
+const listChannels = () => channels.listWithFeatures({
+  adapterEnabled: { qq: config.adapters.qq.enabled, telegram: telegramConfig.enabled },
+  telegram: { accountId: telegramTextAccount, textEnabled: telegramConfig.text_enabled === true,
+    smsCommandsEnabled: telegramConfig.sms_commands_enabled === true,
+    smsForwardEnabled: telegramConfig.sms_forward_enabled === true, alertPushEnabled: telegramConfig.alert_push_enabled === true },
+  observeAdapter: platform => adapterRuntime?.observeAdapter(platform),
+  captureTelegramText: (requireSms, notificationKind) => adapterRuntime?.captureTelegramText(requireSms, notificationKind) ?? null,
+});
 const app=createServer({inspectSmsIdempotency:key=>new SmsIdempotencyRepository(pool).find(key),login:(u,p)=>auth.login(u,p),authenticate:t=>auth.authenticate(t),admin:async id=>{const r=await pool.query('SELECT username,locale FROM admin WHERE id=$1',[id]);return (r.rows[0] as {username:string;locale:string}|undefined)??null;},logout:async token=>{await pool.query('DELETE FROM admin_session WHERE token_hash=$1',[tokenHash(token)]);adminSessions.revokeToken(token);webCalls?.revokeOwner(tokenHash(token).toString('hex'));},changePassword:async(u,o,n)=>{const changed=await auth.changePassword(u,o,n);if(changed){adminSessions.revokeAll();webCalls?.revokeAllOwners();}return changed;},setLocale:async(id,locale)=>{await pool.query('UPDATE admin SET locale=$2,updated_at=now() WHERE id=$1',[id,locale]);},createCode:()=>binding.createCode(),bind:i=>binding.bind(i),
   bindV2: (input, credentialHash) => binding.bindV2(input, credentialHash),
   listBindingCodes: cursor => binding.listCodes(cursor),
   cancelBindingCode: async recordId => {
     const result = await binding.cancelCode(recordId);
+    if (result?.deviceId) invalidateDevice(result.deviceId);
     if (result?.deviceId && result.teardownPending) {
       await deviceOperations.teardownRevokedDevice(result.deviceId);
       await binding.markTeardownComplete(recordId);
@@ -126,7 +165,23 @@ const app=createServer({inspectSmsIdempotency:key=>new SmsIdempotencyRepository(
     }
     return result;
   },
-  health:async()=>{try{await pool.query('SELECT 1');return true;}catch{return false;}},adapterHealth:()=>({qq:adapterRuntime?.manager.status('qq')??'unknown',telegram:adapterRuntime?.manager.status('telegram')??'unknown'}),getSettings:()=>settings.get(),listChannels:()=>channels.list(),listCalls:f=>calls.list(f),callDetail:id=>calls.detail(id),callSummary:id=>calls.summary(id),callEvents:(id,limit,cursor)=>calls.eventPage(id,limit,cursor),listSms:f=>smsHistory.list(f),historyDevices:f=>smsHistoryOptions.devices(f),historySims:f=>smsHistoryOptions.sims(f),listThreads:(id,limit,cursor)=>smsHistory.threads(id,limit,cursor),createSms:async(key,simId,to,body)=>{const result=await smsCreate.create(key,simId,to,body);if(result&&!result.conflict)smsRateRuntime?.request(result.deviceId);return result;},setSimNumber:(id,number,kind,expectedNumber)=>simRepo.setNumber(id,number,kind,expectedNumber),reviewSim:async id=>{if(!await simRepo.review(id))return null;const row=await pool.query<{device_id:string}>('SELECT device_id FROM sim WHERE id=$1 AND retired_at IS NULL',[id]);const deviceId=row.rows[0]?.device_id;if(!deviceId)return null;const device=await deviceAdmin.get(deviceId) as {sims:{id:string}[]}|null;return device?.sims.find(s=>s.id===id)??null;},probeDevice:async id=>{const r=await pool.query('SELECT online,enabled,paused FROM device WHERE id=$1 AND revoked_at IS NULL',[id]);const d=r.rows[0] as {online:boolean;enabled:boolean;paused:boolean}|undefined;if(!d||!d.online)return 'DEVICE_OFFLINE';if(!d.enabled||d.paused)return 'DEVICE_DISABLED';try{assertAdmission();const ack=await commands.send(id,'probe.run',{items:['smsSend','smsReceive','dial','answer','hangup','dtmf','downlink','uplink','earlyMedia']});return ack.ok?'ok':'DEVICE_DISABLED';}catch{return 'TIMEOUT_UNKNOWN';}},listDevices:f=>deviceAdmin.page(f),deviceDetail:id=>deviceDetail.get(id),revokeDevice:id=>deviceOperations.revokeDevice(id),updateDevice:(id,patch)=>deviceOperations.updateDevice(id,patch),publicHost:config.server.public_host,port:config.server.port});
+  health:async()=>{try{await pool.query('SELECT 1');return true;}catch{return false;}},adapterHealth:()=>({qq:adapterRuntime?.manager.status('qq')??'unknown',telegram:adapterRuntime?.manager.status('telegram')??'unknown'}),getSettings:()=>settings.get(),listChannels,listCalls:f=>calls.list(f),callDetail:id=>calls.detail(id),callSummary:id=>calls.summary(id),callEvents:(id,limit,cursor)=>calls.eventPage(id,limit,cursor),listSms:f=>smsHistory.list(f),findSmsThread:identity=>smsHistory.findThread(identity),historyDevices:f=>smsHistoryOptions.devices(f),historySims:f=>smsHistoryOptions.sims(f),listThreads:(id,limit,cursor)=>smsHistory.threads(id,limit,cursor),createSms:async(key,simId,to,body)=>{const result=await smsCreate.create(key,simId,to,body);if(result&&!result.conflict)smsRateRuntime?.request(result.deviceId);return result;},
+  setSimNumber:async(id,number,kind,expectedNumber,authority)=>{
+    const result=await simRepo.setNumber(id,number,kind,expectedNumber,authority);
+    if(result&&typeof result==='object'&&'deviceId' in result&&typeof result.deviceId==='string')invalidateDevice(result.deviceId);
+    return result;
+  },
+  reviewSim:async(id,authority)=>{
+    if(!await simRepo.review(id,authority))return null;
+    // Preserve the existing response readback after committing the review and audit.
+    const row=await pool.query<{device_id:string}>('SELECT device_id FROM sim WHERE id=$1 AND retired_at IS NULL',[id]);
+    const deviceId=row.rows[0]?.device_id;
+    if(!deviceId)return null;
+    invalidateDevice(deviceId);
+    const device=await deviceAdmin.get(deviceId) as {sims:{id:string}[]}|null;
+    return device?.sims.find(s=>s.id===id)??null;
+  },
+  probeDevice:async id=>{const r=await pool.query('SELECT online,enabled,paused FROM device WHERE id=$1 AND revoked_at IS NULL',[id]);const d=r.rows[0] as {online:boolean;enabled:boolean;paused:boolean}|undefined;if(!d)return 'DEVICE_OFFLINE';if(!d.enabled||d.paused)return 'DEVICE_DISABLED';if(!d.online)return 'DEVICE_OFFLINE';try{assertAdmission();const ack=await commands.send(id,'probe.run',{items:['smsSend','smsReceive','dial','answer','hangup','dtmf','downlink','uplink','earlyMedia']});if(ack.ok)return 'ok';switch(ack.error){case 'CAPABILITY_UNSUPPORTED':case 'CONFLICT':case 'BAD_MESSAGE':case 'DEVICE_OFFLINE':case 'DEVICE_DISABLED':case 'SMS_PERMISSION_MISSING':case 'TIMEOUT_UNKNOWN':return ack.error;default:return 'INTERNAL';}}catch{return 'TIMEOUT_UNKNOWN';}},listDevices:f=>deviceAdmin.page(f),deviceDetail:id=>deviceDetail.get(id),revokeDevice:(id,authority)=>deviceOperations.revokeDevice(id,authority),updateDevice:async(id,patch,authority)=>{const result=await deviceOperations.updateDevice(id,patch,authority);if(result&&!(typeof result==='object'&&'error' in result))invalidateDevice(id);return result;},publicHost:config.server.public_host,port:config.server.port},config.log.level);
 closeApp=()=>app.close();
 if (custodyAdmin !== undefined) {
   registerRecoverableSmsQuarantineInventory(app, {
@@ -149,6 +204,10 @@ if (stopping.aborted) return;
 const hub = new AdminHub(token => auth.authenticate(token));
 lifecycle.defer(() => hub.stop(), { critical: true });
 const notifyDevice = (id: string) => hub.publishLatest('device.updated', () => deviceAdmin.get(id));
+// A read hint does not claim a particular field value or a surviving device row.
+const invalidateDevice = (deviceId: string) => {
+  if (!stopping.aborted) void hub.publish('device.invalidated', {deviceId}).catch(() => {});
+};
 const healthAlerts = new DeviceHealthAlerts(pool);
 const callFailureAlerts = new CallFailureAlerts(pool);
 const publishOperationalAlert = (type: AlertEvent['type'], data: unknown) =>
@@ -175,9 +234,9 @@ const deviceConfigSync = new DeviceConfigSync(async () => {
 transportLifecycle.defer(() => deviceConfigSync.stop(), { critical: true });
 const settings = new SettingsService({
   get: () => settingsRepo.get(),
-  update: async (patch, expected) => {
+  update: async (patch, expected, audit) => {
     try {
-      const result = await settingsRepo.update(patch, expected);
+      const result = await settingsRepo.update(patch,expected,audit,assertAdmission);
       if (result.before.smsRatePerMin !== result.after.smsRatePerMin) smsRateRuntime?.changed(result.after.smsRatePerMin);
       if (result.before.heartbeatSec !== result.after.heartbeatSec || result.before.botLocale !== result.after.botLocale) deviceConfigSync.invalidate();
       return result;
@@ -198,15 +257,15 @@ const settings = new SettingsService({
   publish: value => hub.publish('settings.updated', value),
 }, effect => app.log.error({ effect }, 'Settings effect failed'));
 lifecycle.defer(() => settings.drain(), { critical: true });
-registerAudit(app,item=>new AuditRepository(pool).record(item),()=>{process.stderr.write('audit write failed\n');});registerSettingsPut(app,settings,t=>auth.authenticate(t));registerChannelRoutes(app,settings,channels,t=>auth.authenticate(t));registerOperations(app,pool,t=>auth.authenticate(t),assertAdmission);registerDashboardRoute(app,new DashboardService(new DashboardRepository(pool)),t=>auth.authenticate(t));const smsRepo=new SmsRepository(pool);
+registerAudit(app,item=>new AuditRepository(pool).record(item),()=>{process.stderr.write('audit write failed\n');});registerSettingsPut(app,settings,t=>auth.authenticate(t));registerChannelRoutes(app,settings,channels,t=>auth.authenticate(t),pairingPort);registerOperations(app,pool,t=>auth.authenticate(t),assertAdmission);registerDashboardRoute(app,new DashboardService(new DashboardRepository(pool)),t=>auth.authenticate(t));const smsRepo=new SmsRepository(pool);
 const smsQueue=new SmsQueueRepository(pool);
 const maintenanceInvalidation=new SmsMaintenanceInvalidation(pool,(type,data)=>hub.publish(type,data));
 transportLifecycle.defer(()=>maintenanceInvalidation.stop(),{critical:true});
 const flushSmsTasks = () => {
-  void maintenanceInvalidation.flush().catch(error => app.log.error({ err: error }, 'SMS task notification dispatch failed'));
+  void maintenanceInvalidation.flush().catch(() => app.log.error('SMS task notification dispatch failed'));
 };
 const dispatcher=new SmsDispatcher({
-  queued: id => smsQueue.queued(id),
+  queued: id => smsQueue.queued(id,telegramSms ? adapterRuntime?.captureTelegramText(true)?.accountId??null : null),
   canCommand: id => smsQueue.canCommand(id),
   simState: (id, device) => smsQueue.simState(id, device),
   mark: async (id, from, to, error, task) => {
@@ -215,20 +274,25 @@ const dispatcher=new SmsDispatcher({
     return changed;
   },
   prepare: task => {
-  if (stopping.aborted) return null;
-  const t = task as DispatchRecord;
-  const transport = commands.prepareSms(t.deviceId, {
-    taskId: t.id, subId: t.subId, slot: t.slot, to: t.to, body: t.body,
-  });
-  if (!transport) return null;
-  const attempt = smsAttempts.prepare({
-    taskId: t.id, deviceId: t.deviceId, simId: t.simId, slot: t.slot,
-    subId: t.subId, commandId: transport.commandId,
-  });
+    if(stopping.aborted)return null;
+    const t=task as DispatchRecord;
+    if(t.origin!=='admin'&&t.origin!=='command')return null;
+    const attached=t.origin==='command' && telegramSms ? adapterRuntime?.captureTelegramText(true)??null : null;
+    if(t.origin==='command'&&(!attached||attached.accountId!==t.telegramAccountId))return null;
+    const scope=attached && {accountId:attached.accountId,isCurrent:()=>{
+      try{assertAdmission();return attached.isCurrent();}catch{return false;}
+    }};
+    const transport=commands.prepareSms(t.deviceId,{taskId:t.id,subId:t.subId,slot:t.slot,to:t.to,body:t.body});
+    if(!transport)return null;
+    const identity={taskId:t.id,deviceId:t.deviceId,simId:t.simId,slot:t.slot,subId:t.subId,commandId:transport.commandId};
+    const attempt=smsAttempts.prepare({...identity,origin:t.origin,telegram:scope??undefined});
     return {
       ...attempt,
       ackDeadline: 'transport',
-      send: transport.send,
+      send:scope ? (admit?:()=>void)=>{
+        const finalWrite=()=>{assertAdmission();admit?.();if(!scope.isCurrent())throw new Error('Telegram SMS authority changed');};
+        return sendAuthorizedTelegramSms(pool,identity,scope,finalWrite,()=>transport.send(finalWrite));
+      } : transport.send,
       claim: async () => {
         const claimed = await attempt.claim();
         if (claimed) flushSmsTasks();
@@ -244,10 +308,10 @@ if (stopping.aborted) void dispatcher.stop();
 transportLifecycle.defer(()=>dispatcher.stop(),{critical:true});
 const activeSmsRateRuntime = new SmsRateRuntime({
   readRate: () => smsQueue.rate(),
-  queuedDevices: after => smsQueue.queuedDevices(after),
+  queuedDevices: after => smsQueue.queuedDevices(after,telegramSms ? adapterRuntime?.captureTelegramText(true)?.accountId??null : null),
   setRate: rate => dispatcher.setRate(rate),
   flush: (id, rate) => stopping.aborted ? Promise.resolve() : dispatcher.flush(id, rate),
-  report: error => app.log.error({ err: error }, 'SMS scheduling failed'),
+  report: () => app.log.error('SMS scheduling failed'),
 });
 smsRateRuntime = activeSmsRateRuntime;
 stopping.addEventListener('abort', () => { void activeSmsRateRuntime.stop(); }, { once: true });
@@ -257,18 +321,103 @@ flushSmsTasks();
 const incomingOutbox=new IncomingSmsOutbox(pool,(type,data,isCurrent)=>hub.publish(type,data,isCurrent),{
   stopping, assertOwnership: () => ownership.assertHeld(),
 });
-const flushIncoming=()=>{void incomingOutbox.flush().catch(error=>app.log.error({err:error},'incoming SMS notification dispatch failed'));};
+const flushIncoming=()=>{void incomingOutbox.flush().catch(()=>app.log.error('Incoming SMS notification dispatch failed'));};
 transportLifecycle.defer(()=>incomingOutbox.stop(),{critical:true});
 flushIncoming();
-adapterRuntime = new AdapterRuntime({
+if(telegramPairing) await telegramPairing.recoverInterrupted(assertAdmission);
+if(telegramSmsFeedback) await telegramSmsFeedback.recoverInterrupted(assertAdmission);
+const telegramNotifications=new TelegramNotifications(pool,{
+  accountId:telegramTextAccount,sms:telegramForward,alert:telegramAlertPush,
+  capture:kind=>adapterRuntime?.captureTelegramText(false,kind)??null,
+  admit:assertAdmission,assertOwnership:()=>ownership.assertHeld(),
+  publish:kind=>hub.publish('telegram.notification.updated',{kind},()=>!stopping.aborted),
+});
+await telegramNotifications.recoverInterrupted();
+if(stopping.aborted)return;
+const textRuntime=new AdapterRuntime({
   repository: channels, adapters: config.adapters, stopping,
+  telegramText:telegramPairing && telegramTextAccount!==null ? {
+    accountId:telegramTextAccount,
+    accept:(accountId,input,guard)=>telegramPairing.accept(accountId,input,()=>{assertAdmission();guard();}),
+    acceptSms:telegramSms ? async(accountId,input,guard)=>{
+      const accepted=await telegramSms.accept(accountId,input,()=>{assertAdmission();guard();});
+      if(accepted&&!stopping.aborted){flushSmsTasks();void activeSmsRateRuntime.refresh();}
+      return accepted;
+    } : undefined,
+  } : undefined,
   ownsDatabase: () => { try { ownership.assertHeld(); return true; } catch { return false; } },
   publish: (type, data, isCurrent) => hub.publish(type, data, isCurrent),
 });
-transportLifecycle.defer(()=>adapterRuntime.close(),{critical:true});
-await adapterRuntime.start();
-if (stopping.aborted) return;
-const adapterManager = adapterRuntime.manager;
+adapterRuntime=textRuntime;
+transportLifecycle.defer(()=>textRuntime.close(),{critical:true});
+await textRuntime.start();
+if(stopping.aborted)return;
+const adapterManager=textRuntime.manager;
+if(telegramForward || telegramAlertPush){
+  const notificationSends=new TrackedInterval(1000,[
+    ()=>stopping.aborted?undefined:telegramNotifications.flush('sms'),
+    ()=>stopping.aborted?undefined:telegramNotifications.flush('alert'),
+  ],()=>app.log.error('Telegram notification handoff failed'));
+  transportLifecycle.defer(()=>notificationSends.stop(),{critical:true});
+}
+if(telegramPairing){
+  const flushPairingReply=async()=>{
+    const attachment=textRuntime.captureTelegramText();
+    if(!attachment)return;
+    const current=()=>{
+      assertAdmission();
+      if(!attachment.isCurrent())throw new TelegramPairingAccountUnavailable();
+    };
+    let reply:Awaited<ReturnType<TelegramPairingStore['nextReply']>>;
+    try { reply=await telegramPairing.nextReply(attachment.accountId,current); }
+    catch(cause){ if(cause instanceof TelegramPairingAccountUnavailable || stopping.aborted)return; throw cause; }
+    if(!reply)return;
+    let result:'sent'|'failed'|'unknown'='unknown';
+    try{
+      if(stopping.aborted || !attachment.isCurrent())result='failed';
+      else {
+        const ack=await attachment.send(reply.userId,reply.text,assertAdmission);
+        if(ack.ok)result='sent';
+        else if(ack.error==='BAD_MESSAGE' || ack.error==='CHANNEL_UNAVAILABLE' || ack.error==='CAPABILITY_UNSUPPORTED')result='failed';
+      }
+    }catch(cause){if(cause instanceof AdapterAdmissionRejected)result='failed';}
+    // Claims with missing outcomes are never returned to pending, even if shutdown interrupted the write.
+    await telegramPairing.settleReply(reply.id,result,()=>ownership.assertHeld());
+  };
+  const pairingReplies=new TrackedInterval(1000,[flushPairingReply],()=>app.log.error('Telegram pairing reply dispatch failed'));
+  transportLifecycle.defer(()=>pairingReplies.stop(),{critical:true});
+}
+if(telegramSmsFeedback){
+  const flushSmsFeedback=async()=>{
+    const attachment=textRuntime.captureTelegramText(true);
+    if(!attachment)return;
+    const current=()=>{
+      assertAdmission();
+      if(!attachment.isCurrent())throw new TelegramSmsFeedbackAdmissionRejected();
+    };
+    let reply:Awaited<ReturnType<TelegramSmsFeedback['nextReply']>>;
+    try{
+      await telegramSmsFeedback.capture(attachment.accountId,current);
+      reply=await telegramSmsFeedback.nextReply(attachment.accountId,current);
+    }catch(cause){
+      if(cause instanceof TelegramSmsFeedbackAdmissionRejected || stopping.aborted)return;
+      throw cause;
+    }
+    if(!reply)return;
+    let state:'sent'|'failed'|'unknown'='unknown';
+    try{
+      const ack=await telegramSmsFeedback.sendReply(attachment.accountId,reply.id,current,
+        ()=>attachment.send(reply.userId,reply.text,current));
+      if(ack.ok)state='sent';
+      else if(ack.error==='BAD_MESSAGE'||ack.error==='CHANNEL_UNAVAILABLE'||ack.error==='CAPABILITY_UNSUPPORTED')state='failed';
+    }catch(cause){
+      if(cause instanceof TelegramSmsFeedbackAdmissionRejected || cause instanceof AdapterAdmissionRejected)state='failed';
+    }
+    await telegramSmsFeedback.settleReply(reply.id,state,()=>ownership.assertHeld());
+  };
+  const smsFeedback=new TrackedInterval(1000,[flushSmsFeedback],()=>app.log.error('Telegram SMS feedback dispatch failed'));
+  transportLifecycle.defer(()=>smsFeedback.stop(),{critical:true});
+}
 const assertAdapterAdmission = () => {
   try { assertAdmission(); }
   catch { throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'); }
@@ -289,7 +438,7 @@ registerChannelControlRoutes(app, loginOperations, token => auth.authenticate(to
 });
 const rejectWorker=new RejectIntentWorker(pool);
 transportLifecycle.defer(()=>rejectWorker.stop(),{critical:true});
-const sessions=new DeviceSessions({protocolAlerts:new DeviceProtocolAlerts(pool, assertAdmission, publishOperationalAlert),authenticate:t=>binding.authenticate(t),heartbeatSec:30,locale:'zh-CN',currentConfig:async()=>{const s=await settings.get();return {heartbeatSec:s.heartbeatSec,locale:s.botLocale};},commands,heartbeat:async(id,payload,ts)=>{const result=await status.heartbeat(id,payload as Record<string,unknown>,ts);if(!result.accepted || stopping.aborted)return;smsRateRuntime?.request(id);await notifyDevice(id);},onEvent:(id,event,context)=>stopping.aborted ? Promise.resolve(false) : makeDeviceEventProducer({handle:async(device,e)=>{const outcome=await events.handle(device,e,context);if (outcome === 'inserted' && (e.type === 'call.incoming' || e.type === 'call.state')) {
+const sessions=new DeviceSessions({protocolAlerts:new DeviceProtocolAlerts(pool, assertAdmission, publishOperationalAlert),authenticate:t=>binding.authenticate(t),heartbeatSec:30,locale:'zh-CN',currentConfig:async()=>{const s=await settings.get();return {heartbeatSec:s.heartbeatSec,locale:s.botLocale};},commands,heartbeat:async(id,payload,ts)=>{const result=await status.heartbeat(id,payload as Record<string,unknown>,ts);if(!result.accepted || stopping.aborted)return;smsRateRuntime?.request(id);await notifyDevice(id);},onEvent:(id,event,context)=>stopping.aborted ? Promise.resolve(false) : makeDeviceEventProducer({handle:async(device,e)=>{const {outcome,snapshotProjected}=await events.handleWithProjection(device,e,context);if (snapshotProjected) invalidateDevice(device);if (outcome === 'inserted' && (e.type === 'call.incoming' || e.type === 'call.state')) {
     void hub.publishLatest('call.updated', () => calls.summaryForEvent(e.id)).catch(() => {});
   }
   if (e.type === 'sms.received' && (outcome === 'quarantined' || outcome === 'rejected')) void notifyAlert(e.id).catch(() => {});return outcome;},incomingSms:flushIncoming,taskUpdated:async()=>flushSmsTasks(),
@@ -308,7 +457,7 @@ const ws=new WebSocketServer({noServer:true,maxPayload:65536});
 const wsCloser=websocketServerCloser(ws);
 transportLifecycle.defer(()=>wsCloser.wait(),{critical:true});
 const media=new MediaTransport(t=>binding.authenticate(t),
- (sessionId, legId, event) => app.log.warn({ sessionId, legId, event }, 'Media leg diagnostic'));
+ (_sessionId, _legId, event) => app.log.warn({ event }, 'Media leg diagnostic'));
 transportLifecycle.defer(async()=>{
   const errors:unknown[]=[];
   try { media.close(); } catch(error) { errors.push(error); }
@@ -356,10 +505,13 @@ transportLifecycle.defer(()=>dispatcher.stop(),{critical:true});
 const webReservations = new WebReservationMaintenance(pool);
 const presence=new TrackedInterval(10000,[
   ()=>stopping.aborted ? undefined : incomingOutbox.flush(),
+  ()=>stopping.aborted ? undefined : telegramNotifications.suppressIneligible(),
+  ()=>stopping.aborted ? undefined : telegramNotifications.planAlerts(),
   ()=>stopping.aborted ? undefined : rejectWorker.flush(),
   async()=>{if (!stopping.aborted && await smsQueue.expire()) flushSmsTasks();},
   async()=>{if (!stopping.aborted && await smsQueue.settleUnconfirmed()) flushSmsTasks();},
   async()=>{if (!stopping.aborted && await smsQueue.failRetired()) flushSmsTasks();},
+  async()=>{if (telegramSms && !stopping.aborted && await failRevokedTelegramSms(pool,assertAdmission)) flushSmsTasks();},
   ()=>stopping.aborted ? undefined : activeSmsRateRuntime.refresh(),
   ()=>stopping.aborted ? undefined : maintenanceInvalidation.flush(),
   ()=>stopping.aborted ? undefined : deviceConfigSync.refresh(),
@@ -382,7 +534,7 @@ const presence=new TrackedInterval(10000,[
     const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
     if (errors.length) throw new AggregateError(errors, 'Device health tick failed');
   },
-],error=>app.log.error({err:error},'presence interval task failed'));
+],()=>app.log.error('Presence interval task failed'));
 transportLifecycle.defer(async()=>{
   const results=await Promise.allSettled([Promise.resolve().then(()=>activeSmsRateRuntime.stop()),Promise.resolve().then(()=>rejectWorker.stop()),Promise.resolve().then(()=>dispatcher.stop())]);
   const errors=results.filter((result):result is PromiseRejectedResult=>result.status==='rejected').map(result=>result.reason);

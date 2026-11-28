@@ -1,8 +1,9 @@
 import type pg from 'pg';
 import {transaction} from '../db/pool.js';
 import {replaySmsResults} from './results.js';
+import {scopedTelegramTask} from './telegram-command-authority.js';
 import type {QueuedSms} from './dispatch.js';
-export interface DispatchRecord extends QueuedSms {slot:number;subId:number|null;to:string;body:string}
+export interface DispatchRecord extends QueuedSms {origin:'admin'|'command';telegramAccountId?:string|null;slot:number;subId:number|null;to:string;body:string}
 export const SMS_QUEUE_PER_SIM = 8;
 export const SMS_QUEUED_DEVICE_PAGE = 32;
 
@@ -14,20 +15,22 @@ export interface QueuedDevicePage {
 
 export class SmsQueueRepository {
  constructor(private readonly pool:pg.Pool){}
- async queued(deviceId:string):Promise<DispatchRecord[]>{
+ async queued(deviceId:string,telegramAccountId:string|null=null):Promise<DispatchRecord[]>{
   // A global oldest-N limit lets a blocked SIM hide every other SIM. Fetch a
   // small FIFO page plus lookahead for each active SIM instead.
   const r=await this.pool.query<DispatchRecord>(
    `SELECT t.id,s.id AS "simId",s.device_id AS "deviceId",extract(epoch from t.created_at)*1000 AS "createdAt",
-      t.created_at<=now()-interval '24 hours' AS expired,s.slot,s.sub_id AS "subId",t.peer AS "to",t.body
+      t.created_at<=now()-interval '24 hours' AS expired,s.slot,s.sub_id AS "subId",t.peer AS "to",t.body,t.origin,
+      CASE WHEN t.origin='command' THEN $3::text ELSE NULL END AS "telegramAccountId"
       FROM sim s
       JOIN LATERAL (
-       SELECT q.id,q.created_at,m.peer,m.body FROM sms_message m JOIN sms_task q ON q.sms_message_id=m.id
+       SELECT q.id,q.created_at,q.origin,m.peer,m.body FROM sms_message m JOIN sms_task q ON q.sms_message_id=m.id
         WHERE m.device_id=s.device_id AND m.sim_id=s.id AND m.direction='out' AND q.state='queued'
+        AND (q.origin='admin' OR (q.origin='command' AND NOT s.needs_review AND $3::text IS NOT NULL AND ${scopedTelegramTask}))
         ORDER BY q.created_at,q.id LIMIT $2
       ) t ON true
       WHERE s.device_id=$1 AND s.retired_at IS NULL
-      ORDER BY t.created_at,t.id`, [deviceId,SMS_QUEUE_PER_SIM+1],
+      ORDER BY t.created_at,t.id`, [deviceId,SMS_QUEUE_PER_SIM+1,telegramAccountId],
   );
   const pages=new Map<string,{size:number;last:DispatchRecord}>();
   const tasks:DispatchRecord[]=[];
@@ -76,18 +79,19 @@ export class SmsQueueRepository {
   });
  }
 
- async queuedDevices(after: string | null): Promise<QueuedDevicePage> {
+ async queuedDevices(after: string | null,telegramAccountId:string|null=null): Promise<QueuedDevicePage> {
   // Compare the key, not a joined cursor row: the previous device may no
   // longer exist or qualify. Keep lookahead out of the dispatched page.
   const limit = SMS_QUEUED_DEVICE_PAGE + 1;
   const r = await this.pool.query<{deviceId: string}>(
    `SELECT d.id AS "deviceId" FROM device d
     WHERE d.online AND d.enabled AND NOT d.paused AND d.revoked_at IS NULL
-      ${after === null ? '' : 'AND d.id > $2'} AND EXISTS (
-        SELECT 1 FROM sms_task t JOIN sms_message m ON m.id=t.sms_message_id JOIN sim s ON s.id=m.sim_id
-        WHERE m.device_id=d.id AND m.direction='out' AND t.state='queued' AND s.device_id=d.id AND s.retired_at IS NULL
+      ${after === null ? 'AND $2::text IS NULL' : 'AND d.id > $2'} AND EXISTS (
+        SELECT 1 FROM sms_task q JOIN sms_message m ON m.id=q.sms_message_id JOIN sim s ON s.id=m.sim_id
+        WHERE m.device_id=d.id AND m.direction='out' AND q.state='queued' AND s.device_id=d.id AND s.retired_at IS NULL
+          AND (q.origin='admin' OR (q.origin='command' AND NOT s.needs_review AND $3::text IS NOT NULL AND ${scopedTelegramTask}))
       ) ORDER BY d.id LIMIT $1`,
-   after === null ? [limit] : [limit, after],
+   [limit,after,telegramAccountId],
   );
   const ids = r.rows.slice(0, SMS_QUEUED_DEVICE_PAGE).map(row => row.deviceId);
   return { ids, nextAfter: r.rows.length > SMS_QUEUED_DEVICE_PAGE ? ids.at(-1)! : null };

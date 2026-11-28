@@ -145,6 +145,10 @@ function db() {
           for (const row of credentials.values()) if (row.device_id === arg && !row.revoked_at) row.revoked_at = new Date(now);
           return changed();
         }
+        if (sql.startsWith('SELECT pg_advisory_xact_lock(')) return changed(0);
+        if (sql.startsWith('UPDATE setting SET value=')) return changed(0);
+        if (sql.startsWith('SELECT 1 FROM admin_session WHERE')) return changed(1);
+        if (sql.startsWith('INSERT INTO audit_log(')) return changed(1);
         if (sql.startsWith('UPDATE binding_code_control SET cancelled_at=')) {
           Object.assign(controls.get(digest(arg))!, { cancelled_at: new Date(now), teardown_pending: second });
           return changed();
@@ -275,9 +279,9 @@ describe('retry-safe binding transaction', () => {
   it('blocks replay after ordinary revocation and locks code, device and credential in order', async () => {
     const f = setup();
     const { deviceId } = successful(await f.repo.bindV2(f.input, f.key));
-    const revoke = new DeviceAdminRepository(f.pool).revoke(deviceId);
+    const revoke = new DeviceAdminRepository(f.pool).revoke(deviceId,{actor:'fixture-admin',tokenHash:Buffer.alloc(32,1),ip:'192.0.2.1'});
     const replay = f.repo.bindV2(f.input, f.key);
-    await expect(revoke).resolves.toBe(true);
+    await expect(revoke).resolves.toBe('revoked');
     await expect(replay).resolves.toEqual(invalid);
     await expect(f.repo.authenticate(f.bearer)).resolves.toBeNull();
     const locks = f.histories[1]!.filter(sql => sql.includes('FOR UPDATE'));

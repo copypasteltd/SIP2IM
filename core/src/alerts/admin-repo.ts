@@ -14,6 +14,11 @@ const projection = `id,type,subject_type AS "subjectType",subject_id AS "subject
   floor(extract(epoch from pushed_at)*1000)::double precision AS "pushedAt",
   floor(extract(epoch from resolved_at)*1000)::double precision AS "resolvedAt"`;
 
+// The episode ID, not the alert's subject, scopes the most recent notification.
+const listProjection = `${projection},
+  (SELECT n.state FROM telegram_notification n WHERE n.alert_id=alert.id AND n.kind='alert'
+    ORDER BY n.ordinal DESC LIMIT 1) AS "telegramPushState"`;
+
 export const alertCursorMax = 1024;
 export class BadAlertCursor extends Error {}
 
@@ -44,17 +49,29 @@ function readCursor(encoded: string, state: AlertState | null): Cursor {
   } catch { throw new BadAlertCursor('Invalid alert cursor'); }
 }
 
+/** A navigation hint, not an alert-page total. Read no detail, and stop at 99 + 1 rows. */
+export async function readOpenAlertCount(pool: pg.Pool): Promise<{ count: number; overflow: boolean }> {
+  const result = await pool.query<{ count: number }>(
+    "SELECT count(*)::integer AS count FROM (SELECT 1 FROM alert WHERE state='open' LIMIT 100) AS bounded_open_alerts",
+  );
+  const value = result.rows[0]?.count;
+  if (result.rows.length !== 1 || typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100) {
+    throw new Error('Open alert count unavailable');
+  }
+  return { count: Math.min(value, 99), overflow: value === 100 };
+}
+
 export async function listAlerts(pool: pg.Pool, state: AlertState | null,
   options: { limit?: number; cursor?: string }): Promise<Page> {
   if (options.limit === undefined && options.cursor === undefined) {
-    const result = await pool.query<AlertRow>(`SELECT ${projection} FROM alert
+    const result = await pool.query<AlertRow>(`SELECT ${listProjection} FROM alert
       WHERE ($1::text IS NULL OR state=$1) ORDER BY first_at DESC,id DESC`, [state]);
     return { data: result.rows, nextCursor: null };
   }
   const limit = options.limit ?? 50;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid alert page size');
   const cursor = options.cursor === undefined ? null : readCursor(options.cursor, state);
-  const result = await pool.query<AlertRow>(`SELECT ${projection},
+  const result = await pool.query<AlertRow>(`SELECT ${listProjection},
       to_char(first_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US') || '+00' AS "cursorTime"
     FROM alert WHERE ($1::text IS NULL OR state=$1)
       AND ($2::timestamptz IS NULL OR (first_at,id)<($2::timestamptz,$3::text))

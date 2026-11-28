@@ -1,5 +1,9 @@
 [
   {
+    "valid": {"type":"device.invalidated","ts":1,"data":{"deviceId":"dev_01ARZ3NDEKTSV4RRFFQ69G5FAV"}},
+    "invalid": {"type":"device.invalidated","ts":1,"data":{}}
+  },
+  {
     "valid": {
       "type": "device.updated",
       "ts": 1,
@@ -274,7 +278,8 @@
         "platform": "qq",
         "step": "qr",
         "qrPngBase64": null,
-        "hint": null
+        "hint": null,
+        "challengeId": "00000000-0000-4000-8000-000000000001"
       }
     },
     "invalid": {

@@ -5,5 +5,9 @@ object OutboxWake {
     private var listener: (() -> Unit)? = null
     @Synchronized fun register(callback: () -> Unit) { listener = callback }
     @Synchronized fun unregister(callback: () -> Unit) { if (listener === callback) listener = null }
-    fun notifyCommitted() { val callback = synchronized(this) { listener }; callback?.invoke() }
+    fun notifyCommitted(): Boolean {
+        val callback = synchronized(this) { listener } ?: return false
+        callback()
+        return true
+    }
 }

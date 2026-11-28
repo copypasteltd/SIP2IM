@@ -4,6 +4,61 @@
 
 ## 简体中文
 
+### 未发布 · 设备撤销审计、窄屏导航与退出记录
+
+- 设备撤销与原管理员审计同事务提交；提交或连接清理未确认时提示核对，不重发撤销。窄屏可折叠导航，保留同一组链接和告警徽标。Android 状态页可按需读取有限的本应用异常退出记录；不捕获、上传或显示堆栈。本轮只做源码回读和差异审查。
+
+### 未发布 · 页面语言、开放告警与 SIM 审计
+
+- 普通与条件号码登记、SIM 复核接入事务内审计，不记录号码或字段值。Android 活动状态页从原绑定读回语言，仅在空闲时重建，不重放原启动或绑定。开放告警徽标只显示经原会话确认的有界计数，失去证据时保留未知。本轮未运行验证。
+
+### 未发布 · 开机读回、设置反馈与改名审计
+
+- Android 显示原绑定的开机启动记录及只读后台／电池限制；请求接纳不是在线。后台对条件设置保存区分读回相符、已提交但当前值不同、读回失败及结果不明。两个设备改名入口的变更与最小审计同事务提交；未把其他旧审计路径改成原子写。本轮只读源码及差异。
+
+### 未发布 · 短信唤醒、通话前提和离线音频
+
+- Android 新增默认关闭、按绑定授权的已落盘入站短信唤醒，仅请求一次受 Android 政策限制的启动；通话探测增加只读电话／Telecom／角色前提，不开放控制。离线工具可对比两份本地 WAV 的电平、削波迹象与样本偏移；不接入实时媒体或真机验收。只做源码回读。
+
+### 未发布 · 设备命令、语言写回和离线检查
+
+- Android 启用有界类型化设备命令解码和统一分流，保留原绑定的队列与 ACK 边界；不启用语音。后台两处语言设置共用原会话写入门闩。新增默认仅显示计划的离线检查，以及直接 npm 许可证声明盘点；未运行检查、构建或真实验收。
+
+### 未发布 · 安卓绑定退役、渠道状态和签名
+
+- 新增 Android 前台本机绑定退役，原队列和启动意图不转移；渠道页只读展示独立功能状态；Android 显示版本对齐仓库，release 新增默认关闭的本机签名入口。未执行测试、构建、迁移、签名或实机验证。
+
+### 未发布 · Telegram 入站短信和告警通知
+
+- 后台通话详情补充已保存的摘要、各分腿时间与结束原因；事件仅链接确切分腿。此页不请求音频或发送命令。
+
+- 分别新增默认关闭的入站短信转发和告警推送；短信另需管理端授权版本，告警提醒只在上一条获平台确认时创建。
+- 新增原配对投递台账和后台状态读回。未知不重发，接收方已读不可推断。QQ 不支持；未运行构建、测试、迁移或实机验证。
+
+### 未发布 · Telegram 私聊短信指令
+
+- 新增默认关闭的私聊发短信：当前配对核对、默认或指定 SIM、持久去重、原短信队列派发、带请求编号的三语结果答复及后台状态读回。
+- 解绑后阻止尚未交给设备的任务；原结果不明不自动重试。未开放入站短信／告警转发、QQ 和语音。只改源码和文档，未执行测试、构建或迁移。
+
+### 未发布 · Telegram 文本配对闭环
+
+- 接通默认关闭的 Telegram 私聊配对：管理端签发和审计、账号绑定的私聊兑换、持久去重、配对读回与三语答复。
+- 仅受控 Linux 持久账号和当前 IPC 连接可用；没有通用平台消息、短信转发、QQ 正式后端或语音。答复结果不明不自动重发。
+- 仅修改当前工作区的源码和文档，未运行构建、测试、迁移或真实平台。 [开发台账](docs/DEVELOPMENT-STATUS.md)
+
+### 未发布 · 短信与设备开发补全
+
+- Android 补 SIM 采样与订阅变化、发送前复核、按需号码／Shizuku 权限；入站只保留可观察广播证据，不推断卡实例。
+- 增加默认关闭的本机投递报告开关。只对原发送尝试独立核对合格的 3GPP 最终报告；未取得报告不重发。后台支持按原会话身份直达。
+- 共用绑定、SIM 条件写和登录挑战校验；设置及来电平台选择事务内复核会话和记录审计。只做源码与文档，未运行后续验证。 [开发台账](docs/DEVELOPMENT-STATUS.md)
+
+### 未发布 · 开发缺项第一批
+
+- Android 新增扫码链接预填、前台连接阶段、按需权限入口、按原绑定保留的只读短信能力探测。不发送探测短信，不启用电话控制。
+- Core 补齐默认设备与 SIM 引用、状态时效和提交后刷新提示；管理后台新增只读配对历史、审计筛选、登录锁定倒计时、设备与告警详情和短信分段估算。
+- Telegram 增加可选私有配置和受限 Linux 持久会话；添加版本化打包、回环配置和隔离服务模板。平台消息、配对兑换、转发和语音的默认关闭不变。
+- 重写双语首页。按本阶段要求只写代码和文档，未运行构建、测试、迁移或验收。[开发台账](docs/DEVELOPMENT-STATUS.md)
+
 ### 2026-11-21 · QQ 与 Telegram 的 IPC 上报回执截止
 
 - 两端从开始本地写入起，共用各自的 10 秒单调时钟窗口。只接受在截止前处理的、当前连接与原上报 ID 均匹配的 ACK；定时回调晚到也不接受过期的正向或负向回执。超时保留结果未知，不重放原上报。 [QQ 客户端](adapters/qq/src/main.mjs) · [Telegram 客户端](adapters/telegram/src/voipgw_tg/client.py)
@@ -131,6 +186,61 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Revocation audit, compact navigation and Android exits
+
+- Device revocation and its audit commit together under the original administrator session. Unconfirmed commit or cleanup requires reconciliation, not a repeated DELETE. Compact screens use a collapsible navigation with the same routes and alert badge. Android can show a bounded, on-demand read of its own abnormal exits without stack traces, crash capture or upload. Source review only.
+
+### Unreleased · Screen locale, open alerts and SIM audit
+
+- Manual and conditional SIM number updates and SIM review now record audit entries in the write transaction without logging numbers or field values. Android refreshes the status screen language from its current binding when idle without replaying startup or binding. The open-alert badge uses a bounded read scoped to the original session and leaves unavailable counts unknown. No runtime checks ran.
+
+### Unreleased · Boot readback, settings feedback and rename audit
+
+- Android shows a binding-scoped boot-request record and read-only power-policy hints; framework acceptance is not a connection. Conditional settings feedback distinguishes matching readback, a confirmed commit with different current values, failed readback, and an uncertain write. Both device-rename paths commit a minimal audit record in the rename transaction; unrelated legacy audit paths are unchanged. Source review only.
+
+### Unreleased · SMS wake, call prerequisites and offline audio
+
+- Android can opt in per binding to one restricted foreground-start request after storing an incoming SMS. Read-only call prerequisites now distinguish voice support, Telecom visibility, and dialer-role observations without enabling controls. The offline WAV tool reports level, clipping indicators and relative sample offset without live media or device acceptance. Source readback only.
+
+### Unreleased · Device commands, locale writeback and offline checks
+
+- Added bounded typed Android command ingress and dispatch without enabling calls or changing the original SMS/ACK authority. Header and account settings share the session-scoped locale write gate. Added a plan-by-default native component check entry and direct npm license-declaration inventory. No checks, builds or live acceptance were run.
+
+### Unreleased · Android binding retirement, channel status and signing
+
+- Added explicit Android foreground retirement without queue or start-intent transfer, independent read-only channel status, the repository display version, and opt-in local release signing. No tests, builds, migrations, signing or live verification ran.
+
+### Unreleased · Telegram incoming SMS and alert notifications
+
+- Admin call detail now shows stored summary fields, each leg’s times and cause, and exact event-to-leg links. It makes no audio request and sends no command.
+
+- Added separate default-off SMS forwarding and alert pushes. SMS requires newly recorded admin consent; reminders require a prior confirmed platform acceptance.
+- Added a pairing-scoped delivery ledger and admin readback. Unknown attempts are not replayed and acceptance does not prove reading. No QQ delivery, tests, builds, migrations or live acceptance.
+
+### Unreleased · Telegram private SMS commands
+
+- Added default-off private SMS commands with current-pair authorization, default or explicit SIM selection, durable deduplication, existing SMS dispatch, localized replies with request IDs, and admin task readback.
+- Revocation fences tasks not yet handed to the device; uncertain original outcomes are not replayed. No incoming SMS or alert forwarding, QQ backend or voice. Source and docs only; no tests, builds or migration runs.
+
+### Unreleased · Telegram text pairing loop
+
+- Added default-off Telegram private-chat pairing: admin issuance and audit, account-bound redemption, durable deduplication, pairing readback and localized replies.
+- Requires a controlled Linux persistent account and the current IPC link. General platform messages, SMS forwarding, the live QQ backend and voice remain open work. Unknown reply outcomes are not replayed.
+- Source and documentation only in this working tree. No build, tests, migrations or live platform access. [Development status](docs/DEVELOPMENT-STATUS.md)
+
+### Unreleased · SMS and device development
+
+- Android adds conservative SIM observation and change hints, a final slot/subscription recheck and optional number/Shizuku grants. Inbound broadcasts retain observed evidence without inferring card identity.
+- Local carrier reporting is off by default and uses independent eligible 3GPP final evidence for the original attempt. No report causes no replay. Web can open the original SMS conversation directly.
+- Shared binding, conditional SIM and login challenge validation now back the routes. Settings and inbound-platform updates recheck the session and write audit in the transaction. Source and documentation only; no subsequent verification. [Development status](docs/DEVELOPMENT-STATUS.md)
+
+### Unreleased · First development backlog slice
+
+- Android adds binding-link prefill, foreground connection phases, on-demand permissions and read-only SMS capability observations tied to the original binding. It does not send a probe SMS or enable call control.
+- Core adds guarded default devices and SIMs, freshness and post-commit read hints. The console adds read-only pairing history, audit filtering, sign-in lockout countdown, device and alert detail, and SMS segment estimates.
+- Telegram adds opt-in private configuration and guarded Linux persistence. Added versioned packaging, a loopback config and isolated-service templates. Core platform messaging, pairing redemption, forwarding and voice remain disabled.
+- Reorganized the bilingual README. This source and documentation pass did not run builds, tests, migrations or acceptance. [Development status](docs/DEVELOPMENT-STATUS.md)
 
 ### 2026-11-21 · QQ and Telegram IPC report ACK deadlines
 

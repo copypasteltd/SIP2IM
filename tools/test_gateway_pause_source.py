@@ -10,11 +10,19 @@ class GatewayPauseSourceTest(unittest.TestCase):
     def test_pause_and_live_authority_are_rechecked_at_claim_and_submission(self):
         source = SERVICE.read_text(encoding="utf-8")
         sender = STORE.with_name("SmsSender.kt").read_text(encoding="utf-8")
-        sms = source.partition('private fun processSms(')[2].partition('private fun withCurrentSocket(')[0]
+        sms = source.partition('private fun processSms(')[2].partition('private fun retireConnection(')[0]
         self.assertIn('if (!execution.isReady(active.connection) || locallyPaused()) return', sms)
         self.assertIn('SimReadiness.State.UNKNOWN -> return', sms)
         self.assertIn('claim = { count -> claimSms(active, task, count) }', sms)
-        self.assertIn('dispatch = { send -> withSmsAuthority(active, send) != null }', sms)
+        begin = sms.index('dispatch = { send ->')
+        authority = sms.index('withSmsAuthority(active)', begin)
+        second_sim = sms.index('if (simReadiness(slot, sub) != SimReadiness.State.READY) false', authority)
+        final_send = sms.index('execution.runReady(active.connection, ::locallyPaused) { send(); true }', second_sim)
+        self.assertLess(begin, authority)
+        self.assertLess(authority, second_sim)
+        self.assertLess(second_sim, final_send)
+        self.assertIn('DeviceCommandDecoder.decodeQueuedSms(raw)', sms)
+        self.assertIn('check(payload.taskId == task)', sms)
         self.assertIn('execution.runReady(active.connection, ::locallyPaused) { smsStore.claimWithParts(active.connection, task, count) }', sms)
         self.assertIn('if (stopped || session !== active || socket == null) null', sms)
         self.assertIn('else execution.runReady(active.connection, ::locallyPaused, block)', sms)
@@ -23,7 +31,7 @@ class GatewayPauseSourceTest(unittest.TestCase):
         self.assertLess(sender.index('try { claim(parts.size) } catch (_: Exception) { return Result.UNKNOWN }'),
                         sender.index('if (!claimed) return Result.NOT_SUBMITTED'))
         self.assertLess(sender.index('if (!claimed) return Result.NOT_SUBMITTED'),
-                        sender.index('dispatch { manager.sendMultipartTextMessage('))
+                        sender.index('manager.sendMultipartTextMessage('))
         self.assertEqual(sender.count('sendMultipartTextMessage('), 1)
 
     def test_cooperative_controller_is_scoped_to_current_session_and_yields(self):
@@ -35,9 +43,9 @@ class GatewayPauseSourceTest(unittest.TestCase):
                      'smsStore.queuePage(connection, after, boundary, 32)', 'processSms(this, row.taskId, row.payload)'):
             self.assertIn(link, session)
         handle = source.partition('private fun handleSms(')[2].partition('private fun locallyPaused(')[0]
-        reservation = handle.index('smsStore.reserve(active.connection, id, task, canonical, error) ?: return')
-        ack = handle.index('check(sendOn(ws, "ack", response))')
-        wake_after_ack = handle.index('if (ack.newlyReserved) handler.post { lifecycle.run { active.drain.wake() } }')
+        reservation = handle.index('smsStore.reserve(active.connection, action.id, task, canonical, error) ?: return')
+        ack = handle.index('check(sendCommandAck(ws, action.id, outcome))')
+        wake_after_ack = handle.index('if (sms != null && ack.newlyReserved) handler.post { lifecycle.run { active.drain.wake() } }')
         self.assertLess(reservation, ack)
         self.assertLess(ack, wake_after_ack)
         wake = controller.partition('fun wake()')[2].partition('private fun step()')[0]
@@ -65,8 +73,8 @@ class GatewayPauseSourceTest(unittest.TestCase):
         source = SERVICE.read_text(encoding="utf-8")
         fence = (SERVICE.parent / 'BindingFence.kt').read_text(encoding="utf-8")
         hello = source.partition('private fun handleHello(')[2].partition('private fun refreshStatus(')[0]
-        self.assertIn('execution.hello(active.connection, payload?.opt("deviceId"))', hello)
-        self.assertLess(hello.index('refreshStatus(ws)'), hello.index('GatewayExecution.Hello.ACCEPTED ->'))
+        self.assertIn('execution.hello(active.connection, frame.deviceId)', hello)
+        self.assertLess(hello.index('refreshStatus(active, ws)'), hello.index('GatewayExecution.Hello.ACCEPTED ->'))
         self.assertLess(hello.index('GatewayExecution.Hello.ACCEPTED ->'), hello.index('rescheduleHeartbeat()'))
         self.assertIn('GatewayExecution.Hello.IDENTITY_MISMATCH, GatewayExecution.Hello.STALE -> cancelConnection(active, ws)', hello)
         decision = fence.partition('fun hello(')[2].partition('fun isReady(')[0]
@@ -75,9 +83,9 @@ class GatewayPauseSourceTest(unittest.TestCase):
         positions = [decision.index(step) for step in ordered]
         self.assertEqual(positions, sorted(positions))
         self.assertIn('!fence.owns(connection) || paused() || !isReady(connection)', fence)
-        snapshot = source.partition('private fun refreshStatus(')[2].partition('private fun handleProbe(')[0]
-        self.assertIn('SimSnapshot.observe(this) ?: JSONArray()', snapshot)
-        self.assertIn('.put("simsAuthoritative", false)', snapshot)
+        snapshot = source.partition('private fun refreshStatus(')[2].partition('private fun handleDeviceAck(')[0]
+        self.assertIn('SimSnapshot.observe(this)', snapshot)
+        self.assertIn('.put("simsAuthoritative", authoritative)', snapshot)
         self.assertLess(snapshot.index('val permissions = JSONArray()'), snapshot.index('ws.send(frame.toString())'))
         self.assertIn('check(ws.send(frame.toString()))', snapshot)
 

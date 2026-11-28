@@ -78,7 +78,9 @@ android/
 
 ### 3.1 core
 
-- **GatewayService**：开机/进程启动后运行；持有 Connection、Outbox、CommandRouter。**暂停**（只能在手机本机切换）期间：照常心跳（paused=true）与上传短信、照常上报来电；对 sms.send / call.dial / call.answer 回 ack ok:false DEVICE_DISABLED（见 05 §3.4）。
+- **GatewayService**：开机/应用启动后可请求运行；持有 Connection、Outbox、CommandRouter。**暂停**（只能在手机本机切换）期间：照常心跳（paused=true）与上传短信、照常上报来电；对 sms.send / call.dial / call.answer 回 ack ok:false DEVICE_DISABLED（见 05 §3.4）。
+- **开机启动读回**：原绑定的待确认记录先落盘并读回，再调用 Android；应用区分系统请求、拒绝及未知，不用其替代握手状态，不自动重投。详见[使用说明](../USAGE.md#android-boot-start-readback)。
+- **现行入站启动边界**：合法短信先落盘，已有服务优先；无监听时只允许默认关闭、按原绑定授权的受限唤醒。暂停只禁止这条冷启动路径；不改变已运行服务的心跳、入站上传和出站暂停规则。[使用说明](../USAGE.md#android-inbound-sms-wake)
 - **Connection**：OkHttp 3.12 WebSocket。当前连接的 `onOpen` 发 hello，启动 10 秒单调时钟握手时限；在接纳 `hello.ok` 前复核截止时间。匹配的应答应用配置并发送 `status.snapshot` 后才启动正常心跳和 Outbox 发送。超时主动退出原连接，在确认释放持久代次后按现有 1、2、4、8、16、30 秒退避重连；终止性关闭与释放结果不明仍需核对。定时回调不唤醒休眠设备。
 - **Outbox**：表 `outbox(id text primary key, type, payload, created_at, expires_at, attempts)`；id 即信封 id（evt_），**入表时生成并固定**，重发不变；仅当前代次匹配的正向 ACK 且确认删除一条原绑定记录才推进。只有 05 §3.3 标为“进入 Outbox”的事件入表：heartbeat 与 status.snapshot 不入表；call.incoming / call.state 带 60 秒 TTL，过期删除不发；sms.received / sms.result 不按 TTL 丢弃。 单事件 ACK 看门狗到期仅退出当前连接。重复超时为原绑定和队头保留服务期内退避，握手只重置传输退避；重连取两者较长值，最长 30 秒。确认删除或成功读回不同/空队头才清除记忆退避。
 - **CommandRouter**：按 type 分发；按 05 §3.4 的表在“前置校验 + 提交”后回 ack（ok 或 ok:false + 错误码），执行结果另发事件；重复的命令 id 直接回上次的 ack，不重复执行（保留最近 500 个 id）。

@@ -3,13 +3,56 @@ import { parse } from 'smol-toml';
 import { z } from 'zod';
 const port = z.number().int().min(1).max(65535);
 const adapter = z.object({ enabled: z.boolean(), socket: z.string().min(1) });
+const telegram = adapter.extend({
+  api_id:z.number().nonnegative().refine(Number.isInteger),api_hash:z.string(),
+  text_enabled:z.boolean().optional(),sms_commands_enabled:z.boolean().optional(),
+  sms_forward_enabled:z.boolean().optional(),alert_push_enabled:z.boolean().optional(),session_mode:z.enum(['memory','persistent']).optional(),
+  account_id:z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+}).superRefine((value,ctx)=>{
+  if(value.text_enabled===true&&(value.session_mode!=='persistent'||value.account_id===undefined))
+    ctx.addIssue({code:z.ZodIssueCode.custom,path:['text_enabled'],message:'Text requires a pinned persistent account'});
+  if(value.sms_commands_enabled===true&&(!value.enabled||value.text_enabled!==true||value.session_mode!=='persistent'||value.account_id===undefined))
+    ctx.addIssue({code:z.ZodIssueCode.custom,path:['sms_commands_enabled'],message:'SMS commands require an enabled pinned text adapter'});
+  for(const key of ['sms_forward_enabled','alert_push_enabled'] as const){
+    if(value[key]===true&&(!value.enabled||value.text_enabled!==true||value.session_mode!=='persistent'||value.account_id===undefined))
+      ctx.addIssue({code:z.ZodIssueCode.custom,path:[key],message:'Notifications require an enabled pinned text adapter'});
+  }
+});
 export const configSchema = z.object({
  server: z.object({ host: z.string().min(1), port, public_host: z.string().min(1) }),
  database: z.object({ host: z.string().min(1), port, database: z.string().min(1), user: z.string().min(1), password: z.string().min(1) }),
  paths: z.object({ assets: z.string().min(1), web: z.string().min(1), run: z.string().min(1) }),
- adapters: z.object({ qq: adapter, telegram: adapter.extend({ api_id: z.number().nonnegative().refine(Number.isInteger), api_hash: z.string() }) }),
+ adapters: z.object({ qq: adapter, telegram }),
  log: z.object({ level: z.enum(['trace','debug','info','warn','error','fatal']) }),
  test: z.object({ probe_api: z.boolean(), probe_answer_inbound: z.boolean() })
 });
 export type Config = z.infer<typeof configSchema>;
-export async function loadConfig(path: string): Promise<Config> { return configSchema.parse(parse(await readFile(path, 'utf8'))); }
+
+const safePaths = new Set([
+  'server','server.host','server.port','server.public_host',
+  'database','database.host','database.port','database.database','database.user','database.password',
+  'paths','paths.assets','paths.web','paths.run',
+  'adapters','adapters.qq','adapters.qq.enabled','adapters.qq.socket','adapters.telegram',
+  'adapters.telegram.enabled','adapters.telegram.socket','adapters.telegram.api_id','adapters.telegram.api_hash',
+  'adapters.telegram.text_enabled','adapters.telegram.sms_commands_enabled','adapters.telegram.session_mode','adapters.telegram.account_id',
+  'adapters.telegram.sms_forward_enabled','adapters.telegram.alert_push_enabled',
+  'log','log.level','test','test.probe_api','test.probe_answer_inbound',
+]);
+
+export class ConfigLoadError extends Error {
+  constructor(readonly stage:'read'|'toml'|'schema', readonly fields:readonly string[] = []) {
+    super('Core configuration could not be loaded');
+    this.name='ConfigLoadError';
+  }
+}
+
+export async function loadConfig(path: string): Promise<Config> {
+  let text: string;
+  try { text=await readFile(path,'utf8'); } catch { throw new ConfigLoadError('read'); }
+  let input: unknown;
+  try { input=parse(text); } catch { throw new ConfigLoadError('toml'); }
+  const result=configSchema.safeParse(input);
+  if (result.success) return result.data;
+  const fields=[...new Set(result.error.issues.map(issue=>issue.path.join('.')).filter(path=>safePaths.has(path)))].sort();
+  throw new ConfigLoadError('schema',fields);
+}

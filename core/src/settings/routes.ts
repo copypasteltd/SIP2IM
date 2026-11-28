@@ -1,24 +1,29 @@
 import type { FastifyInstance } from 'fastify';
 import { transactionOutcome } from './transaction-outcome.js';
 import { conditionalSettingsSchema, settingsPatchSchema } from './schema.js';
-import { SettingsConflict } from './repo.js';
+import { SettingsConflict, SettingsSessionChanged, type SettingsWriteAudit } from './repo.js';
+import { tokenHash } from '../auth/service.js';
 import type { SettingsService } from './service.js';
 
 /** Register PUT alongside the existing authenticated GET route. */
 export function registerSettingsPut(app: FastifyInstance, service: SettingsService, authenticate: (token: string) => Promise<string | null>): void {
   const handle = async (request: import('fastify').FastifyRequest, reply: import('fastify').FastifyReply, conditional: boolean) => {
     const match = /^Bearer (.+)$/.exec(request.headers.authorization ?? '');
-    if (!match || !await authenticate(match[1]!)) return reply.code(401).send({error:{code:'UNAUTHORIZED',message:'UNAUTHORIZED',details:null}});
+    const token=match?.[1];
+    const actor=token?await authenticate(token):null;
+    if (!token || !actor) return reply.code(401).send({error:{code:'UNAUTHORIZED',message:'UNAUTHORIZED',details:null}});
+    const audit:SettingsWriteAudit={action:'settings.update',actor,tokenHash:tokenHash(token),ip:request.ip};
     const parsed = conditional ? conditionalSettingsSchema.safeParse(request.body) : settingsPatchSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({error:{code:'BAD_REQUEST',message:'BAD_REQUEST',details:null}});
     try {
       if (conditional) {
         const { changes, expected } = conditionalSettingsSchema.parse(parsed.data);
-        return { data: await service.update(changes, expected) };
+        return { data: await service.update(changes,expected,audit) };
       }
-      return { data: await service.update(parsed.data) };
+      return { data: await service.update(parsed.data,undefined,audit) };
     }
     catch (error) {
+      if (error instanceof SettingsSessionChanged) return reply.header('Cache-Control','no-store').code(401).send({error:{code:'UNAUTHORIZED',message:'UNAUTHORIZED',details:null}});
       const outcome = transactionOutcome(error);
       if (outcome) {
         // A committed or possibly committed store update can reject before the

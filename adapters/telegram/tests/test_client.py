@@ -1,10 +1,13 @@
 import asyncio
 import json
+import os
+import socket
 import struct
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 from voipgw_tg.adapter import envelope
-from voipgw_tg.client import AdapterClient
+from voipgw_tg.client import AdapterClient, _HANDLER_WRITER, validate
 from voipgw_tg.fake_platform import FakePlatform
 from voipgw_tg.ipc import encode_control
 
@@ -33,6 +36,49 @@ class GatedWriter(Writer):
 
 
 class ClientTests(unittest.IsolatedAsyncioTestCase):
+    def test_message_send_accepts_optional_string_account_id(self):
+        payload = {'userId': 'fixture-user', 'text': 'fixture text'}
+        self.assertTrue(validate(envelope('message.send', payload)))
+        self.assertTrue(validate(envelope('message.send', {**payload, 'accountId': '42'})))
+        for kind in ('sms', 'alert'):
+            self.assertTrue(validate(envelope('message.send', {**payload, 'notificationKind': kind})))
+        for kind in ('voice', None, True, 1):
+            self.assertFalse(validate(envelope('message.send', {**payload, 'notificationKind': kind})))
+        for value in (42, None, True):
+            self.assertFalse(validate(envelope('message.send', {**payload, 'accountId': value})))
+
+    @unittest.skipUnless(hasattr(socket, 'SO_PEERCRED') and hasattr(os, 'geteuid'), 'needs POSIX peer credentials API')
+    async def test_persistent_mode_rejects_a_different_socket_owner(self):
+        client = AdapterClient('unused', require_owner_peer=True)
+        writer = GatedWriter()
+        foreign = SimpleNamespace(family=socket.AF_UNIX, getsockopt=lambda *args: struct.pack('=iII', 1, 5, 0))
+        writer.get_extra_info = lambda name: foreign
+        with patch('voipgw_tg.client.os.geteuid', return_value=6):
+            with self.assertRaises(ConnectionError):
+                await client._verify_peer(writer)
+        self.assertTrue(writer.closed)
+
+    @unittest.skipUnless(hasattr(socket, 'SO_PEERCRED') and hasattr(os, 'geteuid'), 'needs POSIX peer credentials API')
+    async def test_text_scope_requires_current_verified_ready_writer(self):
+        client = AdapterClient('unused', require_owner_peer=True)
+        writer = GatedWriter()
+        writer.is_closing = lambda: writer.closed
+        peer = SimpleNamespace(family=socket.AF_UNIX, getsockopt=lambda *args: struct.pack('=iII', 1, 6, 0))
+        writer.get_extra_info = lambda name: peer
+        client.writer = writer
+        with patch('voipgw_tg.client.os.geteuid', return_value=6):
+            await client._verify_peer(writer)
+        self.assertIsNone(client.text_scope())
+        client.ready_at = 0.0
+        self.assertIs(client.text_scope(), writer)
+        token = _HANDLER_WRITER.set(GatedWriter())
+        try:
+            self.assertIsNone(client.text_scope())
+        finally:
+            _HANDLER_WRITER.reset(token)
+        writer.close()
+        self.assertIsNone(client.text_scope())
+
     async def test_backoff_resets_only_after_stable_connection(self):
         client = AdapterClient('unused')
         durations = []

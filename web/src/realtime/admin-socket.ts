@@ -3,10 +3,11 @@ import { parseLoginStep, useLoginSteps, type Platform } from './login-steps';
 
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected';
 const eventKeys: Record<string, string[][]> = {
-  'device.updated': [['devices'], ['dashboard']], 'device.online': [['devices'], ['dashboard']], 'device.offline': [['devices'], ['dashboard']],
-  'sms.new': [['sms']], 'sms.task.updated': [['sms']], 'call.updated': [['calls'], ['dashboard']],
+  'device.updated': [['devices'], ['dashboard']], 'device.invalidated': [['devices'], ['dashboard'], ['settings']], 'device.online': [['devices'], ['dashboard']], 'device.offline': [['devices'], ['dashboard']],
+  'sms.new': [['sms']], 'sms.task.updated': [['commands'], ['sms']], 'call.updated': [['calls'], ['dashboard']],
+  'telegram.notification.updated': [['sms'], ['alerts']],
   'channel.updated': [['channels'], ['dashboard'], ['health']], 'channel.login.step': [['channels']], 'pairing.updated': [['channels']],
-  'alert.raised': [['alerts'], ['dashboard']], 'alert.resolved': [['alerts'], ['dashboard']], 'settings.updated': [['settings']],
+  'alert.raised': [['alerts'], ['dashboard']], 'alert.resolved': [['alerts'], ['dashboard']], 'settings.updated': [['settings'], ['channels', 'readback']],
 };
 function refresh(client: QueryClient, queryKey?: string[]) {
   try {

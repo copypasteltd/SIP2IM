@@ -8,7 +8,9 @@ import { SettingsWriteFeedback } from './settings-write-feedback';
 const fields = ['inboundRingTimeoutSec', 'outboundUserAnswerTimeoutSec', 'outboundCalleeAnswerTimeoutSec', 'outboundCallbackRingTimeoutSec', 'alertPushIntervalSec', 'earlyMediaThresholdDbfs'] as const;
 type More = Pick<Settings, 'defaultDeviceId' | typeof fields[number]>;
 function parseThreshold(value: string) {
-  return value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : undefined;
+  const number = Number(value);
+  if (value.trim() === '' || !Number.isFinite(number)) return undefined;
+  return number === 0 ? 0 : number;
 }
 
 export function MoreSettings({ settings }: { settings: More }) {
@@ -21,7 +23,7 @@ export function MoreSettings({ settings }: { settings: More }) {
     outboundUserAnswerTimeoutSec: useSettingDraft(settings.outboundUserAnswerTimeoutSec, String, numberInput, blocked, writer.restore('outboundUserAnswerTimeoutSec')),
     outboundCalleeAnswerTimeoutSec: useSettingDraft(settings.outboundCalleeAnswerTimeoutSec, String, numberInput, blocked, writer.restore('outboundCalleeAnswerTimeoutSec')),
     outboundCallbackRingTimeoutSec: useSettingDraft(settings.outboundCallbackRingTimeoutSec, String, numberInput, blocked, writer.restore('outboundCallbackRingTimeoutSec')),
-    alertPushIntervalSec: useSettingDraft(settings.alertPushIntervalSec, String, numberInput, blocked, writer.restore('alertPushIntervalSec')),
+    alertPushIntervalSec: useSettingDraft(settings.alertPushIntervalSec, String, value=>numberInput(value,60,86400), blocked, writer.restore('alertPushIntervalSec')),
     earlyMediaThresholdDbfs: useSettingDraft(settings.earlyMediaThresholdDbfs, String, parseThreshold, blocked, writer.restore('earlyMediaThresholdDbfs')),
   };
   const devices = useInfiniteQuery({ queryKey: ['devices'], queryFn: ({ pageParam, signal }) => api.devices(pageParam, signal), initialPageParam: undefined as string | undefined, getNextPageParam: page => page.nextCursor ?? undefined });
@@ -58,8 +60,10 @@ export function MoreSettings({ settings }: { settings: More }) {
       {fields.map(field => {
         const draft = drafts[field];
         const threshold = field === 'earlyMediaThresholdDbfs';
+        const cadence = field === 'alertPushIntervalSec';
         return <div key={field}>
-          <label className="field">{t('moreSettings.' + field)}<input type="number" step={threshold ? 'any' : undefined} min={threshold ? undefined : 1} required disabled={blocked} value={draft.value} onChange={event => draft.set(event.target.value)}/></label>
+          <label className="field">{t('moreSettings.' + field)}<input type="number" step={threshold ? 'any' : undefined} min={threshold ? undefined : cadence ? 60 : 1} max={cadence ? 86400 : undefined} required disabled={blocked} value={draft.value} onChange={event => draft.set(event.target.value)}/></label>
+          {cadence&&<p>{t('moreSettings.alertCadenceHelp')}</p>
           {draft.conflict && <div role="alert"><p>{t('moreSettings.conflict', { value: settings[field] })}</p><button type="button" className="secondary" disabled={blocked} onClick={draft.latest}>{t('moreSettings.useLatest')}</button><button type="button" className="secondary" disabled={blocked} onClick={draft.keep}>{t('moreSettings.keepMine')}</button></div>}
         </div>;
       })}

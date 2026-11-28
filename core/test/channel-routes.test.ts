@@ -51,7 +51,7 @@ it.each([
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.json()).toEqual({error:{code,message:code,details:null}});
     expect(update).toHaveBeenCalledOnce();
-    expect(update).toHaveBeenCalledWith({inboundPlatform:'qq'});
+    expect(update).toHaveBeenCalledWith({inboundPlatform:'qq'},undefined,expect.objectContaining({action:'channel.inbound.update',actor:'admin'}));
   } finally { await app.close(); }
 });
 

@@ -155,7 +155,7 @@ class BindingGuardTest(unittest.TestCase):
         first = replay.partition('fun start(')[2].partition('fun resume(')[0]
         stages = ('State.UNBOUND', 'prepare()', 'fence.beginBinding(pending)', 'send(saved)')
         self.assertEqual([first.index(stage) for stage in stages], sorted(first.index(stage) for stage in stages))
-        resume = replay.partition('fun resume(')[2].partition('private fun send(')[0]
+        resume = replay.partition('fun resume(')[2].partition('fun retire(')[0]
         self.assertLess(resume.index('fence.pendingBinding()'), resume.index('send(saved)'))
         self.assertNotIn('prepare()', resume)
         self.assertLess(replay.index('exchange(checkNotNull(saved.pending))'), replay.index('fence.finishBinding(saved, proof)'))
@@ -168,16 +168,26 @@ class BindingGuardTest(unittest.TestCase):
 
         self.assertIn('SqliteBindingStore(Outbox.shared(app))', creds)
         self.assertNotIn('prefs.edit()', creds)
-        store = creds.partition('override fun replace(')[2].partition('private fun readRecord(')[0]
+        store = creds.partition('override fun replace(')[2].partition('override fun retire(')[0]
+        record_values = creds.partition('private fun writeRecord(')[2].partition('private fun readRecord(')[0]
         operations = ['db.beginTransaction()', 'if (!expected.matches(current)) return false',
-                      'db.update("gateway_binding"', 'db.setTransactionSuccessful()', 'db.endTransaction()']
+                      'writeRecord(db, next)', 'db.setTransactionSuccessful()', 'db.endTransaction()']
         self.assertEqual([store.index(step) for step in operations], sorted(store.index(step) for step in operations))
+        self.assertIn('db.update("gateway_binding"', record_values)
+        self.assertIn('SELECT 1 FROM gateway_binding_retirement WHERE binding_id = ?', store)
+        retired = creds.partition('override fun retire(')[2].partition('private fun writeRecord(')[0]
+        retirement_steps = ['expected.matches(readRecord(db))', 'db.insertOrThrow("gateway_binding_retirement"',
+                            'writeRecord(db, BindingRecord(BindingRecord.Phase.UNBOUND))', 'db.setTransactionSuccessful()',
+                            'db.endTransaction()', 'val receipt = db.query', 'return receipt &&']
+        self.assertEqual([retired.index(step) for step in retirement_steps], sorted(retired.index(step) for step in retirement_steps))
+        for secret in ('token', 'replay_bearer', 'replay_code'):
+            self.assertNotIn(f'put("{secret}"', retired)
         for key in ('binding_id', 'device_id', 'token', 'origin'):
-            self.assertIn(f'put("{key}", next.', store)
+            self.assertIn(f'put("{key}", next.', record_values)
         for key in ('attempt_id', 'bearer', 'origin', 'code', 'manufacturer', 'model', 'api_level',
                     'apk_version', 'apk_code', 'locale'):
-            self.assertIn(f'put("replay_{key}", pending?.', store)
-        guard = fence.partition('fun beginBinding(')[2].partition('fun openConnection()')[0]
+            self.assertIn(f'put("replay_{key}", pending?.', record_values)
+        guard = fence.partition('fun beginBinding(')[2].partition('fun openConnection(')[0]
         self.assertIn('legacyPreferencesPresent() || !unbound.matches(store.read())', guard)
         self.assertIn('BindingRecord(BindingRecord.Phase.PENDING, newId(), pending = pending)', guard)
         self.assertIn('persistBinding(unbound, next)', guard)
@@ -188,9 +198,10 @@ class BindingGuardTest(unittest.TestCase):
 
         ui = (CORE.parent / 'ui/MainActivity.kt').read_text(encoding='utf-8')
         for phrase in ('Credentials.registerBindingObserver', 'Credentials.unregisterBindingObserver',
-                       'mainHandler.post { refreshBinding(); refreshConnection(); refreshStart() }',
+                       'mainHandler.post { refreshBinding(); refreshGateway(); scheduleLocaleRefresh() }',
                        'java.lang.ref.WeakReference(this)', 'BindingReplay.Result.UNCERTAIN',
-                       'BindingFence.State.PENDING_REPLAY -> runBinding(client::resume)',
+                       'BindingFence.State.PENDING_REPLAY -> runBinding(action = client::resume)',
+                       'retirementDialog === confirmed', 'client.retire(target)',
                        'if (result == BindingReplay.Result.SUCCESS) GatewayStart.request(app)'):
             self.assertIn(phrase, ui)
         for locale in ('values', 'values-en', 'values-zh-rHK'):

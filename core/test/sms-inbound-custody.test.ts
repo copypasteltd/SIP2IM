@@ -251,6 +251,28 @@ describe('recoverable inbound SMS custody, in-memory transaction doubles', () =>
     expect(port.incomingSms).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['normal','quarantine'] as const)('treats the receiver observation as exact %s replay evidence',async storage => {
+    const f=memoryPool();
+    const inCustody=storage==='quarantine';
+    const port=ingress(f,inCustody?'acknowledge':undefined);
+    const legacy=inCustody?exceptional:original;
+    const broadcast={source:'android_sms_received',observedAt:40,pduFormat:'3gpp'} as const;
+    const subject={...legacy,payload:{...legacy.payload,broadcast}};
+    expect(await port.receive(deviceId,parsed(subject))).toBe(true);
+    expect(await port.receive(deviceId,parsed(subject))).toBe(true);
+    expect(await port.receive(deviceId,parsed({...subject,payload:{...subject.payload,broadcast:{...broadcast,observedAt:41}}}))).toBe(false);
+    expect(await port.receive(deviceId,parsed(legacy))).toBe(false);
+    if(inCustody){
+      expect(decodeSmsCustody(f.state.custody.get(subject.id)!)).toStrictEqual(subject);
+      expect(f.state.history.size).toBe(0);
+      expect(f.state.outbox.size).toBe(0);
+    } else {
+      expect(f.state.events.get(subject.id)?.payload).toStrictEqual(subject.payload);
+      expect(f.state.history.get(subject.id)).toEqual([deviceId,null,'fixture','unknown','fixture',1,new Date(37)]);
+      expect([...f.state.outbox]).toEqual([subject.id]);
+    }
+  });
+
   it('reports an orphaned history row and rolls back the tentative event without claiming custody',async () => {
     const f=memoryPool(); const port=ingress(f,'acknowledge');
     const history = ['preexisting'];

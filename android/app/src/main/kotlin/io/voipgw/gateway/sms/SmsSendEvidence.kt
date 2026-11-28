@@ -9,24 +9,32 @@ internal data class SmsSendAttempt(val taskId: String, val bindingId: String, va
         require(TASK_ID.matches(taskId) && LOCAL_ID.matches(bindingId) && LOCAL_ID.matches(connectionId))
     }
 
-    fun sentReceiptUri(index: Int): String {
+    enum class ReceiptKind(val suffix: String) { SENT("sent"), DELIVERY("delivered") }
+
+    fun sentReceiptUri(index: Int): String = receiptUri(index, ReceiptKind.SENT)
+    fun deliveryReceiptUri(index: Int): String = receiptUri(index, ReceiptKind.DELIVERY)
+
+    private fun receiptUri(index: Int, kind: ReceiptKind): String {
         require(index >= 0)
-        return "voipgw-sms://receipt/v2/$taskId/$bindingId/$connectionId/$index/sent"
+        return "voipgw-sms://receipt/v2/$taskId/$bindingId/$connectionId/$index/${kind.suffix}"
     }
 
-    data class Receipt(val attempt: SmsSendAttempt, val index: Int)
+    data class Receipt(val attempt: SmsSendAttempt, val index: Int, val kind: ReceiptKind = ReceiptKind.SENT)
 
     companion object {
         private val TASK_ID = Regex("tsk_[0-7][0-9A-HJKMNP-TV-Z]{25}")
         private val LOCAL_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-        private val SENT_URI = Regex(
-            "voipgw-sms://receipt/v2/(${TASK_ID.pattern})/(${LOCAL_ID.pattern})/(${LOCAL_ID.pattern})/(0|[1-9][0-9]{0,9})/sent"
+        private val RECEIPT_URI = Regex(
+            "voipgw-sms://receipt/v2/(${TASK_ID.pattern})/(${LOCAL_ID.pattern})/(${LOCAL_ID.pattern})/(0|[1-9][0-9]{0,9})/(sent|delivered)"
         )
 
-        fun parseSentReceipt(uri: String): Receipt? {
-            val match = SENT_URI.matchEntire(uri) ?: return null
-            val (task, binding, connection, part) = match.destructured
-            return Receipt(SmsSendAttempt(task, binding, connection), part.toIntOrNull() ?: return null)
+        fun parseSentReceipt(uri: String): Receipt? = parseReceipt(uri)?.takeIf { it.kind == ReceiptKind.SENT }
+
+        fun parseReceipt(uri: String): Receipt? {
+            val match = RECEIPT_URI.matchEntire(uri) ?: return null
+            val (task, binding, connection, part, suffix) = match.destructured
+            val kind = if (suffix == ReceiptKind.SENT.suffix) ReceiptKind.SENT else ReceiptKind.DELIVERY
+            return Receipt(SmsSendAttempt(task, binding, connection), part.toIntOrNull() ?: return null, kind)
         }
     }
 }

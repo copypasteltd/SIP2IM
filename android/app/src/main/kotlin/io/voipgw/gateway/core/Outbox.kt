@@ -10,7 +10,7 @@ import io.voipgw.protocol.Identifiers
 
 /** Durable at-least-once queue; event ID and timestamp stay fixed across retries. */
 internal class Outbox private constructor(private val app: Context) : SQLiteOpenHelper(
-    app, "gateway.db", null, 5,
+    app, "gateway.db", null, 6,
     // Android's default corruption handler may delete the fence and business records.
     DatabaseErrorHandler { throw SQLiteDatabaseCorruptException("Gateway database requires reconciliation") }
 ) {
@@ -32,6 +32,7 @@ internal class Outbox private constructor(private val app: Context) : SQLiteOpen
         createSmsQueueIndex(db)
         addBindingFence(db)
         addBindingReplay(db)
+        addBindingRetirement(db)
         val legacy = app.getSharedPreferences("credentials", Context.MODE_PRIVATE).all.isNotEmpty() ||
             app.getDatabasePath("command_ledger.db").exists()
         if (legacy) markLegacy(db)
@@ -54,6 +55,7 @@ internal class Outbox private constructor(private val app: Context) : SQLiteOpen
             markLegacy(db)
         }
         if (oldVersion < 5) addBindingReplay(db)
+        if (oldVersion < 6) addBindingRetirement(db)
     }
 
     private fun markLegacy(db: SQLiteDatabase) {
@@ -103,7 +105,28 @@ internal class Outbox private constructor(private val app: Context) : SQLiteOpen
         )""")
     }
 
-    fun enqueue(type: String, payload: String, now: Long = System.currentTimeMillis()): String {
+    private fun addBindingRetirement(db: SQLiteDatabase) {
+        // Evidence of the retired scope only: never copy a bearer or the binding code.
+        db.execSQL("""CREATE TABLE gateway_binding_retirement (
+            binding_id TEXT NOT NULL PRIMARY KEY CHECK (length(binding_id) > 0),
+            receipt_id TEXT NOT NULL UNIQUE CHECK (length(receipt_id) > 0),
+            prior_phase TEXT NOT NULL CHECK (prior_phase IN ('PENDING', 'OPEN', 'TERMINAL')),
+            device_id TEXT,
+            retired_at INTEGER NOT NULL,
+            CHECK ((prior_phase = 'PENDING' AND device_id IS NULL) OR (prior_phase IN ('OPEN', 'TERMINAL') AND device_id IS NOT NULL))
+        )""".trimIndent())
+    }
+
+    class CommittedInboundSms internal constructor(val eventId: String, val bindingId: String?)
+    private data class CommittedEvent(val eventId: String, val bindingId: String?)
+
+    fun enqueue(type: String, payload: String, now: Long = System.currentTimeMillis()): String =
+        enqueueCommitted(type, payload, now).eventId
+
+    fun enqueueInboundSms(payload: String, now: Long = System.currentTimeMillis()): CommittedInboundSms =
+        enqueueCommitted("sms.received", payload, now).let { CommittedInboundSms(it.eventId, it.bindingId) }
+
+    private fun enqueueCommitted(type: String, payload: String, now: Long): CommittedEvent {
         require(type in setOf("sms.received", "sms.result", "call.incoming", "call.state"))
         val id = Identifiers.event(now)
         val values = ContentValues().apply {
@@ -113,7 +136,7 @@ internal class Outbox private constructor(private val app: Context) : SQLiteOpen
         }
         val db = writableDatabase
         db.beginTransaction()
-        try {
+        val committedBindingId = try {
             // Keep input even while unbound or terminal. An unpromoted binding owns no records.
             val bindingId = db.rawQuery("SELECT binding_id FROM gateway_binding WHERE singleton = 1 AND phase IN ('IDLE', 'OPEN', 'TERMINAL')", null).use {
                 if (it.moveToFirst()) it.getString(0) else null
@@ -121,9 +144,17 @@ internal class Outbox private constructor(private val app: Context) : SQLiteOpen
             values.put("binding_id", bindingId)
             db.insertOrThrow("outbox", null, values)
             db.setTransactionSuccessful()
+            bindingId
         } finally { db.endTransaction() }
-        return id
+        return CommittedEvent(id, committedBindingId)
     }
+
+    /** Recheck the one still-pending event that prompted the cold start; never read SMS content here. */
+    internal fun hasPendingInboundSms(bindingId: String, eventId: String): Boolean = readableDatabase.rawQuery(
+        "SELECT 1 FROM outbox WHERE id = ? AND binding_id = ? AND type = 'sms.received'",
+        arrayOf(eventId, bindingId)
+    ).use { it.moveToFirst() }
+
     internal fun pendingHead(bindingId: String, now: Long = System.currentTimeMillis()): Event? {
         val db = writableDatabase
         db.delete("outbox", "binding_id = ? AND expires_at IS NOT NULL AND expires_at <= ?", arrayOf(bindingId, now.toString()))

@@ -7,6 +7,7 @@ import {
 import type { Page } from '../../api/client';
 import { ErrorMessage } from '../../components/ui/error-message';
 import { useConnection } from '../../realtime/use-admin-socket';
+import { TelegramNotificationStatus } from '../sms/telegram-notification-status';
 
 const states: AlertState[] = ['open', 'acked', 'resolved'];
 const pageSize = 50;
@@ -60,6 +61,11 @@ export function Alerts() {
     dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
   });
 
+  function timestamp(value: number | null | undefined) {
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 8.64e15) return t('unknown');
+    return <time dateTime={new Date(value).toISOString()}>{dateFormat.format(value)}</time>;
+  }
+
   function navigate(nextCursors: CursorStack) {
     if (busy || !query.data || nextCursors.at(-1) === cursor) return;
     setView({ filter, cursors: nextCursors, fallback: { cursors, page: query.data, updatedAt: query.dataUpdatedAt } });
@@ -72,6 +78,7 @@ export function Alerts() {
 
   return <>
     <h1>{t('alerts')}</h1>
+    <p>{t('records.alertPushHelp')}</p>
     {stale && <p role="status">{t('dashboardPage.staleHelp')}</p>}
     <label className="field">{t('records.filter')}
       <select value={filter} disabled={ack.isPending} onChange={event => {
@@ -105,7 +112,10 @@ export function Alerts() {
           <h2>{t('alertType.' + row.type, { defaultValue: row.type })}</h2>
           <p>{row.subjectId} · {row.severity}</p>
           <p>{t('records.state')}: {t('records.' + row.state, { defaultValue: row.state })}</p>
-          <p>{row.lastAt ? dateFormat.format(row.lastAt) : t('unknown')}</p>
+          <p>{t('records.alertFirstAt')}: {timestamp(row.firstAt)}</p>
+          <p>{t('records.alertLastAt')}: {timestamp(row.lastAt)}</p>
+          <p>{t('records.alertPush')}: {row.pushedAt === null ? t('records.noPushRecorded') : timestamp(row.pushedAt)}</p>
+          <TelegramNotificationStatus kind="push" state={row.telegramPushState}/>
           {row.detail !== undefined && <details><summary>{t('records.details')}</summary>
             <pre>{JSON.stringify(row.detail, null, 2)}</pre></details>}
           {row.state === 'open' && <button type="button" className="secondary" disabled={busy || !query.data}

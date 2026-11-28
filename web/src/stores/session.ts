@@ -53,6 +53,13 @@ export function activeSession() {
   return useSession.getState().session;
 }
 
+// Compare persisted values without mutating the in-memory session. Locale writes
+// use this to fail closed before a queued cross-tab storage event is delivered.
+export function hasStoredSession(expected: Session) {
+  const stored = load();
+  return stored !== null && stored.token === expected.token && stored.expiresAt === expected.expiresAt && stored.username === expected.username;
+}
+
 // Honor credential removal or replacement from other tabs. Read the latest
 // stored value rather than applying a possibly queued, older storage event.
 window.addEventListener('storage', event => {

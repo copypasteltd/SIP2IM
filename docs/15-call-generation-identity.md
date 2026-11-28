@@ -1,10 +1,10 @@
 # Experimental call generation identity
 
-**Current runtime limitation:** the shared parser accepts `callGeneration: true`, but Core discards the hello capability and does not bind call handling to `generation`. No generation-aware call path or runtime enforcement is enabled. Devices must not advertise this capability until the full contract below is implemented and verified.
+**Current runtime limitation:** Core captures the negotiated call-generation flag on the authenticated connection and projects some device events by generation. That does not enable an Android call actuator, safe production rejection, or a complete voice bridge. Devices must not advertise execution capability without a call-specific platform binding. [Session](../core/src/ws-device/session.ts) · [Event projection](../core/src/calls/device-events.ts)
 
 Protocol v1 permits an optional hello capability `capabilities.callGeneration` and optional `generation` fields on cellular call events and commands. The value is a canonical `gen_` ULID; the identity is the tuple (authenticated device ID, callId, generation). Existing v1 frames without either field remain valid. A missing or false capability is unsupported; a field alone does not negotiate a feature. Existing parsers may silently strip unknown fields. Never send generation-dependent commands to a legacy peer or assume a peer recognized a field.
 
-This is a wire-format foundation only. No current device advertises or implements this capability, and no real call action is enabled by it. A true declaration is not evidence that a platform offers safe call-specific control.
+The wire format and partial Core association are foundations. The shipped Android gateway does not advertise or execute generation-scoped telephony. No real device call action is enabled by the flag alone.
 
 Before enabling it, a future device implementation must create a fresh generation for each distinct call incarnation, keep it stable on every event for that incarnation (including replays and terminal events), and never reuse it across restart or callId reuse. Missing, malformed, inconsistent, or unbound generation must fail closed. Outbound dial needs a generation allocated and reserved before dispatch, with all subsequent events bound to that reservation; uncertain outcomes must not be retried as a new call.
 

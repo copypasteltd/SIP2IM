@@ -9,7 +9,7 @@ internal class BindingReplay(
     private val notifyChanged: () -> Unit = {},
     private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L }
 ) {
-    enum class Result { SUCCESS, INVALID, UNCERTAIN, BUSY, BACKOFF, UNAVAILABLE }
+    enum class Result { SUCCESS, INVALID, UNCERTAIN, BUSY, BACKOFF, UNAVAILABLE, RETIRED, RETIREMENT_UNCERTAIN, RETIREMENT_UNAVAILABLE }
 
     private val running = AtomicBoolean()
     private var lastUncertainAt = 0L
@@ -28,6 +28,18 @@ internal class BindingReplay(
         val saved = fence.pendingBinding() ?: return@exclusive Result.UNAVAILABLE
         if (retryDelay > 0 && clockMillis() - lastUncertainAt < retryDelay) return@exclusive Result.BACKOFF
         send(saved)
+    }
+
+    fun retire(target: BindingRetirementTarget): Result = exclusive {
+        when (fence.retire(target)) {
+            BindingFence.Retirement.RETIRED -> {
+                lastUncertainAt = 0
+                retryDelay = 0
+                Result.RETIRED
+            }
+            BindingFence.Retirement.UNAVAILABLE -> Result.RETIREMENT_UNAVAILABLE
+            BindingFence.Retirement.UNCERTAIN -> Result.RETIREMENT_UNCERTAIN
+        }
     }
 
     private fun send(saved: BindingRecord): Result {

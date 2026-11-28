@@ -13,7 +13,7 @@ it('searches exact peer and date range, paginates and resets filters', async () 
     if (url.startsWith('/api/sms/history/devices')) return Promise.resolve(new Response(JSON.stringify({data:[{id:'dev',name:'Gateway',revoked:true}],nextCursor:null}),{status:200}));
     if (url.startsWith('/api/sms/history/sims')) return Promise.resolve(new Response(JSON.stringify({data:[{id:'sim1',deviceId:'dev',slot:0,number:'123',retired:true,deviceRevoked:true}],nextCursor:null}),{status:200}));
     const params = new URL(url, 'http://localhost').searchParams;
-    return Promise.resolve(new Response(JSON.stringify({data:[{id:params.has('cursor')?'second':'first',direction:'in',deviceId:'dev',simId:'sim1',peer:'123',body:params.has('cursor')?'Older message':'Matching message',occurredAt:1700000000000,task:null}],nextCursor:params.has('cursor')?null:'next+page'}),{status:200}));
+    return Promise.resolve(new Response(JSON.stringify({data:[{id:params.has('cursor')?'second':'first',direction:'in',deviceId:'dev',simId:'sim1',peer:'123',body:params.has('cursor')?'Older message':'Matching message',occurredAt:1700000000000,task:null,telegramForwardState:params.has('cursor')?null:'accepted'}],nextCursor:params.has('cursor')?null:'next+page'}),{status:200}));
   });
   vi.stubGlobal('fetch', fetchMock);
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
@@ -27,12 +27,12 @@ it('searches exact peer and date range, paginates and resets filters', async () 
   fireEvent.change(screen.getByLabelText('From date (local time)'),{target:{value:'2024-01-01'}});
   fireEvent.change(screen.getByLabelText('Through date (local time)'),{target:{value:'2024-01-02'}});
   fireEvent.click(screen.getByRole('button',{name:'Search'}));
-  expect(await screen.findByText('Matching message')).toBeInTheDocument();
+  expect((await screen.findByText('Matching message')).closest('li')).toHaveTextContent('Telegram SMS forwarding: Telegram accepted the original request');
   expect(screen.getByText('Recorded attribution (SIM association is an ingestion-time estimate) · Device ID: dev · SIM ID: sim1')).toBeInTheDocument();
   const first = new URL(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/sms?'))?.[0]),'http://localhost');
   expect(Object.fromEntries(first.searchParams)).toEqual({limit:'50',deviceId:'dev',simId:'sim1',peer:'123',from:String(new Date('2024-01-01T00:00:00').getTime()),toExclusive:String(new Date('2024-01-03T00:00:00').getTime())});
   fireEvent.click(screen.getByRole('button',{name:'Load more'}));
-  expect(await screen.findByText('Older message')).toBeInTheDocument();
+  expect((await screen.findByText('Older message')).closest('li')).toHaveTextContent('Telegram SMS forwarding: No record');
   expect(fetchMock.mock.calls.some(([url]) => String(url).includes('cursor=next%2Bpage'))).toBe(true);
   expect(screen.getByText('Live connection is down or refresh failed. Current status is unknown.')).toBeInTheDocument();
   const previousCalls = fetchMock.mock.calls.length;

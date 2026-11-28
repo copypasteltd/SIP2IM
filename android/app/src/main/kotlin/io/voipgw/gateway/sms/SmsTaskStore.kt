@@ -122,27 +122,90 @@ internal class SmsTaskStore(context: Context) {
     // 'state' remains the admission marker; 'emitted' tracks the last published result.
     private val claimedScope = "task_id = ? AND binding_id = ? AND connection_id = ? AND state = 'unknown'"
 
-    /** Keep late evidence for the original durable claimant, not the currently open connection. */
+    /** Arm the existing part rows as a unit after claiming, but before handing intents to Android. */
+    fun armDelivery(attempt: SmsSendAttempt, count: Int): Boolean {
+        require(count > 0)
+        val scope = arrayOf(attempt.taskId, attempt.bindingId, attempt.connectionId)
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            if (!db.rawQuery(
+                    "SELECT 1 FROM gateway_binding WHERE singleton = 1 AND phase = 'OPEN' AND binding_id = ? AND connection_id = ?",
+                    arrayOf(attempt.bindingId, attempt.connectionId)
+                ).use { it.moveToFirst() }) return false
+            if (!db.query("sms_task", arrayOf("task_id"), claimedScope, scope, null, null, null).use { it.moveToFirst() }) return false
+            val partCount = count.toString()
+            val changed = db.update("sms_part", ContentValues().apply { put("delivered", SmsDeliveryEvidence.Waiting.stored) },
+                "task_id = ? AND part_index >= 0 AND part_index < ? AND sent IS NULL AND delivered IS NULL " +
+                    "AND (SELECT COUNT(*) FROM sms_part WHERE task_id = ?) = CAST(? AS INTEGER)",
+                arrayOf(attempt.taskId, partCount, attempt.taskId, partCount))
+            if (changed != count) return false
+            db.setTransactionSuccessful()
+            return true
+        } finally { db.endTransaction() }
+    }
+
     fun recordPart(receipt: SmsSendAttempt.Receipt, incoming: SmsPartEvidence) {
+        if (receipt.kind == SmsSendAttempt.ReceiptKind.SENT) recordCallback(receipt, sent = incoming)
+    }
+
+    fun recordDelivery(receipt: SmsSendAttempt.Receipt, report: SmsDeliveryReport) {
+        if (receipt.kind == SmsSendAttempt.ReceiptKind.DELIVERY) recordCallback(receipt, delivery = report)
+    }
+
+    /** Keep late evidence for the original durable claimant, not the currently open connection. */
+    private fun recordCallback(
+        receipt: SmsSendAttempt.Receipt, sent: SmsPartEvidence? = null, delivery: SmsDeliveryReport? = null
+    ) {
         val (attempt, index) = receipt
         val scope = arrayOf(attempt.taskId, attempt.bindingId, attempt.connectionId)
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
-            if (!db.query("sms_task", arrayOf("task_id"), claimedScope, scope, null, null, null).use { it.moveToFirst() }) return
-            val parts = mutableMapOf<Int, SmsPartEvidence?>()
-            db.query("sms_part", arrayOf("part_index", "sent"), "task_id = ?", arrayOf(attempt.taskId), null, null, null).use {
-                while (it.moveToNext()) parts[it.getInt(0)] = if (it.isNull(1)) null else SmsPartEvidence.fromStored(it.getInt(1))
+            val (emitted, taskPayload) = db.query("sms_task", arrayOf("emitted", "payload"), claimedScope, scope, null, null, null).use {
+                if (!it.moveToFirst()) return
+                it.getString(0) to it.getString(1)
             }
-            if (!parts.containsKey(index)) return
-            SmsSendEvidence.apply(parts, index, incoming)?.let { update ->
-                check(db.update("sms_part", ContentValues().apply { put("sent", update.part.stored) },
-                    "task_id = ? AND part_index = ?", arrayOf(attempt.taskId, index.toString())) == 1)
-                update.newResult?.let { result ->
-                    val payload = JSONObject().put("taskId", attempt.taskId).put("state", result.state)
-                        .put("errorCode", result.errorCode ?: JSONObject.NULL).toString()
-                    insertResult(db, payload, System.currentTimeMillis(), attempt.bindingId)
-                    check(db.update("sms_task", ContentValues().apply { put("emitted", result.state) }, claimedScope, scope) == 1)
+            val parts = mutableMapOf<Int, SmsCallbackPart>()
+            db.query("sms_part", arrayOf("part_index", "sent", "delivered"), "task_id = ?", arrayOf(attempt.taskId), null, null, null).use {
+                while (it.moveToNext()) {
+                    parts[it.getInt(0)] = SmsCallbackPart(
+                        if (it.isNull(1)) null else SmsPartEvidence.fromStored(it.getInt(1)),
+                        if (it.isNull(2)) null else SmsDeliveryEvidence.fromStored(it.getInt(2))
+                    )
+                }
+            }
+            val part = parts[index] ?: return
+            val deliveryArmed = parts.values.all { it.delivery != null }
+            val updated: SmsCallbackPart
+            val values = ContentValues()
+            if (delivery != null) {
+                if (!deliveryArmed || delivery.recipient != JSONObject(taskPayload).opt("to")) return
+                val merged = checkNotNull(part.delivery).mergeReport(delivery.evidence)
+                values.put("delivered", merged.stored)
+                updated = part.copy(delivery = merged)
+            } else {
+                val incoming = checkNotNull(sent)
+                val merged = part.sent?.merge(incoming) ?: incoming
+                values.put("sent", merged.stored)
+                updated = part.copy(sent = merged)
+            }
+            if (part != updated) {
+                val results = SmsCallbackEvidence.newResults(parts.values, (parts + (index to updated)).values, emitted)
+                check(db.update("sms_part", values, "task_id = ? AND part_index = ?", arrayOf(attempt.taskId, index.toString())) == 1)
+                if (results.isNotEmpty()) {
+                    val now = System.currentTimeMillis()
+                    // Outbox orders by created_at then rowid. For armed attempts, a wall-clock
+                    // rollback must not let delivery or a later conflict overtake a pending send.
+                    val orderedAt = if (!deliveryArmed) now else db.rawQuery(
+                        "SELECT MAX(created_at) FROM outbox WHERE binding_id = ?", arrayOf(attempt.bindingId)
+                    ).use { if (it.moveToFirst() && !it.isNull(0)) maxOf(now, it.getLong(0)) else now }
+                    for (result in results) {
+                        val payload = JSONObject().put("taskId", attempt.taskId).put("state", result.state)
+                            .put("errorCode", result.errorCode ?: JSONObject.NULL).toString()
+                        insertResult(db, payload, orderedAt, attempt.bindingId)
+                    }
+                    check(db.update("sms_task", ContentValues().apply { put("emitted", results.last().state) }, claimedScope, scope) == 1)
                 }
             }
             db.setTransactionSuccessful()

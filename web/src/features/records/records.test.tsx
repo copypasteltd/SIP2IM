@@ -41,6 +41,31 @@ const setupAlerts = (client = new QueryClient({ defaultOptions: { queries: { ret
   return client;
 };
 
+it('distinguishes a recorded push, explicit null and missing push evidence', async () => {
+  await i18n.changeLanguage('en');
+  const rows = [
+    { ...alertRows('Recorded')[0], firstAt: 0, lastAt: 1000, pushedAt: 2000, telegramPushState: 'accepted' },
+    { ...alertRows('Not recorded')[0], firstAt: 100, lastAt: 5000, pushedAt: null, telegramPushState: null },
+    { ...alertRows('Unknown')[0], lastAt: 6000 },
+  ];
+  const fetchMock = vi.fn(async () => json({ data: rows, nextCursor: null }));
+  vi.stubGlobal('fetch', fetchMock);
+  setupAlerts();
+  await screen.findByRole('heading', { name: 'Recorded' });
+  const [recorded, notRecorded, unknown] = screen.getAllByRole('article');
+  expect(within(recorded!).getByText(/First seen:/).querySelector('time')).toHaveAttribute('datetime', new Date(0).toISOString());
+  expect(within(recorded!).getByText(/Last seen:/).querySelector('time')).toHaveAttribute('datetime', new Date(1000).toISOString());
+  expect(within(recorded!).getByText(/Recorded push time:/).querySelector('time')).toHaveAttribute('datetime', new Date(2000).toISOString());
+  expect(within(notRecorded!).getByText('Recorded push time: No push recorded')).toBeInTheDocument();
+  expect(within(unknown!).getByText('First seen: Unknown')).toBeInTheDocument();
+  expect(within(unknown!).getByText('Recorded push time: Unknown')).toBeInTheDocument();
+  expect(within(recorded!).getByText('Telegram alert notification: Telegram accepted the original request')).toBeInTheDocument();
+  for (const card of [notRecorded!, unknown!]) {
+    expect(within(card).getByText('Telegram alert notification: No record')).toBeInTheDocument();
+  }
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 it.each([[51, null], [1, '']] as const)('rejects an invalid alert page (%i rows, cursor %s)', async (count, cursor) => {
   await i18n.changeLanguage('en');
   const fetchMock = vi.fn(async (url: string) => {

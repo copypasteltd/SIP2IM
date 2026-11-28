@@ -69,7 +69,7 @@ export class DeviceCommands {
   }
 
   /** Caller must obtain a confirmed, matching durable claim before invoking send. */
-  prepareSms(deviceId: string, payload: SmsPayload): { commandId: string; send(): Promise<SmsCommandAck> } | null {
+  prepareSms(deviceId: string, payload: SmsPayload): { commandId: string; send(admit?:()=>void): Promise<SmsCommandAck> } | null {
     this.beforeSend();
     const attachment = this.sockets.get(deviceId);
     if (!attachment) return null;
@@ -78,10 +78,10 @@ export class DeviceCommands {
     let used = false;
     return {
       commandId,
-      send: () => {
+      send: admit => {
         if (used) return Promise.reject(new Error('SMS command has already been attempted'));
         used = true;
-        return this.sendOn(deviceId, attachment, commandId, JSON.stringify({ ...envelope, ts: Date.now() }));
+        return this.sendOn(deviceId, attachment, commandId, JSON.stringify({ ...envelope, ts: Date.now() }),undefined,admit);
       },
     };
   }
@@ -147,7 +147,7 @@ export class DeviceCommands {
     if (this.takePending(id, pending)) pending.reject(new Error('timeout'));
   }
 
-  private sendOn(deviceId: string, attachment: Attachment, id: string, frame: string, current?: () => boolean): Promise<SmsCommandAck> {
+  private sendOn(deviceId: string, attachment: Attachment, id: string, frame: string, current?: () => boolean, admit?:()=>void): Promise<SmsCommandAck> {
     if (this.sockets.get(deviceId) !== attachment) return Promise.reject(new Error('disconnected'));
     if (this.pending.has(id)) return Promise.reject(new Error('Command ID is already pending'));
     return new Promise((resolve, reject) => {
@@ -161,6 +161,7 @@ export class DeviceCommands {
         if (current && !current()) throw new Error('disconnected');
         const ready = socket.readyState;
         const deadline = this.now() + ACK_TIMEOUT_MS;
+        admit?.();
         if (this.pending.get(id) !== pending || this.sockets.get(deviceId) !== attachment || (ready !== undefined && ready !== 1)) throw new Error('disconnected');
         pending.deadline = deadline;
         try { Reflect.apply(send, socket, [frame]); }

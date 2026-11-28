@@ -6,7 +6,7 @@ it('locks after ten failures, clears failures on success, expires and revokes se
  const repo:AuthRepository={withAdmin:async (_name,fn)=>fn(admin,tx),findSession:async (hash,at)=> (sessions.get(hash.toString('hex'))??0)>at.getTime()?'admin':null};
  const service=new AuthService(repo,()=>now);
  for(let i=0;i<10;i++) expect(await service.login('admin','incorrect')).toBeNull();
- expect(admin.failedCount).toBe(10); expect(await service.login('admin','test-value')).toEqual({locked:true}); now+=900001;
+ expect(admin.failedCount).toBe(10); expect(await service.login('admin','test-value')).toEqual({locked:true,retryAfterMs:900000}); now+=1000; expect(await service.login('admin','test-value')).toEqual({locked:true,retryAfterMs:899000}); now+=899001;
  const session=await service.login('admin','test-value'); expect(session).not.toBeNull(); if(!session || 'locked' in session) throw new Error('expected session'); expect(admin.failedCount).toBe(0); expect(await service.authenticate(session!.token)).toBe('admin'); expect(sessions.has(tokenHash(session!.token).toString('hex'))).toBe(true);
  now=session!.expiresAt; expect(await service.authenticate(session!.token)).toBeNull(); now-=1;
  expect(await service.changePassword('admin','test-value','replacement')).toBe(true); expect(await service.authenticate(session!.token)).toBeNull();

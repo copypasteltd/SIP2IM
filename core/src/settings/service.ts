@@ -1,8 +1,9 @@
-import { settingsPatchSchema, type Settings, type SettingsPatch } from './schema.js';
+import { settingsExpectedSchema, settingsPatchSchema, type Settings, type SettingsPatch } from './schema.js';
+import type { SettingsWriteAudit } from './repo.js';
 
 export interface SettingsStore {
   get(): Promise<Settings>;
-  update(patch: SettingsPatch, expected?: SettingsPatch): Promise<{ before: Settings; after: Settings }>;
+  update(patch: SettingsPatch, expected?: SettingsPatch, audit?: SettingsWriteAudit): Promise<{ before: Settings; after: Settings }>;
 }
 export interface SettingsEffects {
   publish(settings: Settings): Promise<void> | void;
@@ -38,14 +39,14 @@ export class SettingsService {
     this.tail = operation.then(() => undefined, () => undefined);
     return operation;
   }
-  update(input: unknown, expectedInput?: unknown): Promise<Settings> {
+  update(input: unknown, expectedInput?: unknown, audit?: SettingsWriteAudit): Promise<Settings> {
     const patch = settingsPatchSchema.parse(input);
-    const expected = expectedInput === undefined ? undefined : settingsPatchSchema.parse(expectedInput);
+    const expected = expectedInput === undefined ? undefined : settingsExpectedSchema.parse(expectedInput);
     if (expected && (Object.keys(patch).length !== Object.keys(expected).length || Object.keys(patch).some(key => !Object.prototype.hasOwnProperty.call(expected, key) || patch[key as keyof Settings] === undefined || expected[key as keyof Settings] === undefined))) throw new Error('BAD_REQUEST');
     const operation = this.tail.then(async () => {
       // The store merges and validates against the state read under its lock.
       // Fresh reads do not prove that an uncertain write has quiesced.
-      const { before, after } = await this.store.update(patch, expected);
+      const { before, after } = await (audit ? this.store.update(patch,expected,audit) : this.store.update(patch,expected));
       this.effectsTail = this.effectsTail.then(async () => {
         try {
           await this.effects.publish({ ...after });

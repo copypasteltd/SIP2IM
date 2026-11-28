@@ -55,9 +55,17 @@ internal class BindingRecord(
         (if (identity == null) other.identity == null else identity.matches(other.identity))
 }
 
+/** Holds the exact original row, never reconstructed from an intent or public identifier. */
+internal class BindingRetirementTarget internal constructor(internal val record: BindingRecord) {
+    val origin: String? get() = record.identity?.origin ?: record.pending?.origin
+    val deviceId: String? get() = record.identity?.deviceId
+}
+
 internal interface BindingStore {
     fun read(): BindingRecord?
     fun replace(expected: BindingRecord, next: BindingRecord): Boolean
+    // Implementations may decline. True requires an atomic archive-and-clear and receipt readback.
+    fun retire(expected: BindingRecord, receiptId: String): Boolean = false
 }
 
 /** SQLite is authoritative. An open record with no process owner requires reconciliation. */
@@ -67,6 +75,7 @@ internal class BindingFence(
     private val newId: () -> String = { UUID.randomUUID().toString() }
 ) {
     enum class State { UNBOUND, PENDING_REPLAY, BOUND, RECONCILIATION, TERMINAL }
+    enum class Retirement { RETIRED, UNAVAILABLE, UNCERTAIN }
 
     private var uncertain = false
     private var unconfirmedBindingWrite = false
@@ -84,11 +93,54 @@ internal class BindingFence(
                 current.isReplayable() -> State.PENDING_REPLAY
                 unconfirmedBindingWrite -> State.RECONCILIATION
                 BindingRecord(BindingRecord.Phase.UNBOUND).matches(current) -> State.UNBOUND
-                current.phase == BindingRecord.Phase.IDLE && current.identity != null -> State.BOUND
-                current.phase == BindingRecord.Phase.OPEN && owned?.let { current.matches(openRecord(it)) } == true -> State.BOUND
+                usableBindingId(current) != null -> State.BOUND
                 else -> State.RECONCILIATION
             }
         }
+    }
+
+    private fun canRetire(row: BindingRecord): Boolean {
+        if (owned != null || legacyPreferencesPresent() || row.id.isNullOrBlank()) return false
+        return when (row.phase) {
+            BindingRecord.Phase.TERMINAL -> row.identity?.id == row.id && row.generation == null && !row.reason.isNullOrBlank() && row.pending == null
+            BindingRecord.Phase.OPEN -> row.identity?.id == row.id && !row.generation.isNullOrBlank() && row.reason == null && row.pending == null
+            BindingRecord.Phase.PENDING -> row.isReplayable()
+            else -> false
+        }
+    }
+
+    @Synchronized fun retirementTarget(): BindingRetirementTarget? = checked(null) {
+        store.read()?.takeIf(::canRetire)?.let(::BindingRetirementTarget)
+    }
+
+    @Synchronized fun retire(target: BindingRetirementTarget): Retirement = checked(Retirement.UNCERTAIN) {
+        if (!canRetire(target.record) || !target.record.matches(store.read())) return@checked Retirement.UNAVAILABLE
+        val receipt = newId()
+        if (receipt.isBlank()) return@checked Retirement.UNAVAILABLE
+        // Until both durable writes are read back, neither the old identity nor a new attempt may run.
+        uncertain = true
+        val unbound = BindingRecord(BindingRecord.Phase.UNBOUND)
+        if (!store.retire(target.record, receipt) || !unbound.matches(store.read())) return@checked Retirement.UNCERTAIN
+        unconfirmedBindingWrite = false
+        observedTerminal = false
+        uncertain = false
+        Retirement.RETIRED
+    }
+
+    private fun usableBindingId(row: BindingRecord): String? {
+        val id = row.identity?.id ?: return null
+        if (id.isBlank() || id != row.id) return null
+        return when (row.phase) {
+            BindingRecord.Phase.IDLE -> id
+            BindingRecord.Phase.OPEN -> if (owned?.let { row.matches(openRecord(it)) } == true) id else null
+            else -> null
+        }
+    }
+
+    /** The same checked row supplies eligibility and the identity pinned to a start request. */
+    @Synchronized fun startBindingId(): String? = checked(null) {
+        if (observedTerminal || owned?.terminalReason != null || unconfirmedBindingWrite || legacyPreferencesPresent()) return@checked null
+        store.read()?.let(::usableBindingId)
     }
 
     @Synchronized fun beginBinding(pending: PendingBinding): BindingRecord? = checked(null) {
@@ -121,11 +173,12 @@ internal class BindingFence(
         return confirmed
     }
 
-    @Synchronized fun openConnection(): BindingConnection? = checked(null) {
-        if (unconfirmedBindingWrite || legacyPreferencesPresent() || owned != null) return@checked null
+    @Synchronized fun openConnection(expectedBindingId: String? = null): BindingConnection? = checked(null) {
+        if (observedTerminal || unconfirmedBindingWrite || legacyPreferencesPresent() || owned != null) return@checked null
         val current = store.read() ?: return@checked null
         val identity = current.identity ?: return@checked null
-        if (current.phase != BindingRecord.Phase.IDLE) return@checked null
+        if (current.phase != BindingRecord.Phase.IDLE || usableBindingId(current) != identity.id ||
+            (expectedBindingId != null && identity.id != expectedBindingId)) return@checked null
         val connection = BindingConnection(identity, newId())
         if (!replace(current, openRecord(connection))) return@checked null
         owned = connection
@@ -174,9 +227,9 @@ internal class GatewayExecution(private val fence: BindingFence) {
     private var current: BindingConnection? = null
     private var ready = false
 
-    @Synchronized fun open(): BindingConnection? {
+    @Synchronized fun open(expectedBindingId: String? = null): BindingConnection? {
         if (current != null) return null
-        return fence.openConnection()?.also { current = it }
+        return fence.openConnection(expectedBindingId)?.also { current = it }
     }
 
     @Synchronized fun hello(connection: BindingConnection, deviceId: Any?, configure: () -> Unit): Hello {

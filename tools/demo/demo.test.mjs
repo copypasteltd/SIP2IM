@@ -230,6 +230,12 @@ test('acknowledges an open alert once and records one fixture-only audit entry',
   const get = path => request(path, { token });
   const active = data(await get(alerts + '?state=open'));
   assert.equal(active.length, 2);
+  const summary = alerts + '/open-count';
+  error(await request(summary), 401, 'UNAUTHORIZED');
+  const count = await get(summary);
+  assert.equal(count.headers['cache-control'], 'no-store');
+  assert.deepEqual(count.json(), { data: { count: 2, overflow: false } });
+  error(await get(summary + '?state=resolved'), 400, 'BAD_REQUEST');
   const [target, stillOpen] = active;
   assert.equal(target.type, 'channel_down');
   const first = await get(alerts + '?state=open&limit=1');
@@ -246,6 +252,7 @@ test('acknowledges an open alert once and records one fixture-only audit entry',
   assert.deepEqual(result.json(), { data: acked });
   assert.deepEqual(data(await get(alerts + '?state=acked')), [acked]);
   assert.deepEqual(data(await get(alerts + '?state=open')), [stillOpen]);
+  assert.deepEqual(data(await get(summary)), { count: 1, overflow: false });
   const rest = await get(alerts + '?state=open&cursor=' + cursor);
   assert.deepEqual(data(rest), [stillOpen]);
   assert.equal(rest.json().nextCursor, null);
@@ -299,6 +306,15 @@ test('keeps SMS list, thread, null SIM, and local send replay coherent', async t
   const params = new URLSearchParams({ deviceId: first.deviceId, simId: first.simId, peer: first.peer });
   assert.equal(data(await get('/api/sms?' + params)).length, 3);
   assert.equal(first.key, [first.deviceId, first.simId, first.peer].join(':'));
+  const exactThread = threadKey => '/api/sms/thread?' + new URLSearchParams({threadKey});
+  assert.deepEqual(data(await get(exactThread(first.key))), first);
+  const unknownSim = data(await get('/api/sms?simId=null'))[0];
+  const nullThread = data(await get(exactThread([unknownSim.deviceId, '', unknownSim.peer].join(':'))));
+  assert.equal(nullThread.sim, null);
+  assert.equal(nullThread.simId, null);
+  assert.equal(nullThread.lastDirection, unknownSim.direction);
+  error(await get(exactThread('no-such-device::'+first.peer)), 404, 'NOT_FOUND');
+  error(await get(exactThread('malformed')), 400, 'BAD_REQUEST');
   assert.equal(data(await get('/api/sms?simId=null'))[0].simId, null);
   assert.equal(data(await get('/api/admin/sms-quarantine?limit=25')).length, 0);
   const submit = (to, key, body = 'Fixture reply · 演示回复') => request('/api/sms', {
@@ -324,11 +340,24 @@ test('keeps call controls disabled and the fixture settings conditional', async 
   assert.deepEqual(data(await get('/api/calls?active=true&limit=50')), []);
   const call = data(await get('/api/calls'))[0];
   assert.equal(call.state, 'ended');
-  assert.equal(data(await get('/api/calls/' + call.id + '/summary')).legs.length, 2);
-  assert.equal(data(await get('/api/calls/' + call.id + '/events')).length, 3);
+  const summary = data(await get('/api/calls/' + call.id + '/summary'));
+  assert.equal(summary.id, call.id);
+  assert.equal(summary.legs.length, 2);
+  assert.equal(summary.legs[0].connectedAt, summary.answeredAt);
+  const events = data(await get('/api/calls/' + call.id + '/events'));
+  assert.equal(events.length, 3);
+  assert.ok(events.some(event=>event.sessionId===call.id&&event.legId===summary.legs[0].id));
   error(await request('/api/calls', { token, method: 'POST', body: { simId: call.simId, to: call.peer } }), 409, 'CALL_NOT_ENABLED');
   error(await request('/api/calls/' + call.id + '/hangup', { token, method: 'POST' }), 409, 'CALL_NOT_ACTIVE');
-  assert.ok(data(await get('/api/channels')).every(row => row.capabilities.login === false));
+  const channelResponse = await get('/api/channels');
+  assert.equal(channelResponse.headers['cache-control'], 'no-store');
+  const channels = data(channelResponse);
+  assert.ok(channels.every(row => row.capabilities.login === false));
+  for (const row of channels) {
+    const text = row.platform === 'telegram' ? 'disabled' : 'unsupported';
+    assert.deepEqual(row.featureReadback, { adapterReachability: 'unknown', accountLogin: 'unsupported', pairing: text,
+      pairingIssue: text, smsCommands: text, smsForwarding: text, alertPush: text, voice: 'disabled_unverified' });
+  }
   data(await put('/api/channels/inbound', { platform: 'telegram' }));
   assert.equal(data(await get('/api/channels')).find(row => row.isInbound).platform, 'telegram');
   const endpoint = '/api/settings/conditional';

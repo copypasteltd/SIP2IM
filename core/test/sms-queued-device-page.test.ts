@@ -7,8 +7,8 @@ const deviceRows = (ids: string[]) => ids.map(deviceId=>({deviceId}));
 
 it('requests a bounded, ordered inventory and keeps only a continuation key, not the lookahead ID',async()=>{
   let eligible=deviceIds(1,35);
-  const query=vi.fn(async(_sql:string,[limit,after]:[number,string?])=>({
-    rows:deviceRows(eligible.filter(id=>after===undefined||id>after).slice(0,limit)),
+  const query=vi.fn(async(_sql:string,[limit,after]:[number,string|null,string|null])=>({
+    rows:deviceRows(eligible.filter(id=>after===null||id>after).slice(0,limit)),
   }));
   const repo=new SmsQueueRepository({query} as unknown as pg.Pool);
   expect(SMS_QUEUED_DEVICE_PAGE).toBe(32);
@@ -19,15 +19,15 @@ it('requests a bounded, ordered inventory and keeps only a continuation key, not
   await expect(repo.queuedDevices(first.nextAfter)).resolves.toEqual({ids:['d033','d034','d035'],nextAfter:null});
 
   expect(query.mock.calls).toEqual([
-    [expect.not.stringContaining('d.id > $2'),[33]],
-    [expect.stringContaining('AND d.id > $2'),[33,'d032']],
+    [expect.not.stringContaining('d.id > $2'),[33,null,null]],
+    [expect.stringContaining('AND d.id > $2'),[33,'d032',null]],
   ]);
   for(const [sql] of query.mock.calls){
     expect(sql).toContain('ORDER BY d.id LIMIT $1');
     expect(sql).not.toContain('OFFSET');
     expect(sql).toContain('d.online AND d.enabled AND NOT d.paused AND d.revoked_at IS NULL');
     expect(sql).toContain('AND EXISTS (');
-    expect(sql).toContain("m.device_id=d.id AND m.direction='out' AND t.state='queued' AND s.device_id=d.id AND s.retired_at IS NULL");
+    expect(sql).toContain("m.device_id=d.id AND m.direction='out' AND q.state='queued' AND s.device_id=d.id AND s.retired_at IS NULL");
   }
 });
 

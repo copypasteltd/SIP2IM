@@ -10,6 +10,7 @@ class BindingFenceTest {
 
         var record: BindingRecord? = BindingRecord(BindingRecord.Phase.UNBOUND)
         var nextFault = Fault.NONE
+        val retired = mutableMapOf<String, String>()
         private var ids = 0
 
         override fun read() = record
@@ -23,12 +24,75 @@ class BindingFenceTest {
             return true
         }
 
+        override fun retire(expected: BindingRecord, receiptId: String): Boolean {
+            val id = expected.id ?: return false
+            if (!expected.matches(record) || retired.containsKey(id)) return false
+            val fault = nextFault.also { nextFault = Fault.NONE }
+            if (fault == Fault.BEFORE_WRITE) error("Retirement not committed")
+            retired[id] = receiptId
+            record = BindingRecord(BindingRecord.Phase.UNBOUND)
+            if (fault == Fault.AFTER_WRITE) error("Retirement receipt not observed")
+            return true
+        }
+
         fun reopen(legacy: Boolean = false) = BindingFence(this, { legacy }) { "local-" + ++ids }
         fun bind(): BindingFence {
             val id = "committed-v1"
             val identity = BoundIdentity(id, DEVICE, "fixture-credential", "http://offline.invalid")
             record = BindingRecord(BindingRecord.Phase.IDLE, id, identity)
             return reopen()
+        }
+    }
+
+    @Test fun explicitRetirementNeverRunsTheNetworkAndCannotRepeatAgainstAnotherBinding() {
+        val disk = SavedBinding()
+        val fence = disk.reopen()
+        val pending = checkNotNull(fence.beginBinding(bindingFixture()))
+        val target = checkNotNull(fence.retirementTarget())
+        val replay = BindingReplay(fence, exchange = { error("Retirement must not exchange credentials") })
+        assertEquals(BindingReplay.Result.RETIRED, replay.retire(target))
+        assertEquals(BindingFence.State.UNBOUND, fence.state())
+        assertNull(fence.pendingBinding())
+        assertNull(fence.startBindingId())
+        assertEquals(setOf(pending.id), disk.retired.keys)
+        val replacement = checkNotNull(fence.beginBinding(bindingFixture()))
+        assertNotEquals(pending.id, replacement.id)
+        assertEquals(BindingReplay.Result.RETIREMENT_UNAVAILABLE, replay.retire(target))
+        assertTrue(replacement.matches(disk.record))
+    }
+
+    @Test fun currentOwnerMustReleaseAndOldStartsCannotAcquireTheReplacement() {
+        val disk = SavedBinding()
+        val fence = disk.bind()
+        val id = checkNotNull(fence.startBindingId())
+        assertNull(fence.retirementTarget())
+        val execution = GatewayExecution(fence)
+        val connection = checkNotNull(execution.open(id))
+        assertNull(fence.retirementTarget())
+        connection.observeDisconnect("ws:4010")
+        assertTrue(execution.close(connection))
+        val retired = checkNotNull(fence.retirementTarget())
+        assertEquals(BindingFence.Retirement.RETIRED, fence.retire(retired))
+        val replacement = BoundIdentity("replacement", DEVICE, "fixture-new", "http://offline.invalid")
+        disk.record = BindingRecord(BindingRecord.Phase.IDLE, replacement.id, replacement)
+        assertNull(execution.open(id))
+        assertEquals(replacement.id, execution.open(replacement.id)?.identity?.id)
+    }
+
+    @Test fun ownerlessOpenIsEligibleButUnconfirmedRetirementKeepsTheCurrentProcessClosed() {
+        for (fault in listOf(SavedBinding.Fault.BEFORE_WRITE, SavedBinding.Fault.AFTER_WRITE)) {
+            val disk = SavedBinding()
+            val original = disk.bind()
+            assertNotNull(original.openConnection())
+            val recovered = disk.reopen()
+            val target = checkNotNull(recovered.retirementTarget())
+            disk.nextFault = fault
+            assertEquals(BindingFence.Retirement.UNCERTAIN, recovered.retire(target))
+            assertNull(recovered.startBindingId())
+            assertNull(recovered.beginBinding(bindingFixture()))
+            assertNull(recovered.retirementTarget())
+            assertEquals(if (fault == SavedBinding.Fault.AFTER_WRITE) BindingFence.State.UNBOUND else BindingFence.State.RECONCILIATION,
+                disk.reopen().state())
         }
     }
 

@@ -32,6 +32,59 @@ async function clockedAdapter() {
 }
 
 describe('adapter manager', () => {
+  it('captures only a currently admitted pinned Telegram text session and cannot carry it across replacement',async()=>{
+    const manager=new AdapterManager({telegramTextAccountId:'42',onEvent:async()=>{},onDisconnect:async()=>{}});
+    const first=socket(), old=manager.attach('telegram',first);
+    const scoped=frame('capabilities',{login:true,scopedText:1,sendMessage:true,receiveMessage:true,
+      dial:false,receiveAudio:false,sendAudio:false,maxConcurrentCalls:0},2);
+    const wait=()=>new Promise<void>(resolve=>setImmediate(resolve));
+    try {
+      expect(manager.captureTelegramText()).toBeNull();
+      old.data(hello('telegram')); old.data(scoped); old.data(account('logged_in',3,'42')); await wait();
+      const held=manager.captureTelegramText(1);
+      if(!held)throw Error('expected source attachment');
+      expect(held.accountId).toBe('42');
+      // A base text attachment cannot authorize the separately enabled SMS lane.
+      expect(manager.captureTelegramText(1,true)).toBeNull();
+      const guard=vi.fn();
+      const send=held.send('9','fixture response',guard);
+      const wire=read(first.write.mock.calls.at(-1)![0]);
+      expect(wire.type).toBe('message.send');
+      expect(wire.payload).toEqual({accountId:'42',userId:'9',text:'fixture response'});
+      old.data(frame('ack',{refId:wire.id,ok:true,error:null},4));
+      await expect(send).resolves.toMatchObject({ok:true});
+      expect(guard).toHaveBeenCalledOnce();
+      const replacement=socket(), next=manager.attach('telegram',replacement);
+      expect(held.isCurrent()).toBe(false);
+      await expect(held.send('9','fixture response',guard)).rejects.toBeInstanceOf(AdapterAdmissionRejected);
+      next.data(hello('telegram')); next.data(scoped); next.data(account('logged_in',3,'43')); await wait();
+      expect(manager.captureTelegramText()).toBeNull();
+      expect(replacement.write).toHaveBeenCalledTimes(3);
+      const eligible=socket(), live=manager.attach('telegram',eligible);
+      live.data(hello('telegram'));
+      live.data(frame('capabilities',{login:true,scopedText:1,scopedSmsCommands:1,scopedNotifications:1,scopedSmsForward:1,sendMessage:true,receiveMessage:true,
+        dial:false,receiveAudio:false,sendAudio:false,maxConcurrentCalls:0},2));
+      live.data(account('logged_in',3,'42'));await wait();
+      const sms=manager.captureTelegramText(undefined,true);
+      expect(sms?.accountId).toBe('42');
+      expect(manager.captureTelegramText(1,true)).toBeNull();
+      const forward=manager.captureTelegramText(undefined,false,'sms');
+      expect(forward?.accountId).toBe('42');
+      expect(manager.captureTelegramText(undefined,false,'alert')).toBeNull();
+      if(!forward)throw new Error('Expected the scoped forwarding attachment');
+      const delivering=forward.send('9','literal *fixture*',()=>{});
+      const frameSent=read(eligible.write.mock.calls.at(-1)![0]);
+      expect(frameSent.payload).toEqual({accountId:'42',userId:'9',text:'literal *fixture*',notificationKind:'sms'});
+      live.data(frame('ack',{refId:frameSent.id,ok:true,error:null},4));
+      await expect(delivering).resolves.toMatchObject({ok:true});
+      manager.stopAdmission();
+      expect(forward.isCurrent()).toBe(false);
+      expect(sms?.isCurrent()).toBe(false);
+      expect(manager.captureTelegramText(undefined,true)).toBeNull();
+    } finally { manager.close(); }
+  });
+
+
   it('connects the listener raw transport to the manager without a real socket', async () => {
     class FakeSocket extends EventEmitter {
       destroyed=false; writableLength=0; writes:Uint8Array[]=[];

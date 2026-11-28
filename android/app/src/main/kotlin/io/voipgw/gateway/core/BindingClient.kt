@@ -32,6 +32,8 @@ internal class BindingClient(private val context: Context) {
 
     fun resume() = replay.resume()
 
+    fun retire(target: BindingRetirementTarget) = replay.retire(target)
+
     private companion object {
         private var shared: BindingReplay? = null
 

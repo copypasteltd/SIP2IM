@@ -57,9 +57,8 @@ it('clears the secret and does not allow a login event to replay an uncertain su
 it('disables unavailable actions even when capability information is absent', () => {
   show({ ...channel, capabilities: undefined });
   expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Generate pairing code' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Mark voice verified' })).toBeDisabled();
-  expect(screen.getByText('Pairing and voice verification are not available yet.')).toBeInTheDocument();
+  expect(screen.getByText('Voice verification is not available yet.')).toBeInTheDocument();
 });
 
 it('opens a prompt only after the local start is accepted and sends an explicit value once', async () => {

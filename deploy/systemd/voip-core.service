@@ -1,0 +1,33 @@
+[Unit]
+Description=VOIP gateway Core (loopback deployment template)
+After=postgresql@14-voip.service
+ConditionPathExists=/etc/voip-gateway/config.toml
+
+[Service]
+Type=exec
+User=root
+Group=root
+WorkingDirectory=/opt/voip-gateway
+RuntimeDirectory=voip-gateway
+RuntimeDirectoryMode=0700
+UMask=0077
+Environment=NODE_ENV=production
+Environment=VOIPGW_CONFIG=/etc/voip-gateway/config.toml
+Environment=VOIPGW_MIGRATIONS=/opt/voip-gateway/core/migrations
+Environment=VOIPGW_SMS_CUSTODY_MODE=disabled
+UnsetEnvironment=NODE_OPTIONS NODE_PATH VOIPGW_SMS_CUSTODY_ADMIN_ID VOIPGW_SHIZUKU_DEVICE_MAP VOIPGW_SHIZUKU_REPORT_TOKEN VOIPGW_VERIFIED_WEB_CALL_DEVICE_IDS
+ExecStart=/usr/bin/node /opt/voip-gateway/core/dist/main.js
+Restart=no
+TimeoutStopSec=40s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

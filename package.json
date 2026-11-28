@@ -15,8 +15,11 @@
   ],
   "scripts": {
     "check": "npm run check --workspaces --if-present",
+    "check:offline": "node tools/offline-check.mjs",
+    "license:check": "node tools/license-inventory.mjs",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
+    "release:pack": "node tools/staging/release-pack.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present"
   }

@@ -1,8 +1,5 @@
 package io.voipgw.gateway.core
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.SharedPreferences
@@ -10,21 +7,21 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import io.voipgw.gateway.R
 import io.voipgw.gateway.platform.ApiLevel
+import io.voipgw.gateway.platform.CapabilityProber
 import io.voipgw.gateway.platform.SimSnapshot
+import io.voipgw.gateway.platform.SimSubscriptionChanges
 import io.voipgw.gateway.platform.HeartbeatObservation
+import io.voipgw.gateway.sms.InboundSmsWake
 import io.voipgw.gateway.sms.SmsSendAttempt
 import io.voipgw.gateway.sms.SmsTaskStore
 import io.voipgw.gateway.sms.SmsSender
 import android.Manifest
 import android.content.pm.PackageManager
-import android.telephony.TelephonyManager
-import android.telephony.SubscriptionManager
 import io.voipgw.protocol.Identifiers
 import io.voipgw.protocol.OutboxPacer
 import io.voipgw.protocol.SimReadiness
-import io.voipgw.protocol.ConfigUpdate
+import io.voipgw.protocol.DeviceCommandDecoder
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -32,24 +29,43 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.Closeable
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** Foreground connection and durable SMS command routing. */
 class GatewayService : Service() {
-    companion object { const val ACTION_INITIAL_BIND = "io.voipgw.gateway.INITIAL_BIND" }
+    companion object {
+        private const val ACTION_INITIAL_BIND = "io.voipgw.gateway.INITIAL_BIND"
+        private const val ACTION_BOOT_START = "io.voipgw.gateway.BOOT_START"
+        private const val ACTION_INBOUND_SMS = "io.voipgw.gateway.INBOUND_SMS_WAKE"
+        private const val EXTRA_INBOUND_EVENT = "io.voipgw.gateway.INBOUND_EVENT_ID"
+        private const val EXTRA_BINDING_ID = "io.voipgw.gateway.BINDING_ID"
+
+        internal fun startIntent(context: android.content.Context, bindingId: String): Intent =
+            Intent(context, GatewayService::class.java).setAction(ACTION_INITIAL_BIND).putExtra(EXTRA_BINDING_ID, bindingId)
+
+        internal fun bootStartIntent(context: android.content.Context, bindingId: String): Intent =
+            Intent(context, GatewayService::class.java).setAction(ACTION_BOOT_START).putExtra(EXTRA_BINDING_ID, bindingId)
+
+        internal fun inboundSmsStartIntent(context: android.content.Context, bindingId: String, eventId: String): Intent =
+            Intent(context, GatewayService::class.java).setAction(ACTION_INBOUND_SMS)
+                .putExtra(EXTRA_BINDING_ID, bindingId).putExtra(EXTRA_INBOUND_EVENT, eventId)
+    }
     private val handler = Handler(Looper.getMainLooper())
     private val lifecycle = LifecycleGate()
     private val connectionLock = Any()
     private lateinit var observationToken: Any
     private var wakeRegistered = false
     private var pauseRegistered = false
+    private var subscriptionObserver: Closeable? = null
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).followRedirects(false).build()
     private var socket: WebSocket? = null
     private var session: Session? = null
     private var reconnectTicket = 0L
     @Volatile private var terminal = false
-    private var connectionAttempted = false
+    // Reconnect may use only the binding originally accepted by this service instance.
+    private var serviceBindingId: String? = null
     @Volatile private var stopped = false
     private lateinit var credentials: Credentials
     private lateinit var execution: GatewayExecution
@@ -88,13 +104,36 @@ class GatewayService : Service() {
     private val pauseListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "paused") rescheduleHeartbeat()
     }
+    private val subscriptionRefresh = Runnable {
+        lifecycle.run {
+            if (!stopped && !terminal) withCurrentSocket { active, ws ->
+                try {
+                    execution.runReady(active.connection, { false }) {
+                        refreshStatus(active, ws)
+                        active.drain.wake()
+                        Unit
+                    }
+                } catch (_: RuntimeException) { cancelConnection(active, ws) }
+            }
+        }
+    }
+    private fun observeSubscriptions() {
+        if (subscriptionObserver != null || stopped || terminal) return
+        subscriptionObserver = SimSubscriptionChanges.observe(this) {
+            if (!stopped && !terminal) {
+                handler.removeCallbacks(subscriptionRefresh)
+                handler.postDelayed(subscriptionRefresh, 250L)
+            }
+        }
+    }
     private val heartbeat = object : Runnable {
         override fun run() = lifecycle.run heartbeatWork@{
             if (stopped || terminal) return@heartbeatWork
+            observeSubscriptions()
             withCurrentSocket { active, ws ->
                 try {
                     execution.runReady(active.connection, { false }) {
-                        refreshStatus(ws)
+                        refreshStatus(active, ws)
                         flushNext(active, ws)
                         if (execution.isReady(active.connection)) {
                             HeartbeatObservation.payload(this@GatewayService)?.let { check(sendOn(ws, "heartbeat", it)) }
@@ -104,23 +143,25 @@ class GatewayService : Service() {
                     }
                 } catch (_: RuntimeException) { cancelConnection(active, ws) }
             }
-            if (!stopped && !terminal) handler.postDelayed(this, (commandLedger.config("heartbeatSec")?.toLongOrNull() ?: 30L) * 1000L)
+            if (!stopped && !terminal) {
+                val seconds = serviceBindingId?.let { commandLedger.config(it, "heartbeatSec") }?.toLongOrNull() ?: 30L
+                handler.postDelayed(this, seconds * 1000L)
+            }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
         observationToken = GatewayConnectionObservation.state.beginInstance()
+        GatewayLocaleChanges.hints.begin(observationToken)
         try {
             credentials = Credentials(this)
             execution = GatewayExecution(credentials.fence)
             outbox = Outbox.shared(this)
             commandLedger = CommandLedger(this)
             smsStore = SmsTaskStore(this)
-            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("gateway", getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW))
-            val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "gateway") else Notification.Builder(this)
-            startForeground(1, builder.setContentTitle(getString(R.string.app_name)).setContentText(getString(R.string.foundation_status)).setSmallIcon(android.R.drawable.stat_notify_sync).build())
+            startForeground(GatewayForegroundNotification.ID, GatewayForegroundNotification.create(this))
+            observeSubscriptions()
             OutboxWake.register(outboxWake); wakeRegistered = true
             getSharedPreferences("gateway", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(pauseListener); pauseRegistered = true
         } catch (failure: Throwable) {
@@ -130,33 +171,51 @@ class GatewayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val smsWake = intent?.action == ACTION_INBOUND_SMS
+        val bootStart = intent?.action == ACTION_BOOT_START
+        val freshBootStart = bootStart && (flags and (START_FLAG_REDELIVERY or START_FLAG_RETRY)) == 0
+        val requested = intent?.takeIf { it.action == ACTION_INITIAL_BIND || smsWake || freshBootStart }?.getStringExtra(EXTRA_BINDING_ID)
         var admitted = false
+        var keepCurrent = false
         lifecycle.run {
             synchronized(connectionLock) {
-                if (!stopped && !terminal && credentials.state() == BindingFence.State.BOUND) {
-                    if (!connectionAttempted && session == null) connect()
-                    admitted = !terminal && credentials.state() == BindingFence.State.BOUND
+                if (stopped || terminal) return@synchronized
+                val current = credentials.fence.startBindingId() ?: return@synchronized
+                val pinned = serviceBindingId
+                val eligible = requested == current && (!smsWake ||
+                    InboundSmsWake.mayStart(this, current, intent?.getStringExtra(EXTRA_INBOUND_EVENT), outbox))
+                if (pinned == current) {
+                    // Reject a stale start without stopping the already admitted instance.
+                    keepCurrent = true
+                    admitted = eligible
+                } else if (pinned == null && eligible) {
+                    serviceBindingId = current
+                    connect(current)
+                    admitted = !terminal && credentials.fence.startBindingId() == current
+                    keepCurrent = admitted
                 }
             }
         }
-        if (!admitted) stopSelf(startId)
-        return if (admitted) START_STICKY else START_NOT_STICKY
+        if (!keepCurrent) stopSelf(startId)
+        // Boot and SMS requests are not eligible for system Intent redelivery.
+        return if (admitted && !smsWake && !bootStart) START_REDELIVER_INTENT else START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     // Caller holds connectionLock. Publish the socket before listeners enter the lock.
-    private fun connect() {
-        if (stopped || terminal || session != null) return
-        val connection = execution.open()
+    private fun connect(expectedBindingId: String) {
+        if (stopped || terminal || session != null || serviceBindingId != expectedBindingId) return
+        val connection = execution.open(expectedBindingId)
         if (connection == null) {
+            terminal = true
             Credentials.notifyBindingObservers()
             stopSelf()
             return
         }
         val active = Session(connection)
         session = active
-        connectionAttempted = true
+        updateConnectionObservation { beginConnection(observationToken, connection) }
         try {
             val origin = connection.identity.origin
             val url = "ws://" + origin.removePrefix("http://") + "/ws/device"
@@ -193,73 +252,57 @@ class GatewayService : Service() {
                     .put("apkVersion", info.versionName ?: "unknown").put("apkCode", info.versionCode)
                     .put("protocol", 1).put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL)
                     .put("apiLevel", Build.VERSION.SDK_INT).put("locale", Locale.getDefault().toString().replace('_', '-'))))
+                updateConnectionObservation { awaitingHello(observationToken, active.connection) }
             } catch (_: Exception) { retireConnection(active, webSocket) }
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) = current(webSocket) {
             if (active.connection.disconnected) return@current
             try {
-                val msg = JSONObject(text)
-                if (msg.getInt("v") != 1) return@current
-                val type = msg.getString("type")
-                if (type == "hello.ok") {
-                    handleHello(active, webSocket, msg.optJSONObject("payload"))
-                    return@current
-                }
-                val payload = msg.getJSONObject("payload")
-                execution.runReady(active.connection, { false }) {
-                    when (type) {
-                        "ack" -> {
-                            val ref = payload.opt("refId") as? String ?: return@runReady Unit
-                            val ok = payload.opt("ok") == true && payload.opt("error") === JSONObject.NULL
-                            if (ref == pendingSnapshotId) {
-                                pendingSnapshotId = null
-                                if (ok) lastSnapshotAckAt = android.os.SystemClock.elapsedRealtime() else lastSnapshotState = null
-                            }
-                            acknowledgeAndFlush(active, webSocket, ref, ok)
+                when (val frame = DeviceCommandDecoder.decode(text) ?: return@current) {
+                    is DeviceCommandDecoder.Hello -> handleHello(active, webSocket, frame)
+                    is DeviceCommandDecoder.ReadyFrame -> execution.runReady(active.connection, { false }) {
+                        when (frame) {
+                            is DeviceCommandDecoder.Ack -> handleDeviceAck(active, webSocket, frame)
+                            is DeviceCommandDecoder.Action -> handleAction(active, webSocket, frame)
                         }
-                        "sms.send" -> handleSms(active, webSocket, msg.optString("id"), payload)
-                        "config.update" -> handleConfig(webSocket, msg.optString("id"), payload)
-                        "probe.run" -> handleProbe(webSocket, msg.optString("id"), payload)
-                        "call.reject", "call.hangup" -> handleUnsupportedCall(webSocket, msg.optString("id"), type, payload)
-                        "call.dial", "call.answer", "call.dtmf" -> handleUnsupportedMediaCall(webSocket, msg.optString("id"), type, payload)
                     }
-                    Unit
                 }
             } catch (_: Exception) { cancelConnection(active, webSocket) }
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            active.connection.observeDisconnect()
+            observeConnectionDisconnect(active)
             current(webSocket) { finishConnection(active) }
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            active.connection.observeDisconnect(GatewayExecution.terminalReason(code))
+            observeConnectionDisconnect(active, GatewayExecution.terminalReason(code))
             current(webSocket) { finishConnection(active) }
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-            active.connection.observeDisconnect(GatewayExecution.terminalReason(code))
+            observeConnectionDisconnect(active, GatewayExecution.terminalReason(code))
             current(webSocket) { finishConnection(active) }
             try { webSocket.close(code, null) } catch (_: RuntimeException) { webSocket.cancel() }
         }
     }
 
-    private fun handleHello(active: Session, ws: WebSocket, payload: JSONObject?) {
+    private fun handleHello(active: Session, ws: WebSocket, frame: DeviceCommandDecoder.Hello) {
         val deadline = active.helloDeadline ?: return retireConnection(active, ws)
         if (!deadline.allowsReply()) return
-        val hello = execution.hello(active.connection, payload?.opt("deviceId")) {
-            val values = configValues(checkNotNull(payload).getJSONObject("config"))
-            require(ConfigUpdate.error(values) == null && values.containsKey("heartbeatSec") && values.containsKey("locale"))
-            commandLedger.applyConfig(values.mapValues { it.value.toString() })
+        val hello = execution.hello(active.connection, frame.deviceId) {
+            val values = checkNotNull(frame.config).strings()
+            commandLedger.applyConfig(active.bindingId, values)
             lastSnapshotState = null; lastSnapshotAckAt = 0; pendingSnapshotId = null
             // SIM inventory and SMS permission observations are independent.
-            refreshStatus(ws)
+            refreshStatus(active, ws)
         }
         when (hello) {
             GatewayExecution.Hello.ACCEPTED -> {
                 deadline.accepted()
+                updateConnectionObservation { helloAccepted(observationToken, active.connection) }
+                if (frame.config?.locale != null) notifyLocaleCommitted(active)
                 reconnectBackoff.helloAccepted()
                 rescheduleHeartbeat()
                 flushNext(active, ws)
@@ -269,152 +312,108 @@ class GatewayService : Service() {
         }
     }
 
-    private fun refreshStatus(ws: WebSocket): Boolean {
-        val sims = SimSnapshot.observe(this) ?: JSONArray()
+    private fun refreshStatus(active: Session, ws: WebSocket): Boolean {
+        val inventory = SimSnapshot.observe(this)
+        val sims = inventory?.sims ?: JSONArray()
+        val authoritative = inventory?.authoritative == true
         val permissions = JSONArray()
         for (name in arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE))
             permissions.put(JSONObject().put("name", name).put("granted", checkCallingOrSelfPermission(name) == PackageManager.PERMISSION_GRANTED))
-        val key = sims.toString() + permissions.toString()
+        val probes = JSONObject()
+        val observations = commandLedger.probeObservations(active.bindingId)
+        for (name in CapabilityProber.names) {
+            val item = observations[name] ?: CapabilityProber.untested
+            probes.put(name, JSONObject().put("result", item.result).put("probedAt", item.probedAt).put("detail", item.detail ?: JSONObject.NULL))
+        }
+        val key = authoritative.toString() + sims.toString() + permissions.toString() + probes.toString()
         val now = android.os.SystemClock.elapsedRealtime()
         if (pendingSnapshotId != null && key == lastSnapshotState && now - pendingSnapshotAt < 10000) return true
         if (pendingSnapshotId == null && key == lastSnapshotState && lastSnapshotAckAt > 0 && now - lastSnapshotAckAt < 3600000) return true
-        val probes = JSONObject()
-        for (name in arrayOf("smsSend", "smsReceive", "dial", "answer", "hangup", "dtmf", "downlink", "uplink", "earlyMedia"))
-            probes.put(name, JSONObject().put("result", "untested").put("probedAt", System.currentTimeMillis()).put("detail", JSONObject.NULL))
         val id = Identifiers.event()
-        val frame = envelope("status.snapshot", JSONObject().put("sims", sims).put("simsAuthoritative", false).put("capabilityLevel", ApiLevel.tier(Build.VERSION.SDK_INT)).put("probes", probes).put("permissions", permissions), id)
+        val frame = envelope("status.snapshot", JSONObject().put("sims", sims).put("simsAuthoritative", authoritative).put("capabilityLevel", ApiLevel.tier(Build.VERSION.SDK_INT)).put("probes", probes).put("permissions", permissions), id)
         check(ws.send(frame.toString()))
         lastSnapshotState = key; pendingSnapshotId = id; pendingSnapshotAt = now
         return true
     }
-    private fun handleProbe(ws: WebSocket, id: String, payload: JSONObject) {
-        if (!id.matches(Regex("cmd_[0-7][0-9A-HJKMNP-TV-Z]{25}"))) return
-        val items = payload.optJSONArray("items")
-        val valid = items != null && (0 until items.length()).all { items.opt(it) is String }
-        val error = if (valid) "CAPABILITY_UNSUPPORTED" else "BAD_MESSAGE"
-        val canonical = canonicalJson(payload).toString()
-        val saved = commandLedger.rememberTyped(id, "probe.run", canonical, error)
-        sendOn(ws, "ack", JSONObject().put("refId", id).put("ok", false).put("error", saved))
+    private fun handleDeviceAck(active: Session, ws: WebSocket, ack: DeviceCommandDecoder.Ack) {
+        if (ack.refId == pendingSnapshotId) {
+            pendingSnapshotId = null
+            if (ack.ok) lastSnapshotAckAt = android.os.SystemClock.elapsedRealtime() else lastSnapshotState = null
+        }
+        acknowledgeAndFlush(active, ws, ack.refId, ack.ok)
     }
-    private fun handleUnsupportedCall(ws: WebSocket, id: String, type: String, payload: JSONObject) {
-        if (!id.matches(Regex("cmd_[0-7][0-9A-HJKMNP-TV-Z]{25}"))) return
-        val call = payload.opt("callId") as? String
-        val generation = payload.opt("generation")
-        val validGeneration = !payload.has("generation") ||
-            (generation is String && generation.matches(Regex("gen_[0-7][0-9A-HJKMNP-TV-Z]{25}")))
-        val error = if (validGeneration) io.voipgw.protocol.UnsupportedCallCommand.error(call) else "BAD_MESSAGE"
-        val canonical = canonicalJson(payload).toString()
-        val saved = commandLedger.rememberTyped(id, type, canonical, error)
-        sendOn(ws, "ack", JSONObject().put("refId", id).put("ok", false).put("error", saved))
-    }
-    // Decode without org.json coercions so validation sees the actual source types.
-    private fun jsonValue(value: Any?, depth: Int = 0): Any? {
-        require(depth <= 64) { "JSON nesting too deep" }
-        return when (value) {
-            null, JSONObject.NULL -> null
-            is JSONObject -> value.keys().asSequence().associateWith { jsonValue(value.opt(it), depth + 1) }
-            is JSONArray -> (0 until value.length()).map { jsonValue(value.opt(it), depth + 1) }
-            else -> value
+
+    private fun handleAction(active: Session, ws: WebSocket, action: DeviceCommandDecoder.Action) {
+        val canonical = DeviceCommandDecoder.ledgerPayload(action) { JSONObject.quote(it) }
+        when (action) {
+            is DeviceCommandDecoder.Sms -> handleSms(active, ws, action, canonical, action.values)
+            is DeviceCommandDecoder.Config -> {
+                val saved = commandLedger.rememberConfig(active.bindingId, action.id, canonical, "", action.values.strings())
+                if (saved.isEmpty()) {
+                    // An exact replay may also return success; this only invalidates, never reapplies its value.
+                    if (action.values.locale != null) notifyLocaleCommitted(active)
+                    rescheduleHeartbeat()
+                }
+                sendCommandAck(ws, action.id, saved.ifEmpty { null })
+            }
+            is DeviceCommandDecoder.Probe -> handleProbe(active, ws, action, canonical)
+            is DeviceCommandDecoder.UnsupportedCall -> {
+                // The decoder only establishes syntax, never call or media authority.
+                val error = if (locallyPaused() && (action.kind == DeviceCommandDecoder.Kind.DIAL ||
+                    action.kind == DeviceCommandDecoder.Kind.ANSWER)) "DEVICE_DISABLED" else "CAPABILITY_UNSUPPORTED"
+                val saved = commandLedger.rememberTyped(active.bindingId, action.id, action.kind.wire, canonical, error)
+                sendCommandAck(ws, action.id, saved.ifEmpty { "CONFLICT" })
+            }
+            is DeviceCommandDecoder.InvalidAction -> {
+                if (action.kind == DeviceCommandDecoder.Kind.SMS) handleSms(active, ws, action, canonical, null)
+                else {
+                    val saved = commandLedger.rememberTyped(active.bindingId, action.id, action.kind.wire, canonical, "BAD_MESSAGE")
+                    sendCommandAck(ws, action.id, saved.ifEmpty { "CONFLICT" })
+                }
+            }
         }
     }
 
-    // Include all fields, including malformed values and optional generation, in duplicate identity.
-    private fun canonicalJson(value: Any?, depth: Int = 0): Any {
-        require(depth <= 64) { "JSON nesting too deep" }
-        return when (value) {
-            null, JSONObject.NULL -> JSONObject.NULL
-            is JSONObject -> JSONObject().also { result ->
-                for (key in value.keys().asSequence().toList().sorted()) result.put(key, canonicalJson(value.opt(key), depth + 1))
-            }
-            is JSONArray -> JSONArray().also { result ->
-                for (index in 0 until value.length()) result.put(canonicalJson(value.opt(index), depth + 1))
-            }
-            else -> value
+    private fun handleProbe(active: Session, ws: WebSocket, action: DeviceCommandDecoder.Probe, canonical: String) {
+        val saved = commandLedger.rememberProbe(action.id, active.bindingId, canonical, "") {
+            val at = System.currentTimeMillis().coerceAtLeast(1L)
+            action.names.associateWith { CapabilityProber.observe(this, it, at) }
         }
+        // This ACK is only for stored observations; it is not evidence of a send or call.
+        check(sendCommandAck(ws, action.id, saved.ifEmpty { null }))
+        if (saved.isEmpty()) refreshStatus(active, ws)
     }
 
-    private fun handleUnsupportedMediaCall(ws: WebSocket, id: String, type: String, payload: JSONObject) {
-        if (!id.matches(Regex("cmd_[0-7][0-9A-HJKMNP-TV-Z]{25}"))) return
-        @Suppress("UNCHECKED_CAST")
-        val values = jsonValue(payload) as Map<String, Any?>
-        val valid = io.voipgw.protocol.CommandValidation.valid(id, type, values)
-        val paused = getSharedPreferences("gateway", MODE_PRIVATE).getBoolean("paused", false)
-        val error = when {
-            !valid -> "BAD_MESSAGE"
-            paused && (type == "call.dial" || type == "call.answer") -> "DEVICE_DISABLED"
-            else -> "CAPABILITY_UNSUPPORTED"
+    private fun sendCommandAck(ws: WebSocket, id: String, error: String?): Boolean =
+        sendOn(ws, "ack", JSONObject().put("refId", id).put("ok", error == null).put("error", error ?: JSONObject.NULL))
+
+    private fun notifyLocaleCommitted(active: Session) {
+        handler.post {
+            GatewayLocaleChanges.hints.publish(observationToken) {
+                !stopped && !terminal && credentials.fence.owns(active.connection)
+            }
         }
-        val saved = commandLedger.rememberTyped(id, type, canonicalJson(payload).toString(), error)
-        sendOn(ws, "ack", JSONObject().put("refId", id).put("ok", false).put("error", saved))
     }
 
     private fun rescheduleHeartbeat() {
         handler.post { if (!stopped && !terminal) { handler.removeCallbacks(heartbeat); handler.post(heartbeat) } }
     }
-    private fun configValues(payload: JSONObject): Map<String, Any?> {
-        val values = mutableMapOf<String, Any?>()
-        val keys = payload.keys()
-        while (keys.hasNext()) { val key = keys.next(); values[key] = if (payload.isNull(key)) null else payload.opt(key) }
-        return values
-    }
-    private fun handleConfig(ws: WebSocket, id: String, payload: JSONObject) {
-        if (!id.matches(Regex("cmd_[0-7][0-9A-HJKMNP-TV-Z]{25}"))) return
-        val values = mutableMapOf<String, Any?>()
-        val keys = payload.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            values[key] = if (payload.isNull(key)) null else payload.opt(key)
-        }
-        // Cache both a no-op success and rejections before acknowledging duplicates.
-        val canonical = JSONObject()
-        for (key in values.keys.sorted()) canonical.put(key, values[key] ?: JSONObject.NULL)
-        val saved = commandLedger.rememberConfig(id, canonical.toString(), ConfigUpdate.error(values) ?: "", values.mapValues { it.value.toString() })
-        if (saved.isEmpty()) rescheduleHeartbeat()
-        sendOn(ws, "ack", JSONObject().put("refId", id).put("ok", saved.isEmpty()).put("error", if (saved.isEmpty()) JSONObject.NULL else saved))
-    }
-    private fun simReadiness(slot: Int, subId: Int?): SimReadiness.State {
-        if (checkCallingOrSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return SimReadiness.State.UNAVAILABLE
-        return try {
-            val phone = getSystemService(TELEPHONY_SERVICE) as? TelephonyManager ?: return SimReadiness.State.UNKNOWN
-            if (slot < 0 || (Build.VERSION.SDK_INT < 22 && (slot != 0 || subId != null)) ||
-                (Build.VERSION.SDK_INT >= 22 && (subId == null || subId < 0))) return SimReadiness.State.UNAVAILABLE
-            val simState = if (Build.VERSION.SDK_INT >= 26) phone.getSimState(slot) else if (slot == 0) phone.simState else TelephonyManager.SIM_STATE_UNKNOWN
-            val card = when (simState) {
-                TelephonyManager.SIM_STATE_READY -> SimReadiness.Card.READY
-                TelephonyManager.SIM_STATE_ABSENT -> SimReadiness.Card.ABSENT
-                TelephonyManager.SIM_STATE_PIN_REQUIRED, TelephonyManager.SIM_STATE_PUK_REQUIRED, TelephonyManager.SIM_STATE_NETWORK_LOCKED -> SimReadiness.Card.LOCKED
-                else -> SimReadiness.Card.OTHER
-            }
-            val matches = if (Build.VERSION.SDK_INT < 22) true else {
-                val active = SubscriptionManager.from(this).activeSubscriptionInfoList
-                SimReadiness.subscriptionMatch(slot, subId!!, active?.map { it.simSlotIndex to it.subscriptionId })
-            }
-            SimReadiness.decide(card, matches)
-        } catch (_: RuntimeException) { SimReadiness.State.UNKNOWN }
-    }
-    private fun handleSms(active: Session, ws: WebSocket, id: String, payload: JSONObject) {
-        if (!id.matches(Regex("cmd_[0-7][0-9A-HJKMNP-TV-Z]{25}"))) return
-        val task = payload.opt("taskId") as? String ?: ""
-        val slotValue = payload.opt("slot")
-        val subValue = payload.opt("subId")
-        val to = payload.opt("to") as? String ?: ""
-        val body = payload.opt("body") as? String ?: ""
-        val slot = (slotValue as? Int) ?: -1
-        val sub = subValue as? Int
-        val valid = task.matches(Regex("tsk_[0-7][0-9A-HJKMNP-TV-Z]{25}")) && slotValue is Int &&
-            payload.has("subId") && (subValue === JSONObject.NULL || subValue is Int) && to.isNotBlank() && body.isNotBlank()
-        // Canonical field order gives duplicate commands stable identity independent of JSON key order.
-        val canonical = if (valid) JSONObject().put("taskId", task).put("slot", slot).put("subId", sub ?: JSONObject.NULL).put("to", to).put("body", body).toString() else payload.toString()
+
+    private fun simReadiness(slot: Int, subId: Int?): SimReadiness.State = SimSnapshot.readiness(this, slot, subId)
+
+    private fun handleSms(active: Session, ws: WebSocket, action: DeviceCommandDecoder.Action,
+                          canonical: String, sms: DeviceCommandDecoder.SmsValues?) {
+        val task = sms?.taskId ?: (action.original["taskId"] as? String).orEmpty()
         val error = when {
-            !valid -> "BAD_MESSAGE"
-            getSharedPreferences("gateway", MODE_PRIVATE).getBoolean("paused", false) -> "DEVICE_DISABLED"
+            sms == null -> "BAD_MESSAGE"
+            locallyPaused() -> "DEVICE_DISABLED"
             else -> SmsSender(this).unavailable()?.queuedError
-                ?: if (simReadiness(slot, sub) == SimReadiness.State.UNAVAILABLE) "SIM_NOT_READY" else null
+                ?: if (simReadiness(sms.slot, sms.subId) == SimReadiness.State.UNAVAILABLE) "SIM_NOT_READY" else null
         }
-        val ack = smsStore.reserve(active.connection, id, task, canonical, error) ?: return
-        val response = JSONObject().put("refId", id).put("ok", ack.error == null).put("error", ack.error ?: JSONObject.NULL)
-        check(sendOn(ws, "ack", response))
-        if (ack.newlyReserved) handler.post { lifecycle.run { active.drain.wake() } }
+        val ack = smsStore.reserve(active.connection, action.id, task, canonical, error) ?: return
+        val outcome = if (sms == null && ack.error == null) "CONFLICT" else ack.error
+        check(sendCommandAck(ws, action.id, outcome))
+        if (sms != null && ack.newlyReserved) handler.post { lifecycle.run { active.drain.wake() } }
     }
 
     private fun locallyPaused() = getSharedPreferences("gateway", MODE_PRIVATE).getBoolean("paused", false)
@@ -423,15 +422,17 @@ class GatewayService : Service() {
     private fun processSms(active: Session, task: String, raw: String) {
         if (!execution.isReady(active.connection) || locallyPaused()) return
         try {
-            val payload = JSONObject(raw)
-            val sub = if (payload.isNull("subId")) null else payload.getInt("subId")
+            val payload = checkNotNull(DeviceCommandDecoder.decodeQueuedSms(raw))
+            check(payload.taskId == task)
+            val sub = payload.subId
             val sender = SmsSender(this)
             // A definite SMS denial is not an indeterminate SIM observation.
             sender.unavailable()?.queuedError?.let { error ->
                 withSmsAuthority(active) { smsStore.failQueued(active.connection, task, error) }
                 return
             }
-            when (simReadiness(payload.getInt("slot"), sub)) {
+            val slot = payload.slot
+            when (simReadiness(slot, sub)) {
                 SimReadiness.State.UNKNOWN -> return
                 SimReadiness.State.UNAVAILABLE -> {
                     withSmsAuthority(active) { smsStore.failQueued(active.connection, task, "SIM_NOT_READY") }
@@ -441,9 +442,16 @@ class GatewayService : Service() {
             }
             val attempt = SmsSendAttempt(task, active.bindingId, active.connection.generation)
             val result = sender.submit(
-                attempt, payload.getString("to"), payload.getString("body"), sub,
+                attempt, payload.to, payload.body, sub,
                 claim = { count -> claimSms(active, task, count) },
-                dispatch = { send -> withSmsAuthority(active, send) != null }
+                dispatch = { send ->
+                    withSmsAuthority(active) {
+                        // A changed or unreadable SIM after the durable claim must not submit or replay it.
+                        if (simReadiness(slot, sub) != SimReadiness.State.READY) false
+                        // Subscription reads may block. Recheck after them before touching Android.
+                        else execution.runReady(active.connection, ::locallyPaused) { send(); true } == true
+                    } == true
+                }
             )
             val error = when (result) {
                 SmsSender.Result.NOT_SUBMITTED, SmsSender.Result.SUBMITTED, SmsSender.Result.UNKNOWN -> return
@@ -481,17 +489,28 @@ class GatewayService : Service() {
         }
     }
 
+    private inline fun updateConnectionObservation(change: ConnectionObservation.() -> Boolean) {
+        val observation = GatewayConnectionObservation.state
+        if (observation.change()) observation.notifyObservers()
+    }
+
+    private fun observeConnectionDisconnect(active: Session, reason: String? = null) {
+        active.connection.observeDisconnect(reason)
+        // Invalidate connected status without waiting for the lock or durable generation release.
+        updateConnectionObservation { observeDisconnect(observationToken, active.connection) }
+    }
+
     // Callers of connection mutation methods hold connectionLock.
     private fun cancelConnection(active: Session, ws: WebSocket) {
         active.eventAck.cancel()
-        active.connection.observeDisconnect()
+        observeConnectionDisconnect(active)
         if (active.connection.terminalReason != null) finishConnection(active)
         ws.cancel()
     }
 
     private fun retireConnection(active: Session, ws: WebSocket) {
         if (stopped || session !== active || socket !== ws) return
-        active.connection.observeDisconnect()
+        observeConnectionDisconnect(active)
         // Do not leave local recovery dependent on a later transport callback.
         try { finishConnection(active) } finally { ws.cancel() }
     }
@@ -502,13 +521,11 @@ class GatewayService : Service() {
         active.eventAck.cancel()
         session = null; socket = null; pacer.reset()
         val released = execution.close(active.connection)
+        updateConnectionObservation { finishConnection(observationToken, active.connection, released) }
         val ticket = ++reconnectTicket
         if (active.connection.terminalReason != null || !released) {
             terminal = true
             handler.removeCallbacks(heartbeat)
-            if (active.connection.terminalReason != null && GatewayConnectionObservation.state.terminalClosed(observationToken)) {
-                GatewayConnectionObservation.state.notifyObservers()
-            }
             Credentials.notifyBindingObservers()
             stopSelf()
             return
@@ -516,7 +533,7 @@ class GatewayService : Service() {
         val delay = reconnectBackoff.nextDelay(active.bindingId)
         handler.postDelayed({ lifecycle.run {
             synchronized(connectionLock) {
-                if (!stopped && !terminal && ticket == reconnectTicket) connect()
+                if (!stopped && !terminal && ticket == reconnectTicket) connect(active.bindingId)
             }
         } }, delay)
     }
@@ -556,7 +573,10 @@ class GatewayService : Service() {
         var observationEnded = false
         val old = synchronized(connectionLock) {
             stopped = true
-            if (::observationToken.isInitialized) observationEnded = GatewayConnectionObservation.state.endInstance(observationToken)
+            if (::observationToken.isInitialized) {
+                GatewayLocaleChanges.hints.end(observationToken)
+                observationEnded = GatewayConnectionObservation.state.endInstance(observationToken)
+            }
             val previous = socket
             session?.let {
                 it.helloDeadline?.close()
@@ -573,6 +593,7 @@ class GatewayService : Service() {
         }
         if (pauseRegistered) { getSharedPreferences("gateway", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(pauseListener); pauseRegistered = false }
         if (wakeRegistered) { OutboxWake.unregister(outboxWake); wakeRegistered = false }
+        subscriptionObserver?.close(); subscriptionObserver = null
         handler.removeCallbacksAndMessages(null)
         old?.close(1000, null)
         client.dispatcher().executorService().shutdown()

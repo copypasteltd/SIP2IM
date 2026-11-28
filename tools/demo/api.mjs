@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { activeDevices, bindingId, bindingRecordId, dashboard, fixtureId, locales, platforms, publicDevice, seedDemo, syntheticNumber, threads } from './fixtures.mjs';
 
 export const HOST = '127.0.0.1';
@@ -301,6 +301,15 @@ export function makeDemoApi({ now = Date.now, port = DEFAULT_PORT, onEvent = () 
     return data(row);
   }
 
+  function projectSmsThread(thread) {
+    const device = state.devices.find(item => item.id === thread.deviceId);
+    const sim = device?.sims.find(item => item.id === thread.simId);
+    return {
+      ...thread, device: device ? historyDevice(device) : null,
+      sim: sim ? { id: sim.id, deviceId: device.id, slot: sim.slot, number: sim.number, retired: sim.retired === true } : null,
+    };
+  }
+
   function smsRead(path, query, headers) {
     if (path === '/api/sms/idempotency') {
       queryKeys(query);
@@ -318,11 +327,23 @@ export function makeDemoApi({ now = Date.now, port = DEFAULT_PORT, onEvent = () 
       })));
       return page(sims.filter(sim => includes(query.get('q'), sim.id, sim.carrier, sim.number)), query);
     }
+    if (path === '/api/sms/thread') {
+      const key = query.get('threadKey');
+      if (query.size !== 1 || !text(key, 1, 65_794)) bad();
+      const first = key.indexOf(':');
+      const second = key.indexOf(':', first + 1);
+      if (first < 1 || second < 0) bad();
+      const id = key.slice(0, first), simId = key.slice(first + 1, second), peer = key.slice(second + 1);
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || (simId && (simId === 'null' || !/^[A-Za-z0-9_-]{1,128}$/.test(simId))) || peer.length > 65_536) bad();
+      const row = state.messages.find(item => item.deviceId === id && item.simId === (simId || null) && item.peer === peer);
+      return row ? data(projectSmsThread(threads([row])[0])) : missing();
+    }
     const deviceId = query.get('deviceId');
     const rows = state.messages.filter(row => matchIf(deviceId, row.deviceId));
     if (path === '/api/sms/threads') {
       queryKeys(query, ['deviceId', 'limit', 'cursor']);
-      return page(threads(rows), query);
+      const result = page(threads(rows), query);
+      return { ...result, data: result.data.map(projectSmsThread) };
     }
     if (path !== '/api/sms') return missing();
     queryKeys(query, ['deviceId', 'simId', 'peer', 'from', 'to', 'toExclusive', 'limit', 'cursor']);
@@ -382,6 +403,20 @@ export function makeDemoApi({ now = Date.now, port = DEFAULT_PORT, onEvent = () 
     if (method === 'GET' && path === '/api/channels') {
       return data(state.channels.map(channel => ({ ...channel, isInbound: channel.platform === state.settings.inboundPlatform })));
     }
+    if(method==='GET'&&/^\/api\/channels\/(qq|telegram)\/pairing-availability$/.test(path)){
+      queryKeys(query);
+      return data({available:false});
+    }
+    if(method==='POST'&&/^\/api\/channels\/(qq|telegram)\/pairing-code$/.test(path))fail(403,'DEMO_DISABLED');
+    const history=/^\/api\/channels\/(qq|telegram)\/pairing-history$/.exec(path);
+    if(method==='GET'&&history){
+      queryKeys(query,['limit','cursor']);
+      const platform=history[1],args=new URLSearchParams(query),cursor=args.get('cursor');
+      const prefix='pairing.'+platform+'.';
+      if(cursor!==null){if(!cursor.startsWith(prefix))bad();args.set('cursor',cursor.slice(prefix.length));}
+      const result=page(state.pairingHistory.filter(row=>row.platform===platform),args,100,25);
+      return {...result,nextCursor:result.nextCursor===null?null:prefix+result.nextCursor};
+    }
     if (method === 'GET' && /^\/api\/channels\/(qq|telegram)\/login\/step$/.test(path)) {
       queryKeys(query);
       return data(null);
@@ -400,10 +435,44 @@ export function makeDemoApi({ now = Date.now, port = DEFAULT_PORT, onEvent = () 
 
   function records(method, path, query) {
     if (method === 'GET' && path === '/api/commands') {
-      queryKeys(query, ['limit', 'cursor', 'platform', 'kind']);
-      return page(state.commands.filter(row => matchIf(query.get('platform'), row.platform) && matchIf(query.get('kind'), row.kind)), query);
+      queryKeys(query, ['limit', 'cursor', 'platform', 'kind', 'requestId']);
+      const requestId=query.get('requestId');
+      if(requestId!==null&&!/^req_[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(requestId))bad();
+      return page(state.commands.filter(row => matchIf(query.get('platform'), row.platform) && matchIf(query.get('kind'), row.kind) && matchIf(requestId,row.id)), query);
     }
-    if (method === 'GET' && path === '/api/audit-logs') return page(state.audit, queryKeys(query, ['limit', 'cursor']));
+    if (method === 'GET' && path === '/api/audit-logs') {
+      queryKeys(query,['limit','cursor','action','targetType','targetId','since','until']);
+      const keys=['action','targetType','targetId','since','until'];
+      const values=keys.map(key=>query.get(key));
+      const [action,targetType,targetId,low,high]=values;
+      if(values.every(value=>value===null))return page(state.audit,query);
+      for(const [value,max] of [[action,100],[targetType,64],[targetId,128]]){
+        if(value!==null&&(!text(value,1,max)||!/^[a-zA-Z0-9_.:-]+$/.test(value)))bad();
+      }
+      const time=value=>{
+        if(value===null)return null;
+        if(!/^(?:0|[1-9][0-9]{0,14})$/.test(value)||Number(value)>253402300799999)bad();
+        return Number(value);
+      };
+      const since=time(low),until=time(high);
+      if(since!==null&&until!==null&&since>=until)bad();
+      const scope=createHash('sha256').update(JSON.stringify(values)).digest('base64url');
+      const cursor=query.get('cursor'), pagination=new URLSearchParams(query);
+      if(cursor!==null){
+        const prefix='audit.'+scope+'.';
+        if(!cursor.startsWith(prefix))bad();
+        pagination.set('cursor',cursor.slice(prefix.length));
+      }
+      const result=page(state.audit.filter(row=>matchIf(action,row.action)&&matchIf(targetType,row.targetType)&&matchIf(targetId,row.targetId)
+        &&(since===null||row.ts>=since)&&(until===null||row.ts<until)),pagination);
+      return {...result,nextCursor:result.nextCursor===null?null:'audit.'+scope+'.'+result.nextCursor};
+    }
+    if (method === 'GET' && path === '/api/alerts/open-count') {
+      queryKeys(query);
+      let count = 0;
+      for (const alert of state.alerts) if (alert.state === 'open' && ++count === 100) break;
+      return data({ count: Math.min(count, 99), overflow: count === 100 });
+    }
     if (method === 'GET' && path === '/api/alerts') return alertPage(state.alerts, query);
     if (method === 'POST') {
       const id = /^\/api\/alerts\/([^/]+)\/ack$/.exec(path)?.[1];

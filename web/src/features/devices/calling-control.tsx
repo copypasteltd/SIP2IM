@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/endpoints';
 import { management } from '../../api/management';
 import { ErrorMessage } from '../../components/ui/error-message';
+import { ApiError } from '../../api/client';
+import { useSession } from '../../stores/session';
 
-export function CallingControl({ deviceId, enabled }: { deviceId: string; enabled: boolean }) {
-  const { t, i18n } = useTranslation();
+export function CallingControl({ deviceId, deviceName, enabled }: { deviceId: string; deviceName: string; enabled: boolean }) {
+  const { t } = useTranslation();
   const client = useQueryClient();
   const [unknown, setUnknown] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -15,6 +17,7 @@ export function CallingControl({ deviceId, enabled }: { deviceId: string; enable
     setRefreshing(true);
     try {
       const result = await api.device(deviceId);
+      if (result.data?.id !== deviceId || typeof result.data.callEnabled !== 'boolean') throw new ApiError('INVALID_RESPONSE', 200);
       client.setQueryData(['devices', deviceId], result);
       void client.invalidateQueries({ queryKey: ['devices'], refetchType: 'none' });
       setUnknown(false);
@@ -25,20 +28,61 @@ export function CallingControl({ deviceId, enabled }: { deviceId: string; enable
     }
   }
   const mutation = useMutation({
-    mutationFn: (next: boolean) => management.updateDevice(deviceId, { callEnabled: next }),
-    onSettled: reconcile,
+    mutationFn: ({ next, version }: { next: boolean; version: number }) => {
+      if (version !== useSession.getState().version) throw new ApiError('SESSION_CHANGED', 401);
+      return management.updateDevice(deviceId, { callEnabled: next });
+    },
+    retry: false,
+    onSettled: (_result, _error, { version }) => {
+      if (version === useSession.getState().version) return reconcile();
+    },
   });
-  const explanation = i18n.resolvedLanguage === 'en'
-    ? 'This setting controls calling availability in the gateway; it does not add or activate telephony capability on the device.'
-    : i18n.resolvedLanguage === 'zh-HK'
-      ? '此設定控制網關的通話可用性，並不會為裝置新增或啟用電話通話能力。'
-      : '此设置控制网关的通话可用性，不会为设备新增或启用电话通话能力。';
+  const titleId = useId();
+  const descriptionId = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const sessionVersion = useSession(s => s.version);
+  const [confirmation, setConfirmation] = useState<{ version: number; attested: boolean } | null>(null);
+  const busy = mutation.isPending || refreshing;
+  const settingKnown = !unknown && typeof enabled === 'boolean';
+  const canConfirm = confirmation?.attested === true && confirmation.version === sessionVersion && settingKnown && !enabled && !busy;
+
+  function confirmEnable() {
+    const modal = dialog.current;
+    const version = useSession.getState().version;
+    if (!modal?.open || !canConfirm || confirmation?.version !== version) return;
+    modal.close();
+    mutation.mutate({ next: true, version });
+  }
+
   return <div>
-    <p>{explanation}</p>
-    {unknown ? <p role="status">{t('device.callEnabled')}: {t('unknown')}</p> :
-      <label><input type="checkbox" checked={enabled} disabled={mutation.isPending || refreshing} onChange={event => mutation.mutate(event.target.checked)} /> {t('device.callEnabled')}</label>}
-    {(mutation.isPending || refreshing) && <p role="status">{t('loading')}</p>}
+    <p>{t('device.calling.explanation')}</p>
+    {!settingKnown ? <p role="status">{t('device.callEnabled')}: {t('unknown')}</p> :
+      <label><input type="checkbox" checked={enabled} disabled={busy} onChange={event => {
+        if (busy) return;
+        if (!event.target.checked) {
+          if (enabled) mutation.mutate({ next: false, version: sessionVersion });
+          return;
+        }
+        const modal = dialog.current;
+        if (enabled || !modal || modal.open) return;
+        setConfirmation({ version: useSession.getState().version, attested: false });
+        modal.showModal();
+      }}/> {t('device.callEnabled')}</label>}
+    {busy && <p role="status">{t('loading')}</p>}
     <ErrorMessage error={mutation.error}/>
-    {unknown && !refreshing && <><p>{t('dashboardPage.staleHelp')}</p><button type="button" className="secondary" onClick={() => void reconcile()}>{t('records.retry')}</button></>}
+    {!settingKnown && !refreshing && <><p>{t('device.calling.readbackHelp')}</p><button type="button" className="secondary" onClick={() => void reconcile()}>{t('records.retry')}</button></>}
+    <dialog ref={dialog} aria-labelledby={titleId} aria-describedby={descriptionId}
+      onClose={event => { if (!event.currentTarget.open) setConfirmation(null); }}>
+      <h2 id={titleId}>{t('device.calling.confirmTitle')}</h2>
+      <p id={descriptionId}>{t('device.calling.confirmDescription', { name: deviceName })}</p>
+      <label className="field"><span><input type="checkbox" checked={confirmation?.attested ?? false} onChange={event => {
+        const attested = event.target.checked;
+        setConfirmation(current => current && { ...current, attested });
+      }}/> {t('device.calling.attest')}</span></label>
+      <div className="action-row">
+        <button type="button" className="secondary" onClick={() => dialog.current?.close()}>{t('action.cancel')}</button>
+        <button type="button" className="button" disabled={!canConfirm} onClick={confirmEnable}>{t('device.calling.confirm')}</button>
+      </div>
+    </dialog>
   </div>;
 }

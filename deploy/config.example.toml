@@ -1,0 +1,43 @@
+# Copy to /etc/voip-gateway/config.toml only in an approved deployment.
+# Keep the live file root-owned and mode 0600. Fill the database password locally.
+[server]
+host = "127.0.0.1"
+port = 47860
+public_host = "127.0.0.1"
+
+[database]
+host = "127.0.0.1"
+port = 47432
+database = "voip"
+user = "voip"
+password = ""
+
+[paths]
+assets = "/opt/voip-gateway/core/assets"
+web = "/opt/voip-gateway/web/dist"
+run = "/run/voip-gateway"
+
+[adapters.qq]
+enabled = false # No real QQ backend. Leave disabled.
+socket = "/run/voip-gateway/adapter-qq.sock"
+
+[adapters.telegram]
+enabled = false
+# Scoped private-text pairing is a separate opt-in; use a pinned persistent account.
+text_enabled = false
+# Private SMS commands are an additional opt-in; this does not enable forwarding.
+sms_commands_enabled = false
+# Separate privacy opt-ins. SMS also requires a new enable from the admin settings.
+sms_forward_enabled = false
+alert_push_enabled = false
+socket = "/run/voip-gateway/adapter-telegram.sock"
+api_id = 0
+api_hash = ""
+# No session_dir or account_id by default: the backend uses an in-memory session.
+
+[log]
+level = "info"
+
+[test]
+probe_api = false
+probe_answer_inbound = false

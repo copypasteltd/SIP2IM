@@ -1,0 +1,7 @@
+.call-record-fields{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);gap:.35rem .8rem;align-items:baseline;margin-block:0}
+.call-record-fields dd{margin:0;overflow-wrap:anywhere}
+.call-leg-records{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem;list-style:none;padding:0;margin:0}
+.call-leg-record{min-width:0;scroll-margin-block-start:5rem}
+.call-event-records li{overflow-wrap:anywhere;margin-block:.5rem}
+.call-event-records small{display:block}
+@media(max-width:420px){.call-record-fields{grid-template-columns:minmax(0,1fr)}.call-record-fields dd{margin-block-end:.35rem}}

@@ -6,7 +6,7 @@ export class ApiError extends Error {
 export type Page<T> = { data: T[]; nextCursor: string | null };
 const base = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? '';
 
-type RequestOptions = { method?: string; body?: unknown; idempotencyKey?: string; auth?: boolean; signal?: AbortSignal; cache?: RequestCache };
+type RequestOptions = { method?: string; body?: unknown; idempotencyKey?: string; auth?: boolean; signal?: AbortSignal; cache?: RequestCache; expectedStatus?: number };
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<{ data: T; nextCursor?: string | null }> {
   const previous = useSession.getState().session;
   const session = options.auth === false ? null : activeSession();
@@ -21,7 +21,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     ...(options.cache ? { cache: options.cache } : (!options.method || options.method === 'GET') ? { cache: 'no-store' as const } : {}),
   });
-  if (session && response.status === 401) clearSession(session);
+  // A retired response must not clear a newer version, even if it reuses the session object.
+  if (session && response.status === 401 && useSession.getState().version === version) clearSession(session);
   let json: unknown;
   try { json = await response.json(); } catch { throw new ApiError('INVALID_RESPONSE', response.status); }
   if (!response.ok) {
@@ -31,6 +32,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError(code, response.status, details);
   }
   if (options.auth !== false && useSession.getState().version !== version) throw new ApiError('SESSION_CHANGED', response.status);
-  if (!json || typeof json !== 'object' || !('data' in json)) throw new ApiError('INVALID_RESPONSE', response.status);
+  if ((options.expectedStatus !== undefined && response.status !== options.expectedStatus) ||
+      !json || typeof json !== 'object' || !('data' in json)) throw new ApiError('INVALID_RESPONSE', response.status);
   return json as { data: T; nextCursor?: string | null };
 }

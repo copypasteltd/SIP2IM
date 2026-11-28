@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { adminDeviceBindV2, adminUuidV4 } from '@voipgw/protocol';
 import { tokenHash } from '../auth/service.js';
 import type { BindInput, BindResult, BindV2Input, BindV2Result, BindingCancellation } from '../devices/binding.js';
 
@@ -25,18 +26,8 @@ function canonicalBase64Url(value: string, bytes: number): boolean {
   return decoded.length === bytes && decoded.toString('base64url') === value;
 }
 
-// Reject inputs which would be lossy in PostgreSQL UTF-8 or include a NUL.
-const text = (max: number) => z.string().max(max).refine(value => !/[\u0000\uD800-\uDFFF]/u.test(value));
-const bindV2Schema = z.object({
-  protocolVersion: z.literal(2),
-  attemptId: z.string().refine(value => canonicalBase64Url(value, 16)),
-  code: z.string().length(6).regex(/^[0-9]{6}$/),
-  manufacturer: text(128), model: text(128), apkVersion: text(64), locale: text(64),
-  apiLevel: z.number().int().min(1).max(2147483647),
-  apkCode: z.number().int().min(0).max(2147483647),
-}).strict();
-
-const recordIdSchema = z.string().length(36).regex(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+const bindV2Schema=adminDeviceBindV2;
+const recordIdSchema=adminUuidV4;
 const emptyObject = z.object({}).strict();
 const error = (code: string) => ({ error: { code, message: code, details: null } });
 const reject = (status: number, code: string) => ({ status, body: error(code) });

@@ -64,23 +64,26 @@ export function seedDemo(at) {
   });
 
   const calls = [
-    ['web_out', '0111', null, 94, 2, 'normal_clearing'],
-    ['platform_out', '0122', 'qq', 275, 1, 'normal_clearing'],
+    ['web_out', '0111', null, 94, 2, 'remote_hangup'],
+    ['platform_out', '0122', 'qq', 275, 1, 'local_hangup'],
   ].map(([kind, suffix, platform, age, duration, endCause], i) => {
     const startedAt = at - age * minute;
     const endedAt = startedAt + duration * minute;
+    const answeredAt = startedAt + 5000;
+    const sessionId = fixtureId('ses', i + 1);
+    const cellularId = fixtureId('leg', i * 2 + 1);
     return {
-      id: fixtureId('ses', i + 1), kind, state: 'ended', platform, peer: '+1202555' + suffix,
-      deviceId: devices[0].id, simId: devices[0].sims[i].id, startedAt, endedAt, endCause,
+      id: sessionId, kind, state: 'ended', platform, peer: '+1202555' + suffix,
+      deviceId: devices[0].id, simId: devices[0].sims[i].id, startedAt, answeredAt, endedAt, endCause,
       promptPlayed: false, earlyMediaForwarded: false,
       legs: [
-        { id: fixtureId('leg', i * 2 + 1), type: 'cellular', state: 'ended' },
-        { id: fixtureId('leg', i * 2 + 2), type: platform ? 'platform' : 'browser', state: 'ended' },
+        { id: cellularId, type: 'cellular', state: 'ended', connectedAt: answeredAt, endedAt, endCause },
+        { id: fixtureId('leg', i * 2 + 2), type: platform ? 'platform' : 'browser', state: 'ended', connectedAt: answeredAt, endedAt, endCause },
       ],
       events: [
-        { id: fixtureId('evt', i * 3 + 1), event: 'call.created', ts: startedAt },
-        { id: fixtureId('evt', i * 3 + 2), event: 'call.bridged', ts: startedAt + 5000 },
-        { id: fixtureId('evt', i * 3 + 3), event: 'call.ended', ts: endedAt },
+        { id: fixtureId('evt', i * 3 + 1), sessionId, legId: null, event: 'call.created', ts: startedAt },
+        { id: fixtureId('evt', i * 3 + 2), sessionId, legId: cellularId, event: 'device:call.state', ts: answeredAt },
+        { id: fixtureId('evt', i * 3 + 3), sessionId, legId: null, event: 'call.ended', ts: endedAt },
       ],
     };
   });
@@ -102,10 +105,15 @@ export function seedDemo(at) {
     channels: [
       { platform: 'qq', alias: 'Desk adapter · 桌面适配器', state: 'offline', pairedUser: { displayName: 'Demo operator · 演示操作员' } },
       { platform: 'telegram', alias: 'Demo Telegram', state: 'logged_out', pairedUser: null },
-    ].map(channel => ({
-      ...channel, voiceVerified: false,
-      capabilities: { login: false, sendMessage: false, receiveMessage: false, dial: false, receiveAudio: false, sendAudio: false, maxConcurrentCalls: 0 },
-    })),
+    ].map(channel => {
+      const text = channel.platform === 'telegram' ? 'disabled' : 'unsupported';
+      return {
+        ...channel, voiceVerified: false,
+        capabilities: { login: false, sendMessage: false, receiveMessage: false, dial: false, receiveAudio: false, sendAudio: false, maxConcurrentCalls: 0 },
+        featureReadback: { adapterReachability: 'unknown', accountLogin: 'unsupported', pairing: text, pairingIssue: text,
+          smsCommands: text, smsForwarding: text, alertPush: text, voice: 'disabled_unverified' },
+      };
+    }),
     settings: {
       defaultDeviceId: devices[0].id, inboundPlatform: 'qq', inboundRingTimeoutSec: 20,
       outboundUserAnswerTimeoutSec: 15, outboundCalleeAnswerTimeoutSec: 30, outboundCallbackRingTimeoutSec: 30,
@@ -118,13 +126,16 @@ export function seedDemo(at) {
       { recordId: bindingRecordId(2), createdAt: at, expiresAt: at + 5 * minute, usedAt: null,
         deviceId: null, cancelledAt: null, protocolVersion: null, teardownPending: false },
     ],
+    pairingHistory: [
+      {id:'synthetic-pairing-1',platform:'qq',displayName:'Demo operator · 演示操作员',pairedAt:at-12*minute,revokedAt:null,revokeReason:null},
+    ],
     alerts: [
       { id: fixtureId('alr', 2), type: 'channel_down', subjectType: 'channel', subjectId: 'telegram', severity: 'warning', state: 'open', firstAt: at - 16 * minute, lastAt: at - 16 * minute, detail: {}, pushedAt: null, resolvedAt: null },
       { id: fixtureId('alr', 1), type: 'device_offline', subjectType: 'device', subjectId: devices[2].id, severity: 'warning', state: 'open', firstAt: at - 182 * minute, lastAt: at - 182 * minute, detail: {}, pushedAt: null, resolvedAt: null },
       ...archivedAlerts,
     ],
     commands: [
-      { id: fixtureId('cmd', 1), platform: 'qq', kind: 'sms', state: 'completed', fromSimId: devices[0].sims[0].id,
+      { id: fixtureId('req', 1), platform: 'qq', kind: 'sms', state: 'sent', fromSimId: devices[0].sims[0].id,
         fromNumber: devices[0].sims[0].number, toNumber: '+12025550144', toKind: 'e164',
         replies: [{ text: 'Synthetic command accepted. / 已接受合成指令。', ts: at - 320 * minute }], createdAt: at - 320 * minute },
     ],
@@ -169,9 +180,9 @@ export function dashboard(state, now) {
 export function threads(messages) {
   const grouped = new Map();
   for (const message of messages) {
-    const { deviceId, simId, peer, body, occurredAt } = message;
+    const { deviceId, simId, peer, body, occurredAt, direction } = message;
     const key = [deviceId, simId, peer].join(':');
-    if (!grouped.has(key)) grouped.set(key, { key, deviceId, simId, peer, lastBody: body, lastAt: occurredAt });
+    if (!grouped.has(key)) grouped.set(key, { key, deviceId, simId, peer, lastBody: body, lastAt: occurredAt, lastDirection: direction });
   }
   return [...grouped.values()];
 }

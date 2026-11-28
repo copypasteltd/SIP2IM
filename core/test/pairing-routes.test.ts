@@ -1,30 +1,29 @@
-import { createHash } from 'node:crypto';
-import { expect, it, vi } from 'vitest';
+import {createHash} from 'node:crypto';
+import {expect,it,vi} from 'vitest';
 import Fastify from 'fastify';
-import { registerChannelRoutes } from '../src/channels/routes.js';
-import { PairingService } from '../src/channels/pairing-service.js';
-import type { SettingsService } from '../src/settings/service.js';
+import {registerChannelRoutes,type PairingIssuer} from '../src/channels/routes.js';
+import type {SettingsService} from '../src/settings/service.js';
 
-it('issues only to an authenticated caller for a valid platform using the injected service', async () => {
-  const issue = vi.fn(async (_platform: 'qq' | 'telegram', _hash: Buffer) => 123456);
-  const service = new PairingService({ issue, redeem: async () => ({status:'invalid'}) });
-  const app = Fastify();
-  registerChannelRoutes(app, {} as SettingsService, {pairedUser:async()=>null,revokePairedUser:async()=>{}}, async token=>token==='ok'?'admin':null, service);
+it('issues Telegram codes only from an authenticated explicit request with a currently enabled issuer',async()=>{
+  const issued={code:'00001234',expiresAt:123456};
+  const issue=vi.fn<PairingIssuer['issue']>(async()=>issued);
+  const issuer:PairingIssuer={available:platform=>platform==='telegram',issue};
+  const app=Fastify(),headers={authorization:'Bearer fixture'};
+  registerChannelRoutes(app,{} as SettingsService,{pairedUser:async()=>null,revokePairedUser:async()=>{}},
+    async token=>token==='fixture'?'admin':null,issuer);
   try {
-    for (const authorization of [undefined, 'Bearer wrong', 'Basic ok']) {
-      const headers = authorization ? { authorization } : {};
-      expect((await app.inject({method:'POST',url:'/api/channels/qq/pairing-code',headers})).statusCode).toBe(401);
-    }
-    expect((await app.inject({method:'POST',url:'/api/channels/other/pairing-code',headers:{authorization:'Bearer ok'}})).statusCode).toBe(400);
+    expect((await app.inject({method:'POST',url:'/api/channels/telegram/pairing-code'})).statusCode).toBe(401);
+    expect((await app.inject({method:'POST',url:'/api/channels/qq/pairing-code',headers})).statusCode).toBe(409);
+    expect((await app.inject({method:'POST',url:'/api/channels/telegram/pairing-code',headers,payload:{accountId:'7'}})).statusCode).toBe(400);
+    const ready=await app.inject({url:'/api/channels/telegram/pairing-availability',headers});
+    expect(ready.json()).toEqual({data:{available:true}});
+    expect(ready.headers['cache-control']).toBe('no-store');
+    expect((await app.inject({url:'/api/channels/qq/pairing-availability',headers})).json()).toEqual({data:{available:false}});
     expect(issue).not.toHaveBeenCalled();
-    for (const platform of ['qq', 'telegram'] as const) {
-      const response = await app.inject({method:'POST',url:`/api/channels/${platform}/pairing-code`,headers:{authorization:'Bearer ok'}});
-      expect(response.statusCode).toBe(200);
-      expect(response.headers['cache-control']).toBe('no-store');
-      const {code, expiresAt} = response.json().data;
-      expect(code).toMatch(/^[0-9]{8}$/);
-      expect(expiresAt).toBe(123456);
-      expect(issue).toHaveBeenLastCalledWith(platform, createHash('sha256').update(code).digest());
-    }
-  } finally { await app.close(); }
+    const response=await app.inject({method:'POST',url:'/api/channels/telegram/pairing-code',headers});
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json()).toEqual({data:issued});
+    expect(issue).toHaveBeenCalledExactlyOnceWith('telegram',{actor:'admin',tokenHash:createHash('sha256').update('fixture').digest()});
+  }finally{await app.close();}
 });

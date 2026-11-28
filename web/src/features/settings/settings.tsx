@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import {useId,type FormEvent} from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { MoreSettings } from './more-settings';
@@ -7,6 +7,7 @@ import { addSetting, fetchSettings, identity, numberInput, settingsKey, useSetti
 import { SettingsWriteFeedback } from './settings-write-feedback';
 
 export function Form({ settings }: { settings: Settings }) {
+  const forwardHelp=useId();
   const { t } = useTranslation();
   const writer = useSettingsWriter();
   const { blocked } = writer;
@@ -34,7 +35,8 @@ export function Form({ settings }: { settings: Settings }) {
   const timingInvalid = heartbeat.conflict || offline.conflict || heartbeat.parsed === undefined || offline.parsed === undefined;
   return <>
     <form className="panel" onSubmit={event => save(event, sms, smsInvalid)}><h2>{t('settingsPage.sms')}</h2>
-      <label><input type="checkbox" checked={forward.value} disabled={blocked} onChange={event => forward.set(event.target.checked)}/> {t('settingsPage.forward')}</label>{conflict(forward, t('settingsPage.forward'))}
+      <label><input type="checkbox" aria-describedby={forwardHelp} checked={forward.value} disabled={blocked} onChange={event => forward.set(event.target.checked)}/> {t('settingsPage.forward')}</label>{conflict(forward, t('settingsPage.forward'))}
+      <p id={forwardHelp}>{t('settingsPage.forwardHelp')}</p>
       <label className="field">{t('settingsPage.rate')}<input type="number" min="1" value={rate.value} disabled={blocked} onChange={event => rate.set(event.target.value)}/></label>{conflict(rate, t('settingsPage.rate'))}
       <button className="secondary" disabled={blocked || smsInvalid || !Object.keys(sms.changes).length}>{t('action.save')}</button>
     </form>
@@ -54,8 +56,10 @@ export function Form({ settings }: { settings: Settings }) {
 export function SettingsPage() {
   const { t } = useTranslation();
   const query = useQuery({ queryKey: settingsKey, queryFn: ({ signal }) => fetchSettings(signal), retry: false });
+  const { status } = useSettingsWriter();
+  const readbackFailed = status.kind === 'recovery' && status.read === 'failed';
   return <><h1>{t('settings')}</h1>{query.data ? <>
-    {query.isError && <p role="alert">{t('settingsPage.refreshFailed')}</p>}
+    {query.isError && !readbackFailed && <p role="alert">{t('settingsPage.refreshFailed')}</p>}
     <Form settings={query.data.data}/><MoreSettings settings={query.data.data}/><AccountSettings/>
   </> : query.isPending ? <p role="status">{t('loading')}</p> : <p role="alert">{t('loadError')}</p>}</>;
 }

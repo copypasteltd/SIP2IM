@@ -14,7 +14,8 @@
 ### 升级与生产验收
 
 - [ ] 在专用原生 PostgreSQL 空库执行首次安装，核对所有迁移版本和应用启动。使用合成备份分别验证受支持的历史版本升级与恢复。模拟提交回复丢失、事务回滚和清理故障，核对权威主库及 `schema_migration`。验证同时启动另一 Core 时只有原实例可继续工作，演练停止与锁释放。[实现说明](IMPLEMENTATION.md#迁移和运行拓扑)
-- [ ] 验证 Android SQLite v4/v5 及受支持的旧版本迁移，核对待确认字段、身份与队列归属。验证 v1 兼容、v2 响应丢失后同请求恢复、取消与重放并发、撤销后的晚到结果，以及 Android 进程重启边界。[绑定实现](IMPLEMENTATION.md#v2-绑定与设备所有权)
+- [ ] 验证 Android SQLite v4/v5/v6 与命令账本 v5 及受支持的旧版本迁移，核对待确认字段、身份与队列归属。验证 v1 兼容、v2 响应丢失后同请求恢复、取消与重放并发、撤销后的晚到结果，以及退役提交不明确、进程重启与旧队列隔离。[绑定实现](IMPLEMENTATION.md#v2-绑定与设备所有权)
+- [ ] 验证默认未签名 release 与可选签名，检查升级所需签名身份及 versionCode。[签名约定](USAGE.md#android-release-signing)
 - [ ] 在使用托管前确认 PostgreSQL 的持久化前提、隔离与访问审计。验证精确重放、跨设备冲突和导出完整性，并验证保留模式继续阻塞队头、托管 ACK 模式按预期推进。演练原始证据的授权恢复。[托管模式](IMPLEMENTATION.md#异常短信托管)
 - [ ] 在接入敏感数据前验证经过认证的传输、来源限制、凭据处理、最小权限、备份与恢复、以及清理后的日志。当前 Android 绑定地址使用 HTTP。未经目标部署评审的版本只用于隔离、合成场景。[配置与恢复](USAGE.md)
 - [ ] 在分别授权的原生真机、SIM 和账号上验收权限、SIM 切换、后台恢复、短信回执及平台能力。电话桥接需要实际双向音频和项目人工听测证据。发布材料准确标注已完成门槛及仍待验收的能力。[G0 验收计划](08-测试与验收计划.md) · [历史交接](18-开发部署与交接现状-2026-11-21.md)
@@ -31,12 +32,25 @@
 ### Upgrade and production acceptance
 
 - [ ] Install on a dedicated, empty native PostgreSQL database. Verify migrations and startup. Rehearse upgrade and restore from synthetic snapshots of supported older versions. Simulate lost commit replies, rollback and cleanup failure, then read back `schema_migration` and authoritative records. Verify contention between two Core processes and rehearse shutdown and lock release. [Topology and migrations](IMPLEMENTATION.md#migrations-and-runtime-topology)
-- [ ] Verify Android SQLite v4/v5 and upgrades from supported older versions. Check pending fields, identity and queue ownership. Exercise v1 compatibility, exact v2 replay after response loss, cancellation races, late events after revocation and Android process restart. [Binding implementation](IMPLEMENTATION.md#v2-binding-and-device-ownership)
+- [ ] Verify Android SQLite v4/v5/v6, command ledger v5, and upgrades from supported older versions. Check pending fields, identity and queue ownership. Exercise v1 compatibility, exact v2 replay after response loss, cancellation races, late events after revocation and retirement with uncertain commit, process restart, and old queue isolation. [Binding implementation](IMPLEMENTATION.md#v2-binding-and-device-ownership)
+- [ ] Verify both the default unsigned and opt-in release paths, including upgrade signing identity and versionCode. [Signing contract](USAGE.md#android-release-signing)
 - [ ] Before using custody, check durable PostgreSQL settings, isolation and access auditing. Verify exact replay, cross-device conflicts and export integrity. Confirm that retain holds the original event and custody ACK can advance it. Rehearse authorized recovery of the original evidence. [Custody modes](IMPLEMENTATION.md#exceptional-sms-custody)
 - [ ] Before introducing sensitive data, verify authenticated transport, origin restrictions, credential handling, least privilege, backup and restore, and log redaction. Current Android binding URLs use HTTP. Use isolated synthetic scenarios until the target setup passes review. [Configuration and recovery](USAGE.md)
 - [ ] Obtain separate authorization and acceptance on native devices, SIMs, and accounts for permissions, SIM changes, background restoration, SMS receipts and platform capabilities. A call bridge requires actual two-way audio and the project’s human listening gate. Report each accepted and outstanding capability accurately. [G0 verification plan](08-测试与验收计划.md) · [Historical handoff](18-开发部署与交接现状-2026-11-21.md)
 
 ## Focused offline verification / 聚焦离线验证
+
+- [ ] 分开核对撤销落盘与清理未确认、窄屏键盘焦点及断点切换、Android 退出记录的进程和时间边界。 / Check revoke commit versus cleanup, compact-navigation focus and breakpoint behavior, and the process and date limits for Android exit history.
+
+- [ ] 核对开页语言变更时的原绑定、保存状态和对话框边界；核对告警徽标的零、溢出、断线及退役会话；核对 SIM 写入与审计同事务及不明提交时不重送。 / Check Activity locale ownership and deferral, alert badge zero/overflow/disconnect/session retirement, and atomic SIM auditing without resubmission on an uncertain commit.
+
+- [ ] 用合成夹具覆盖开机记录丢失或不可读、旧绑定、系统拒绝和重投；区分系统请求和当前连接。 / Cover missing or unreadable boot records, a different binding, framework denial and redelivery; distinguish a request from the current connection.
+- [ ] 用合成夹具核对设置提交后的匹配、不同及读取失败，以及改名拒绝、审计回滚、混合停用与审计去重。 / Check settings readback match, mismatch and failure; check rename refusal, audit rollback, mixed disable and audit deduplication.
+
+- [ ] 分开验收 Android 默认关闭、选择开启、暂停、拒绝启动、换绑和旧事件不重投。确认通话诊断不会提升能力等级。 / Check Android default-off, opt-in, pause, denied start, rebind and no old-event redelivery separately. Confirm that call diagnostics cannot raise capability.
+- [ ] 单独运行 [WAV 合成用例](../tools/audio-probe/README.md)，不能作为实时音频验收。 / Treat the WAV synthetic fixtures as offline analysis, not live audio acceptance.
+
+预先只查看 `npm run check:offline`；组件检查和直接许可证声明盘点见[离线工具](../tools/README-offline-checks.md)。组件通过不替代真实验收，也不代表发布许可证完整。 / Start with the plan. A component check or direct-declaration inventory is not live acceptance or a complete release-license review.
 
 From the repository root, using pre-provisioned Node.js and package dependencies, run the focused Core and Web groups in the usage guide. Run the following model and SQLite fixtures on native Python. They cover source wiring, uncertain pending intents and migration predicates with synthetic data. The SQLite fixture creates temporary databases in the current directory and removes them after the run.
 

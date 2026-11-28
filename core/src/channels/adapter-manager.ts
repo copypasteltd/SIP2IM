@@ -20,9 +20,17 @@ export interface AdapterLoginTransport {
 }
 type Message = ReturnType<typeof decodeAdapterJson>;
 type AccountState = { state: string; selfId: string | null };
-type ReportedCapabilities = { login: boolean };
+export type AdapterAccountReadback = 'unsupported' | 'logged_out' | 'login_pending' | 'logged_in' | 'offline' | 'banned' | 'error' | 'unknown';
+type ReportedCapabilities = { login: boolean; scopedText?: 1; scopedSmsCommands?: 1; scopedNotifications?: 1; scopedSmsForward?: 1; scopedAlertPush?: 1; sendMessage?: boolean; receiveMessage?: boolean };
+export type TelegramNotificationKind='sms'|'alert';
+export interface AdapterTextAttachment {
+  readonly accountId: string;
+  isCurrent(): boolean;
+  send(userId: string, text: string, admit: () => void): Promise<AdapterAck>;
+}
 export interface AdapterSocket { write(data: Uint8Array): void; destroy(): void }
 export interface AdapterManagerDeps {
+  telegramTextAccountId?: string;
   // Callbacks are ordered per connection. They must not log login credentials.
   onEvent(platform: AdapterPlatform, message: Message, generation: number): Promise<void>;
   onDisconnect(platform: AdapterPlatform, generation: number): Promise<void>;
@@ -82,6 +90,12 @@ export class AdapterManager implements AdapterLoginTransport {
     if (type === 'message.send') throw new AdapterAdmissionRejected('CAPABILITY_UNSUPPORTED');
     return this.prepareLogin(platform, type, payload)();
   }
+  /** A pinned local adapter only; general message.send remains disabled. */
+  captureTelegramText(generation?: number, requireSms=false, notificationKind?:TelegramNotificationKind): AdapterTextAttachment | null {
+    const accountId = this.deps.telegramTextAccountId;
+    if (!this.accepting || !accountId) return null;
+    return this.sessions.get('telegram')?.captureText(accountId,generation,requireSms,notificationKind) ?? null;
+  }
   loginStep(platform: AdapterPlatform): AdapterLoginStep | null {
     return this.accepting ? this.sessions.get(platform)?.loginStep() ?? null : null;
   }
@@ -89,6 +103,9 @@ export class AdapterManager implements AdapterLoginTransport {
   status(platform: AdapterPlatform): 'online' | 'offline' | 'unknown' {
     const session = this.sessions.get(platform);
     return !this.accepting || !session ? 'offline' : session.isReady() ? 'online' : 'unknown';
+  }
+  accountReadback(platform: AdapterPlatform): AdapterAccountReadback {
+    return this.accepting ? this.sessions.get(platform)?.accountReadback() ?? 'unknown' : 'unknown';
   }
   stopAdmission(): void { this.accepting = false; }
   /** Call after closing sessions: late evidence already admitted must settle before closing the pool. */
@@ -109,6 +126,11 @@ class Session {
   private active = true;
   private phase = 0;
   private loginSupported = false;
+  private scopedText = false;
+  private scopedSmsCommands = false;
+  private scopedSmsForward = false;
+  private scopedAlertPush = false;
+  private textPaused = false;
   private account: AccountState | undefined;
   private step: AdapterLoginStep | null = null;
   private controlRevision = 0;
@@ -121,6 +143,17 @@ class Session {
   constructor(private platform: AdapterPlatform, private generation: number, private socket: AdapterSocket, private deps: AdapterManagerDeps, private timeoutMs: number,
     private readonly now: () => number, private readonly admitsLogin: () => boolean, private closed: () => void) {}
   isReady(): boolean { return this.active && this.phase === startup.length; }
+  /** Accepted reports from the current local attachment only. No peer/identity fields. */
+  accountReadback(): AdapterAccountReadback {
+    if (!this.admitsLogin() || !this.isReady() || this.controlReports !== 0 || this.textPaused) return 'unknown';
+    if (!this.loginSupported) return 'unsupported';
+    const state = this.account?.state;
+    switch (state) {
+      case 'logged_in': return this.account?.selfId ? state : 'unknown';
+      case 'logged_out': case 'login_pending': case 'offline': case 'banned': case 'error': return state;
+      default: return 'unknown';
+    }
+  }
   loginStep(): AdapterLoginStep | null { return this.isReady() && this.controlReports === 0 && this.step ? { ...this.step } : null; }
   data(bytes: Uint8Array): void {
     if (!this.active) return;
@@ -158,12 +191,19 @@ class Session {
       await this.deps.onEvent(this.platform, message, this.generation);
       if (!this.active) return;
       if (message.type === 'capabilities') {
-        this.loginSupported = (message.payload as ReportedCapabilities).login;
+        const capabilities = message.payload as ReportedCapabilities;
+        this.loginSupported = capabilities.login;
+        this.scopedText = capabilities.scopedText === 1 && capabilities.sendMessage === true && capabilities.receiveMessage === true;
+        this.scopedSmsCommands = this.scopedText && capabilities.scopedSmsCommands === 1;
+        const notifications=this.scopedText && capabilities.scopedNotifications===1;
+        this.scopedSmsForward=notifications && capabilities.scopedSmsForward===1;
+        this.scopedAlertPush=notifications && capabilities.scopedAlertPush===1;
         if (!this.loginSupported) this.step = null;
       } else if (message.type === 'account.state') {
         const next = message.payload as AccountState;
         if (next.state !== 'login_pending' || next.selfId !== this.account?.selfId || this.account?.state !== next.state) this.step = null;
         this.account = { state: next.state, selfId: next.selfId };
+        this.textPaused = false;
       } else if (message.type === 'login.step') {
         // Exact duplicate frames return above; only a newly accepted report gets an ID.
         this.step = prompt = { ...(message.payload as AdapterLoginPrompt), challengeId: randomUUID() };
@@ -190,6 +230,31 @@ class Session {
         void Promise.resolve(enqueue).catch(() => {});
       } catch { /* Notification is optional and cannot undo the ACK. */ }
     }
+  }
+  private textReady(accountId: string): boolean {
+    return this.admitsLogin() && this.isReady() && this.controlReports === 0 && !this.textPaused && this.scopedText &&
+      this.account?.state === 'logged_in' && this.account.selfId === accountId;
+  }
+  captureText(accountId:string,generation?:number,requireSms=false,notificationKind?:TelegramNotificationKind):AdapterTextAttachment|null {
+    const ready=()=>this.textReady(accountId) && (!requireSms||this.scopedSmsCommands) &&
+      (notificationKind===undefined || (notificationKind==='sms'?this.scopedSmsForward:this.scopedAlertPush));
+    if ((generation !== undefined && generation !== this.generation) || !ready()) return null;
+    const revision = this.controlRevision;
+    const isCurrent = () => this.controlRevision === revision && ready();
+    return Object.freeze({accountId,isCurrent,send:async(userId:string,text:string,admit:()=>void)=>{
+      if (!isCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+      if (!/^[1-9][0-9]{0,18}$/.test(userId) || !text.length || text.length > 4096) throw new AdapterAdmissionRejected('BAD_MESSAGE');
+      const id = 'ipc_' + ulid();
+      let bytes: Uint8Array, write: AdapterSocket['write'];
+      try {
+        bytes = encodeIpcFrame({type:1,data:encodeAdapterJson({v:1,type:'message.send',id,ts:Date.now(),payload:{accountId,userId,text,...(notificationKind===undefined?{}:{notificationKind})}})});
+        write = this.socket.write;
+      } catch { throw new AdapterAdmissionRejected('INTERNAL'); }
+      admit();
+      if (!isCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+      if (this.pending.has(id) || this.lateAcks.has(id)) throw new AdapterAdmissionRejected('INTERNAL');
+      return this.writeAndWait(id,bytes,write);
+    }});
   }
   private assertLoginReady(): void {
     if (!this.admitsLogin() || !this.isReady() || this.controlReports !== 0) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
@@ -230,22 +295,26 @@ class Session {
       // Only a newly accepted login.step can make the consumed prompt actionable again.
       this.step = null;
       this.controlRevision++;
-      return new Promise((resolve, reject) => {
-        const entry: PendingAck = {resolve, reject, observeLate, deadline:this.now() + this.timeoutMs, timer:undefined};
-        this.pending.set(id, entry);
-        try { Reflect.apply(write, this.socket, [bytes]); }
-        catch {
-          if (this.take(this.pending, id, entry)) reject(new Error('send failed; outcome unknown'));
-          return;
-        }
-        // A synchronous ACK or close may already have consumed the entry.
-        this.watch(this.pending, id, entry, at => {
-          entry.reject(new Error('timeout; outcome unknown'));
-          const deadline = entry.deadline + LATE_ACK_WINDOW_MS;
-          if (this.active && entry.observeLate && at < deadline) this.rememberLateAck(id, entry.observeLate, deadline, at);
-        });
-      });
+      this.textPaused = true;
+      return this.writeAndWait(id,bytes,write,observeLate);
     };
+  }
+  private writeAndWait(id:string,bytes:Uint8Array,write:AdapterSocket['write'],observeLate?:LateEvidence): Promise<AdapterAck> {
+    return new Promise((resolve,reject)=>{
+      const entry:PendingAck={resolve,reject,observeLate,deadline:this.now()+this.timeoutMs,timer:undefined};
+      this.pending.set(id,entry);
+      try { Reflect.apply(write,this.socket,[bytes]); }
+      catch {
+        if (this.take(this.pending,id,entry)) reject(new Error('send failed; outcome unknown'));
+        return;
+      }
+      // A synchronous ACK or close may already have consumed this entry.
+      this.watch(this.pending,id,entry,at=>{
+        entry.reject(new Error('timeout; outcome unknown'));
+        const deadline=entry.deadline+LATE_ACK_WINDOW_MS;
+        if (this.active && entry.observeLate && at<deadline) this.rememberLateAck(id,entry.observeLate,deadline,at);
+      });
+    });
   }
   private take<T extends AckWindow>(entries: Map<string, T>, id: string, entry: T): boolean {
     if (entries.get(id) !== entry) return false;

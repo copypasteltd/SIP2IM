@@ -1,0 +1,30 @@
+[Unit]
+Description=VOIP gateway Telegram adapter (explicit opt-in)
+After=voip-core.service network-online.target
+Requisite=voip-core.service
+PartOf=voip-core.service
+ConditionPathExists=/etc/voip-gateway/config.toml
+ConditionPathExists=/etc/voip-gateway/enable-telegram
+
+[Service]
+Type=exec
+User=root
+Group=root
+WorkingDirectory=/opt/voip-gateway/adapters/telegram
+UMask=0077
+EnvironmentFile=-/etc/voip-gateway/telegram.env
+UnsetEnvironment=VOIPGW_TELEGRAM_SOCKET
+ExecStart=/opt/voip-gateway/adapters/telegram/.venv/bin/python -I -B -m voipgw_tg.main --config /etc/voip-gateway/config.toml
+Restart=no
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+# Only an explicitly pre-provisioned session directory can be written.
+ReadWritePaths=-/var/lib/voip-gateway/adapter-telegram
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

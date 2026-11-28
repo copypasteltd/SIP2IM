@@ -3,7 +3,7 @@ import { ack, callCause, id, timestamp } from './device.js';
 export const platform = z.enum(['qq','telegram']);
 export const accountState = z.enum(['logged_out','login_pending','logged_in','offline','banned','error']);
 export const loginStep = z.enum(['qr','phone','code','password']);
-export const capabilities = z.object({login:z.boolean(),sendMessage:z.boolean(),receiveMessage:z.boolean(),dial:z.boolean(),receiveAudio:z.boolean(),sendAudio:z.boolean(),maxConcurrentCalls:z.number().nonnegative().refine(Number.isInteger)});
+export const capabilities = z.object({login:z.boolean(),sendMessage:z.boolean(),receiveMessage:z.boolean(),dial:z.boolean(),receiveAudio:z.boolean(),sendAudio:z.boolean(),maxConcurrentCalls:z.number().nonnegative().refine(Number.isInteger),scopedText:z.literal(1).optional(),scopedSmsCommands:z.literal(1).optional(),scopedNotifications:z.literal(1).optional(),scopedSmsForward:z.literal(1).optional(),scopedAlertPush:z.literal(1).optional()});
 /** Experimental identity; adapter must verify its account against the active session before use. */
 const identityPart = z.string().min(1).max(256).refine(s => s.trim() === s && !/[\u0000-\u001f\u007f]/.test(s) && s !== '0', 'invalid identity component');
 export const platformMessageIdentity = z.object({
@@ -21,7 +21,7 @@ export const adapterPayloads = {
  'call.state':z.object({callId:id('cal'),state:z.enum(['dialing','ringing','connected','ended','failed']),cause:callCause.nullable()}),
  'call.incoming.rejected':z.object({fromUserId:z.string(),ts:timestamp}),
  'account.login':z.object({}), 'account.login.submit':z.object({step:loginStep,value:z.string()}),
- 'account.logout':z.object({}), 'message.send':z.object({userId:z.string(),text:z.string()}),
+ 'account.logout':z.object({}), 'message.send':z.object({userId:z.string(),text:z.string(),accountId:identityPart.optional(),notificationKind:z.enum(['sms','alert']).optional()}),
  'call.dial':z.object({callId:id('cal'),userId:z.string(),audioChannel:z.number().min(0).max(255).refine(Number.isInteger)}),
  'call.hangup':z.object({callId:id('cal')}),ack,
 } as const;

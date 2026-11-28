@@ -42,21 +42,22 @@ class TerminalObservationTest(unittest.TestCase):
         activity = ACTIVITY.read_text(encoding='utf-8')
         close = service.partition('private fun finishConnection(')[2].partition('private fun acknowledgeAndFlush(')[0]
         self.assertLess(close.index('if (stopped || session !== active) return'), close.index('execution.close(active.connection)'))
-        self.assertLess(close.index('execution.close(active.connection)'), close.index('terminalClosed(observationToken)'))
+        self.assertLess(close.index('execution.close(active.connection)'), close.index('finishConnection(observationToken, active.connection, released)'))
         self.assertIn('if (active.connection.terminalReason != null || !released)', close)
-        self.assertIn('if (active.connection.terminalReason != null && GatewayConnectionObservation.state.terminalClosed(observationToken))', close)
+        self.assertIn('active.terminalReason != null -> State.TERMINAL_CLOSED', observation)
         for effect in ('handler.removeCallbacks(heartbeat)', 'Credentials.notifyBindingObservers()', 'stopSelf()'):
             self.assertIn(effect, close.partition('val delay =')[0])
         stop = service.partition('private fun stopResources()')[2]
         self.assertLess(stop.index('endInstance(observationToken)'), stop.index('if (observationEnded)'))
         self.assertIn('if (observationEnded) GatewayConnectionObservation.state.notifyObservers()', stop)
-        self.assertIn('session?.let { execution.close(it.connection) }', stop)
+        self.assertLess(stop.index('session?.let {'), stop.index('execution.close(it.connection)'))
         self.assertIn('!terminal && ticket == reconnectTicket', close)
         self.assertIn('instance !== token', observation)
-        self.assertIn('val closed = credentials.state() == BindingFence.State.TERMINAL ||', activity)
+        self.assertIn('BindingFence.State.TERMINAL -> ConnectionObservation.State.TERMINAL_CLOSED', activity)
+        self.assertIn('GatewayConnectionObservation.state.currentFor(activeBindingId)', activity)
         self.assertIn('GatewayConnectionObservation.state.register(it)', activity)
         self.assertIn('GatewayConnectionObservation.state.unregister(it)', activity)
-        self.assertIn('mainHandler.post { refreshConnection(); refreshStart() }', activity)
+        self.assertIn('mainHandler.post { refreshGateway() }', activity)
         self.assertIn('val startStatus', activity)
         self.assertIn('val connectionStatus', activity)
 

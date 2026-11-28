@@ -1,11 +1,13 @@
 import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
-import {afterEach,expect,it,vi} from 'vitest';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import i18n from '../../i18n';
+import { useSession } from '../../stores/session';
 import {MoreSettings} from './more-settings';
 
 const initial = {defaultDeviceId:null,inboundRingTimeoutSec:20,outboundUserAnswerTimeoutSec:15,outboundCalleeAnswerTimeoutSec:30,outboundCallbackRingTimeoutSec:30,alertPushIntervalSec:1800,earlyMediaThresholdDbfs:-50,smsForward:true,smsRatePerMin:10,heartbeatSec:45,offlineAfterSec:90,botLocale:'en' as const,inboundPlatform:'telegram'};
-afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+beforeEach(() => { useSession.getState().setSession({ token: 'synthetic-more-settings', username: 'fixture', expiresAt: Date.now() + 60_000 }); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); useSession.getState().setSession(null); });
 function setup() {
   const fetcher=vi.fn().mockImplementation((url:string,options?:RequestInit)=>Promise.resolve(new Response(JSON.stringify({data:url.startsWith('/api/devices')?[]:options?.method==='PUT'?{...initial,...JSON.parse(String(options.body)).changes}:initial}),{status:200})));
   vi.stubGlobal('fetch',fetcher);
@@ -94,7 +96,7 @@ it('allows clearing and entering a negative threshold without sending zero',asyn
 
 it('tells the user when settings committed but effects are uncertain',async()=>{
  await i18n.changeLanguage('en');const {fetcher,renderForm}=setup();
- fetcher.mockImplementation((_url:string,options?:RequestInit)=>Promise.resolve(options?.method==='PUT' ? new Response(JSON.stringify({error:{code:'SETTINGS_WRITE_COMMITTED_EFFECTS_UNKNOWN'}}),{status:500}) : new Response(JSON.stringify({data:[]}),{status:200})));
+ fetcher.mockImplementation((_url:string,options?:RequestInit)=>Promise.resolve(options?.method==='PUT' ? new Response(JSON.stringify({error:{code:'SETTINGS_WRITE_COMMITTED_EFFECTS_UNKNOWN'}}),{status:503}) : new Response(JSON.stringify({data:[]}),{status:200})));
  render(renderForm(initial));fireEvent.change(screen.getByLabelText('Incoming ring timeout (seconds)'),{target:{value:'25'}});fireEvent.click(within(timingForm()).getByRole('button',{name:'Save'}));
- expect(await screen.findByText(/Settings were saved, but follow-up effects/)).toBeInTheDocument();
+  expect((await screen.findByText(/server committed the changes, but follow-up effects could not be confirmed/i)).closest('[role="alert"]')).not.toBeNull();
 });

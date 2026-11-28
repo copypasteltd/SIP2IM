@@ -361,6 +361,14 @@ it('invalidates affected caches for SMS events', () => {
   const client = new QueryClient();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   syncEvent(client, 'sms.new'); syncEvent(client, 'sms.task.updated');
-  expect(invalidate).toHaveBeenCalledTimes(2);
+  expect(invalidate).toHaveBeenCalledTimes(3);
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['sms'] });
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['commands'] });
+});
+
+it('refetches notification state without treating the hint as acknowledgement',()=>{
+  const client=new QueryClient();
+  const invalidate=vi.spyOn(client,'invalidateQueries');
+  syncEvent(client,'telegram.notification.updated');
+  expect(invalidate.mock.calls.map(([filter])=>filter?.queryKey)).toEqual([['sms'],['alerts']]);
 });

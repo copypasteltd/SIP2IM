@@ -1,10 +1,37 @@
 import {describe,it,expect} from 'vitest';
 import {parseDeviceMessage} from '@voipgw/protocol';
-import {canonicalSmsEnvelope,encodeSmsCustodyEnvelope,smsQuarantineReasons,type ParsedSmsEnvelope} from '../src/devices/sms-quarantine-envelope.js';
+import {canonicalSmsEnvelope,encodeSmsCustodyEnvelope,isParsedSmsEnvelope,smsQuarantineReasons,type ParsedSmsEnvelope} from '../src/devices/sms-quarantine-envelope.js';
 import {decodeQuarantinePayload} from '../src/devices/sms-quarantine-codec.js';
 
 const base=():ParsedSmsEnvelope=>({v:1,type:'sms.received',id:'evt_01ARZ3NDEKTSV4RRFFQ69G5FAV',ts:10,payload:{subId:null,slot:0,from:'123',fromKind:'short',body:'ok',receivedAt:9,parts:1}});
 describe('parsed SMS quarantine envelope',()=>{
+ it('keeps the legacy bytes when no broadcast observation was supplied',()=>{
+  const legacy='{"v":1,"type":"sms.received","id":"evt_01ARZ3NDEKTSV4RRFFQ69G5FAV","ts":10,"payload":{"subId":null,"slot":0,"from":"123","fromKind":"short","body":"ok","receivedAt":9,"parts":1}}';
+  expect(encodeSmsCustodyEnvelope(base()).toString('utf16le')).toBe(legacy);
+  expect(canonicalSmsEnvelope(base()).toString('utf16le')).toBe(legacy);
+ });
+ it('preserves the bounded observation in custody and compares it for exact replay',()=>{
+  const event=base();
+  event.payload.broadcast={source:'android_sms_received',observedAt:-0,pduFormat:'3gpp2'};
+  const reordered=parseDeviceMessage({...event,payload:{...event.payload,
+   broadcast:{pduFormat:'3gpp2',observedAt:0,source:'android_sms_received'}}},'event') as ParsedSmsEnvelope;
+  expect(decodeQuarantinePayload(encodeSmsCustodyEnvelope(event))).toStrictEqual(event);
+  expect(canonicalSmsEnvelope(event)).toEqual(canonicalSmsEnvelope(reordered));
+  expect(canonicalSmsEnvelope(event)).not.toEqual(canonicalSmsEnvelope(base()));
+  reordered.payload.broadcast={source:'android_sms_received',observedAt:0,pduFormat:null};
+  expect(canonicalSmsEnvelope(event)).not.toEqual(canonicalSmsEnvelope(reordered));
+ });
+ it('rejects malformed or unrecognized claims inside the bounded observation',()=>{
+  const observation={source:'android_sms_received',observedAt:1,pduFormat:'3gpp'};
+  for(const broadcast of [null,{...observation,source:'sms_deliver'},{...observation,observedAt:-1},
+   {...observation,observedAt:8_640_000_000_000_001},{...observation,pduFormat:'other'},
+   {...observation,simId:'inferred'},{source:observation.source,pduFormat:observation.pduFormat}]){
+   const event=base();
+   const invalid={...event,payload:{...event.payload,broadcast}};
+   expect(()=>parseDeviceMessage(invalid,'event')).toThrow();
+   expect(isParsedSmsEnvelope(invalid)).toBe(false);
+  }
+ });
  it('preserves the complete parsed envelope including NUL and isolated UTF-16 surrogates',()=>{
   const event=base(); event.payload.from='a\0b'; event.payload.body='😀\ud800\udfff\udc00'; event.payload.parts=2147483648;
   expect(smsQuarantineReasons(event)).toEqual(['postgres-invalid-string','parts-out-of-range']);

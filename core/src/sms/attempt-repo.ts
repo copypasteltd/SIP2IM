@@ -5,6 +5,7 @@ import { isSmsCommandId } from './attempt-id.js';
 import type { PreparedSmsDispatch, SmsCommandAck } from './dispatch.js';
 import { replaySmsResults } from './results.js';
 import { enqueueSmsTaskInvalidation } from './task-invalidation.js';
+import {hasTelegramTaskPair,lockTelegramChannel,refuseTelegramTask,type TelegramCommandScope} from './telegram-command-authority.js';
 
 type Client = pg.PoolClient;
 
@@ -15,6 +16,8 @@ export interface SmsAttemptClaim {
   slot: number;
   subId: number | null;
   commandId: string;
+  origin?: 'admin'|'command';
+  telegram?: TelegramCommandScope;
 }
 type AttemptIdentity = Pick<SmsAttemptClaim, 'taskId' | 'deviceId' | 'commandId'>;
 type LocatedAttempt = { commandId: string };
@@ -23,17 +26,17 @@ class AttemptCollision extends Error {}
 export class SmsAttemptRepository {
   constructor(private readonly pool: pg.Pool) {}
 
-  private transact<T>(work: (client: Client) => Promise<T>): Promise<T> {
+  private transact<T>(work: (client: Client) => Promise<T>,beforeCommit?:()=>void): Promise<T> {
     return transaction(this.pool, async client => {
       // Recovery needs fresh statement snapshots after row-lock waits.
       await client.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
       await client.query('SET LOCAL synchronous_commit = on');
       return work(client);
-    });
+    },beforeCommit);
   }
 
   prepare(input: SmsAttemptClaim): Omit<PreparedSmsDispatch, 'send'> {
-    const attempt = { ...input };
+    const attempt = { ...input, origin:input.origin??'admin' };
     if (!isSmsCommandId(attempt.commandId)) throw new Error('Invalid outbound SMS command ID');
     let claimStarted = false;
     let claimXid: string | undefined;
@@ -65,12 +68,22 @@ export class SmsAttemptRepository {
   private async claim(input: SmsAttemptClaim, staged: (xid: string) => void): Promise<boolean> {
     try {
       return await this.transact(async client => {
-        // Same device → SIM → task order as the dispatch eligibility and event paths.
+        // Command writers acquire Telegram first; admin tasks retain device → SIM → task order.
+        if(input.origin==='command'){
+          const scope=input.telegram;
+          if(!scope?.isCurrent())return false;
+          const channel=await lockTelegramChannel(client);
+          if(channel.state!=='logged_in'||channel.self_id!==scope.accountId)return false;
+          if(!await hasTelegramTaskPair(client,input.taskId,scope.accountId)){
+            await refuseTelegramTask(client,input.taskId,'queued');
+            return false;
+          }
+        }
         const device = await client.query('SELECT id FROM device WHERE id=$1 AND online=true AND enabled=true AND paused=false AND revoked_at IS NULL FOR UPDATE', [input.deviceId]);
         if (device.rowCount !== 1) return false;
-        const sim = await client.query("SELECT id FROM sim WHERE id=$1 AND device_id=$2 AND retired_at IS NULL AND state='ready' AND last_seen_at >= clock_timestamp()-interval '2 hours' AND slot=$3 AND sub_id IS NOT DISTINCT FROM $4 FOR UPDATE", [input.simId, input.deviceId, input.slot, input.subId]);
+        const sim = await client.query("SELECT id FROM sim WHERE id=$1 AND device_id=$2 AND retired_at IS NULL AND state='ready' AND last_seen_at >= clock_timestamp()-interval '2 hours' AND (NOT $5::boolean OR (needs_review=false AND last_seen_at<=clock_timestamp())) AND slot=$3 AND sub_id IS NOT DISTINCT FROM $4 FOR UPDATE", [input.simId, input.deviceId, input.slot, input.subId, input.origin==='command']);
         if (sim.rowCount !== 1) return false;
-        const task = await client.query("SELECT t.id FROM sms_task t JOIN sms_message m ON m.id=t.sms_message_id WHERE t.id=$1 AND m.device_id=$2 AND m.sim_id=$3 AND m.direction='out' AND t.state='queued' FOR UPDATE OF t", [input.taskId, input.deviceId, input.simId]);
+        const task = await client.query("SELECT t.id FROM sms_task t JOIN sms_message m ON m.id=t.sms_message_id WHERE t.id=$1 AND m.device_id=$2 AND m.sim_id=$3 AND m.direction='out' AND t.state='queued' AND t.origin=$4 FOR UPDATE OF t", [input.taskId, input.deviceId, input.simId,input.origin??'admin']);
         if (task.rowCount !== 1) return false;
 
         const legacy = await client.query(`SELECT 1 FROM call_outbound_attempt WHERE command_id=$1
@@ -91,7 +104,9 @@ export class SmsAttemptRepository {
         if (!xid) throw new Error('SMS claim transaction identity is unavailable');
         staged(xid);
         return true;
-      });
+      }, input.origin==='command' ? ()=>{
+        if(!input.telegram?.isCurrent())throw new AttemptCollision();
+      } : undefined);
     } catch (error) {
       // Only the original abort with clean rollback/release is a normal no-claim.
       if (error instanceof AttemptCollision) return false;

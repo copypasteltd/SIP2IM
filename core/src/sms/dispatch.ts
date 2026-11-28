@@ -36,7 +36,8 @@ export interface PreparedSmsDispatch {
   claim(): Promise<boolean>;
   /** Only for a transport that settles its own bounded ACK window. */
   ackDeadline?: 'transport';
-  send(): Promise<SmsCommandAck>;
+  /** Delayed senders invoke this fence again at the actual transport write. */
+  send(admit?:()=>void): Promise<SmsCommandAck>;
   acknowledge(ack: SmsCommandAck): Promise<void>;
   markUnknown(): Promise<void>;
 }
@@ -342,7 +343,10 @@ export class SmsDispatcher {
     if (!this.stopped && !this.paused && this.pauseVersion === pauseVersion) {
       // Confirmed changes affect new reservations. A pause fences this claim
       // even if the new setting is successfully reloaded before it returns.
-      try { ack = await this.waitForAck(() => attempt.send(), attempt.ackDeadline === 'transport'); }
+      const admit=()=>{
+        if(this.stopped || this.paused || this.pauseVersion!==pauseVersion)throw new Error('SMS dispatch admission changed');
+      };
+      try { ack = await this.waitForAck(() => attempt.send(admit), attempt.ackDeadline === 'transport'); }
       catch { /* A transport error cannot establish what the device did. */ }
     }
     const observed = ack;

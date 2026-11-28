@@ -5,6 +5,7 @@ import { SettingsRepository } from './repo.js';
 import { SettingsService } from './service.js';
 import { registerSettingsPut } from './routes.js';
 import type { Settings } from './schema.js';
+import {conditionalSettingsSchema,settingsPatchSchema} from './schema.js';
 import { SettingsConflict } from './repo.js';
 import { TransactionCommitUnknown } from '../db/pool.js';
 
@@ -49,7 +50,7 @@ describe('settings', () => {
     const response=await app.inject({method:'PUT',url,headers,payload:{changes:{smsRatePerMin:5},expected:{smsRatePerMin:null}}});
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual({error:{code:'SETTINGS_CONFLICT',message:'SETTINGS_CONFLICT',details:null}});
-    expect(update).toHaveBeenCalledWith({smsRatePerMin:5},{smsRatePerMin:null});
+    expect(update).toHaveBeenCalledWith({smsRatePerMin:5},{smsRatePerMin:null},expect.objectContaining({action:'settings.update',actor:'admin'}));
     expect(publish).not.toHaveBeenCalled(); expect(devices).not.toHaveBeenCalled();
     await app.close();
   });
@@ -60,6 +61,12 @@ describe('settings', () => {
     expect(()=>service.update({smsRatePerMin:null},{smsRatePerMin:undefined})).toThrow();
     expect(update).not.toHaveBeenCalled();
   });
+  it('bounds the next reminder setting while allowing correction of a legacy value',()=>{
+    for(const value of [59,86401,60.5])expect(settingsPatchSchema.safeParse({alertPushIntervalSec:value}).success).toBe(false);
+    for(const value of [60,86400])expect(settingsPatchSchema.safeParse({alertPushIntervalSec:value}).success).toBe(true);
+    expect(conditionalSettingsSchema.safeParse({changes:{alertPushIntervalSec:1800},expected:{alertPushIntervalSec:30}}).success).toBe(true);
+  });
+
   it('preserves uncertain commit and cleanup failure classification on conditional updates', async () => {
     let failure: Error = new TransactionCommitUnknown(new Error('private database details'));
     const effects={publish:vi.fn(),updateDevices:vi.fn()};

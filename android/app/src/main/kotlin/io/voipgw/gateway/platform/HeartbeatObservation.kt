@@ -10,6 +10,7 @@ import org.json.JSONObject
 /** Preserve unknown observations without suppressing liveness. Requires updated core schema. */
 object HeartbeatObservation {
     fun payload(context: Context): JSONObject? {
+        // Reachability only; local Shizuku permission is not a heartbeat field.
         val shizuku = io.voipgw.protocol.HeartbeatState.observed(ShizukuObservation.state(context))
         val network = try {
             val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager

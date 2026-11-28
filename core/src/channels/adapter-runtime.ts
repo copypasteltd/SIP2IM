@@ -1,5 +1,5 @@
 import { AdapterIpcListener, type AdapterTransportSocket, type AdapterTransportHandlers } from '../adapters/ipc-listener.js';
-import { AdapterManager, UnsupportedAdapterEvent } from './adapter-manager.js';
+import { AdapterManager, UnsupportedAdapterEvent, type AdapterTextAttachment, type TelegramNotificationKind } from './adapter-manager.js';
 import type { AlertEvent } from '../alerts/episodes.js';
 import type { ChannelAccountOptions, ChannelObservationOptions, ChannelWriteFence } from './repo.js';
 
@@ -20,6 +20,11 @@ export interface AdapterRuntimeOptions {
   adapters: Record<Platform, { enabled: boolean; socket: string }>;
   stopping?: AbortSignal;
   ownsDatabase?: Current;
+  telegramText?: {
+    accountId: string;
+    accept(accountId: string, input: unknown, admit: () => void): Promise<boolean>;
+    acceptSms?(accountId: string, input: unknown, admit: () => void): Promise<boolean>;
+  };
   listenerFactory?: (options: { path: string; onConnection(socket: AdapterTransportSocket): AdapterTransportHandlers }) => Listener;
 }
 
@@ -50,6 +55,7 @@ export class AdapterRuntime {
 
   constructor(private readonly options: AdapterRuntimeOptions) {
     this.manager = new AdapterManager({
+      telegramTextAccountId: options.telegramText?.accountId,
       onAttach: (platform, generation) => {
         if (this.isStopping() || !this.hasOwnership()) throw new Error('runtime unavailable');
         this.generations.set(platform, generation);
@@ -95,6 +101,23 @@ export class AdapterRuntime {
             this.notifyChannel(platform, generation);
             return;
           }
+          case 'message.received': {
+            const text = options.telegramText;
+            const connection = platform === 'telegram' ? this.manager.captureTelegramText(generation) : null;
+            if (!text || !connection) throw new UnsupportedAdapterEvent();
+            const guard = (attachment:AdapterTextAttachment)=>()=>{
+              requireCurrent();
+              if (!attachment.isCurrent()) throw staleReport;
+            };
+            if(await text.accept(connection.accountId,message.payload,guard(connection))){
+              if(isCurrent())this.notifyChannel(platform,generation);
+              return;
+            }
+            const sms=text.acceptSms ? this.manager.captureTelegramText(generation,true) : null;
+            if(!sms || !text.acceptSms || !await text.acceptSms(sms.accountId,message.payload,guard(sms)))
+              throw new UnsupportedAdapterEvent();
+            return;
+          }
           case 'login.step':
             // The manager accepts the live challenge before it is readable or published.
             return;
@@ -130,6 +153,17 @@ export class AdapterRuntime {
     if (options.stopping?.aborted) this.freeze();
   }
 
+  observeAdapter(platform: Platform) {
+    if (this.isStopping() || !this.hasOwnership()) return undefined;
+    return { reachability: this.manager.status(platform), account: this.manager.accountReadback(platform) };
+  }
+
+  captureTelegramText(requireSms=false,notificationKind?:TelegramNotificationKind): AdapterTextAttachment | null {
+    if (this.isStopping() || !this.hasOwnership()) return null;
+    const generation=this.generations.get('telegram');
+    return generation !== undefined && this.reportCurrent('telegram',generation)
+      ? this.manager.captureTelegramText(generation,requireSms,notificationKind) : null;
+  }
   private isStopping(): boolean { return this.closing || this.stopped || this.options.stopping?.aborted === true; }
   private hasOwnership(): boolean { return this.options.ownsDatabase?.() ?? true; }
   private current(platform: Platform, generation: number): boolean {

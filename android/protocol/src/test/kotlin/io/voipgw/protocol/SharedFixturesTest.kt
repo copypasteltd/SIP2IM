@@ -33,6 +33,22 @@ class SharedFixturesTest {
         }
     }
 
+    @Test fun commandIngressSharesCurrentWireExamples() {
+        for ((name, android, _, json) in rows("device/command-ingress.tsv", listOf("name", "android", "sharedValid", "json"))) {
+            val actual = when (DeviceCommandDecoder.decode(json)) {
+                null -> "drop"
+                is DeviceCommandDecoder.Hello -> "hello"
+                is DeviceCommandDecoder.Ack -> "ack"
+                is DeviceCommandDecoder.Sms -> "sms"
+                is DeviceCommandDecoder.Config -> "config"
+                is DeviceCommandDecoder.Probe -> "probe"
+                is DeviceCommandDecoder.UnsupportedCall -> "call"
+                is DeviceCommandDecoder.InvalidAction -> "invalid"
+            }
+            assertEquals(name, android, actual)
+        }
+    }
+
     @Test fun mediaFrameBytesAndDecodeErrors() {
         val cases = rows("media-v1.tsv", listOf("name", "valid", "headerHex", "pcmSampleHex", "pcmSamples", "format", "flags", "seq", "captureTs"))
         for (row in cases) {

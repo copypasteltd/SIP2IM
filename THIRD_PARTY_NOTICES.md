@@ -2,6 +2,8 @@
 
 This is an inventory of **direct dependency license declarations**, checked locally on 2026-11-20. An SPDX identifier below reports metadata, not independent confirmation of the license text, copyright holders, or distribution obligations. It is not a complete release notice or legal review.
 
+The rows below are a historical snapshot, not current lock versions. For the current selected npm lockfile metadata, see [direct notice inventory](tools/README-offline-checks.md#direct-npm-notice-inventory). It is not a transitive, Android, Python or shipped-artifact license review.
+
 ## npm: locally corroborated declarations
 
 The version and license columns were read from each direct dependency's installed `package.json` and match the corresponding entry in that component's `package-lock.json`. Categories are those in the project manifests; build tooling may contribute code to a release, so the category alone does not determine what is shipped. Internal `@voipgw/protocol` is a local project dependency, not treated here as a third-party package.

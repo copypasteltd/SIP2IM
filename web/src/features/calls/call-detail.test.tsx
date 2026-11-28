@@ -17,7 +17,7 @@ async function setup(fetchMock: ReturnType<typeof vi.fn>) {
 it('keeps pages on failure, retries the same cursor, deduplicates, and refreshes from the start', async () => {
   let nextAttempts = 0; let first = 0;
   const fetchMock = vi.fn((url: string) => {
-    if (url.endsWith('/summary')) return Promise.resolve(response({data:{peer:'Alice',state:'active',legs:[]}}));
+    if (url.endsWith('/summary')) return Promise.resolve(response({data:{id:'test',peer:'Alice',state:'active',legs:[]}}));
     const cursor = new URL(url, 'http://localhost').searchParams.get('cursor');
     if (cursor) { nextAttempts++; return Promise.resolve(nextAttempts === 1 ? response({error:{code:'EVENT_TOO_LARGE'}},422) : response({data:[{id:'1',event:'First event',ts:1},{id:'2',event:'Second event',ts:2}],nextCursor:null})); }
     first++; return Promise.resolve(response({data:[{id:first===1?'1':'3',event:first===1?'First event':'Fresh event',ts:1}],nextCursor:'next+cursor'}));
@@ -32,7 +32,7 @@ it('keeps pages on failure, retries the same cursor, deduplicates, and refreshes
 it('preserves existing events on a server error and sends a long cursor intact', async () => {
   const cursor = 'x'.repeat(8192); let attempts = 0;
   const fetchMock = vi.fn((url: string) => {
-    if (url.endsWith('/summary')) return Promise.resolve(response({data:{peer:'Alice',state:'active',legs:[]}}));
+    if (url.endsWith('/summary')) return Promise.resolve(response({data:{id:'test',peer:'Alice',state:'active',legs:[]}}));
     const pageCursor = new URL(url, 'http://localhost').searchParams.get('cursor');
     if (!pageCursor) return Promise.resolve(response({data:[{id:'1',event:'Saved event',ts:1}],nextCursor:cursor}));
     expect(pageCursor).toBe(cursor); attempts++;
@@ -55,7 +55,7 @@ it('starts fresh on remount after refresh and ignores an old delayed response', 
   let resolveOld!: (value: Response) => void;
   let firstRequests = 0;
   const fetchMock = vi.fn((url: string) => {
-    if (url.endsWith('/summary')) return Promise.resolve(response({data:{peer:'Alice',state:'active',legs:[]}}));
+    if (url.endsWith('/summary')) return Promise.resolve(response({data:{id:'test',peer:'Alice',state:'active',legs:[]}}));
     const cursor = new URL(url, 'http://localhost').searchParams.get('cursor');
     if (cursor) return Promise.resolve(response({data:[{id:'2',event:'Old second page',ts:2}],nextCursor:null}));
     firstRequests++;
@@ -86,7 +86,7 @@ it('starts fresh on remount after refresh and ignores an old delayed response', 
 it('retains events and warns when refresh fails, then retries from the start', async () => {
   let requests = 0;
   const fetchMock = vi.fn((url: string) => {
-    if (url.endsWith('/summary')) return Promise.resolve(response({data:{peer:'Alice',state:'active',legs:[]}}));
+    if (url.endsWith('/summary')) return Promise.resolve(response({data:{id:'test',peer:'Alice',state:'active',legs:[]}}));
     requests++;
     return Promise.resolve(requests === 2 ? response({error:{code:'INTERNAL'}},500) : response({data:[{id:String(requests),event:requests === 1 ? 'Previous event' : 'Recovered event',ts:1}],nextCursor:null}));
   });
@@ -103,7 +103,7 @@ it('retains events and warns when refresh fails, then retries from the start', a
 it('warns when updating a cached summary fails', async () => {
   let summaries = 0;
   const fetchMock = vi.fn((url: string) => {
-    if (url.endsWith('/summary')) return Promise.resolve(++summaries === 1 ? response({data:{peer:'Alice',state:'active',legs:[]}}) : response({error:{code:'INTERNAL'}},500));
+    if (url.endsWith('/summary')) return Promise.resolve(++summaries === 1 ? response({data:{id:'test',peer:'Alice',state:'active',legs:[]}}) : response({error:{code:'INTERNAL'}},500));
     return Promise.resolve(response({data:[],nextCursor:null}));
   });
   const client = await setup(fetchMock); await screen.findByRole('heading',{name:'Alice'});
@@ -116,7 +116,7 @@ it('polls only the summary and keeps failed snapshots until manual recovery', as
   useConnection.getState().setState('connected');
   let summaries = 0; let events = 0;
   const fetchMock = vi.fn((url: string) => {
-    if (url.endsWith('/summary')) { summaries++; return Promise.resolve(summaries === 2 ? response({error:{code:'INTERNAL'}},500) : response({data:{peer:summaries === 1 ? 'Alice' : 'Updated Alice',state:'active',legs:[]}})); }
+    if (url.endsWith('/summary')) { summaries++; return Promise.resolve(summaries === 2 ? response({error:{code:'INTERNAL'}},500) : response({data:{id:'test',peer:summaries === 1 ? 'Alice' : 'Updated Alice',state:'active',legs:[]}})); }
     events++; return Promise.resolve(response({data:[{id:'1',event:'Saved event',ts:1}],nextCursor:null}));
   });
   await i18n.changeLanguage('en'); vi.stubGlobal('fetch', fetchMock); vi.useFakeTimers();
@@ -133,4 +133,43 @@ it('polls only the summary and keeps failed snapshots until manual recovery', as
   await act(async () => { fireEvent.click(screen.getByRole('button',{name:'Refresh summary'})); await vi.advanceTimersByTimeAsync(0); });
   expect(screen.getByRole('heading',{name:'Updated Alice'})).toBeInTheDocument();
   expect(screen.queryByText(/summary could not be updated/i)).not.toBeInTheDocument(); expect(events).toBe(1);
+});
+
+it('renders the stored call legs and relates events only to exact returned leg IDs',async()=>{
+  const connectedAt=1700000001000,endedAt=1700000003000;
+  const fetchMock=vi.fn((url:string,init?:RequestInit)=>{
+    expect(init?.method??'GET').toBe('GET');
+    if(url.endsWith('/summary'))return Promise.resolve(response({data:{id:'test',peer:'Fixture caller',kind:'web_out',state:'ended',
+      deviceId:'fixture-device',simId:null,platform:null,startedAt:1700000000000,answeredAt:connectedAt,endedAt,
+      endCause:'remote_hangup',promptPlayed:false,earlyMediaForwarded:null,legs:[
+        {id:'leg-b',type:'browser',state:'ended',connectedAt,endedAt,endCause:'remote_hangup'},
+        {id:'leg-c',type:'cellular',state:'unknown',connectedAt:null,endedAt:null,endCause:null},
+      ]}}));
+    return Promise.resolve(response({data:[
+      {id:'e1',sessionId:'test',legId:'leg-b',event:'Matching event',ts:endedAt},
+      {id:'e2',sessionId:'test',legId:'missing-leg',event:'Unmatched event',ts:endedAt},
+      {id:'e3',sessionId:'test',legId:null,event:'Session event evidence',ts:endedAt},
+      {id:'e4',legId:'leg-b',event:'Legacy event without a session ID',ts:endedAt},
+    ]}));
+  });
+  await setup(fetchMock);
+  const browser=await screen.findByRole('heading',{name:'Browser leg'});
+  const legLink=await screen.findByRole('link',{name:'Browser leg'});
+  const target=browser.closest('li')!;
+  expect(legLink).toHaveAttribute('href','#'+target.id);
+  expect(Array.from(target.querySelectorAll('time')).map(node=>node.dateTime)).toEqual([new Date(connectedAt).toISOString(),new Date(endedAt).toISOString()]);
+  expect(screen.getAllByText(/Unmatched leg:/).some(node=>node.textContent?.includes('missing-leg'))).toBe(true);
+  const legacy=await screen.findByText('Legacy event without a session ID');
+  expect(legacy.closest('li')?.querySelector('a')).toBeNull();
+  expect(screen.getByRole('heading',{name:'Cellular leg'})).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:/hang up|dial|microphone/i})).not.toBeInTheDocument();
+});
+
+it('does not render a summary returned for a different call',async()=>{
+  const fetchMock=vi.fn((url:string)=>Promise.resolve(url.endsWith('/summary')
+    ? response({data:{id:'wrong-call',peer:'Other caller',state:'ended',legs:[]}})
+    : response({data:[]})));
+  await setup(fetchMock);
+  await screen.findByRole('alert');
+  expect(screen.queryByText('Other caller')).not.toBeInTheDocument();
 });

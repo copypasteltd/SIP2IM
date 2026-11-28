@@ -4,7 +4,12 @@ import { create } from 'zustand';
 import { useSession } from '../stores/session';
 import { startAdminSocket, type ConnectionState } from './admin-socket';
 
-export const useConnection = create<{ state: ConnectionState; setState: (state: ConnectionState) => void }>(set => ({ state: 'disconnected', setState: state => set({ state }) }));
+export const useConnection = create<{ state: ConnectionState; connectedEpoch: number; setState: (state: ConnectionState) => void }>(set => ({
+  state: 'disconnected', connectedEpoch: 0,
+  setState: state => set(current => ({
+    state, connectedEpoch: current.connectedEpoch + (state === 'connected' && current.state !== 'connected' ? 1 : 0),
+  })),
+}));
 export function RealtimeConnection() {
   const session = useSession(state => state.session);
   const version = useSession(state => state.version);

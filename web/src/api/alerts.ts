@@ -1,4 +1,5 @@
 import { ApiError, request, type Page } from './client';
+import type { TelegramNotificationState } from './endpoints';
 
 export type AlertState = 'open' | 'acked' | 'resolved';
 export type Alert = {
@@ -7,7 +8,10 @@ export type Alert = {
   subjectId: string;
   severity: string;
   state: AlertState;
+  firstAt?: number;
   lastAt: number;
+  pushedAt?: number | null;
+  telegramPushState?: TelegramNotificationState | null;
   detail?: unknown;
 };
 

@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { adminRequests } from '@voipgw/protocol';
 import type { AdapterLoginStep, AdapterPlatform } from './adapter-manager.js';
 import { loginOperationIdPattern, type PersistentLoginOperations } from './login-persistent.js';
 
 const platform = z.enum(['qq', 'telegram']);
-const challengeId = z.string().length(36).regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-const submit = z.object({step:z.enum(['qr','phone','code','password']),value:z.string().min(1).max(4096),challengeId}).strict();
+const submit=adminRequests.loginSubmit;
 const empty = z.object({}).strict();
 const operationId = z.string().regex(loginOperationIdPattern);
 const release = z.object({operationId,outcome:z.enum(['ack','offline','invalid'])}).strict();

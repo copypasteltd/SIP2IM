@@ -1,0 +1,12 @@
+.channel-readback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: .5rem .75rem;
+  margin-block: .75rem 1rem;
+}
+.channel-readback dt { font-weight: 600; }
+.channel-readback dd { margin: 0; }
+.channel-readback dt,
+.channel-readback dd { overflow-wrap: anywhere; }
+.channel-readback .status { white-space: normal; }

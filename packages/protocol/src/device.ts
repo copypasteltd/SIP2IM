@@ -17,11 +17,15 @@ export const ack = z.object({refId:z.string(),ok:z.boolean(),error:z.enum(ERROR_
 // A generation distinguishes separate incarnations of the same device-local callId.
 export const callGeneration = id('gen');
 const slot=z.number().nonnegative().refine(Number.isInteger); const subId=z.number().refine(Number.isInteger).nullable(); const callId=id('cal');
+// Reported receiver observations, not SIM identity or a physical arrival timestamp.
+const smsBroadcastObservation=z.object({
+ source:z.literal('android_sms_received'), observedAt:timestamp.nullable(), pduFormat:z.enum(['3gpp','3gpp2']).nullable(),
+}).strict();
 export const devicePayloads = {
  hello:z.object({token:z.string(),apkVersion:z.string(),apkCode:z.number().refine(Number.isInteger),protocol:z.literal(1),manufacturer:z.string(),model:z.string(),apiLevel:z.number().refine(Number.isInteger),locale:z.string(),capabilities:z.object({callGeneration:z.boolean().optional()}).optional()}),
  heartbeat:z.object({battery:z.number().min(0).max(100).nullable(),charging:z.boolean().nullable(),network:networkState,signalDbm:z.number().refine(Number.isInteger).nullable(),shizuku:shizukuState,paused:z.boolean()}),
  'status.snapshot':z.object({sims:z.array(sim),simsAuthoritative:z.boolean().optional(),capabilityLevel:z.enum(['L1','L2','L3','L4','L5']),probes,permissions:z.array(permission)}),
- 'sms.received':z.object({subId,slot:slot.nullable(),from:z.string(),fromKind:numberKind,body:z.string(),receivedAt:timestamp,parts:z.number().positive().refine(Number.isInteger)}),
+ 'sms.received':z.object({subId,slot:slot.nullable(),from:z.string(),fromKind:numberKind,body:z.string(),receivedAt:timestamp,parts:z.number().positive().refine(Number.isInteger),broadcast:smsBroadcastObservation.optional()}),
  'sms.result':z.object({taskId:id('tsk'),state:z.enum(['sent','failed','delivered','unknown']),errorCode:z.string().nullable().refine(value=>value!=='SMS_RESULT_CONFLICT',{message:'reserved Core error code'})}),
  'call.incoming':z.object({callId,generation:callGeneration.optional(),subId,slot:slot.nullable(),from:z.string().nullable(),fromKind:numberKind}),
  'call.state':z.object({callId,generation:callGeneration.optional(),state:cellCallState,cause:callCause.nullable()}),ack,
