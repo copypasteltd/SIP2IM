@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NapCatLoginController, MAX_LOGIN_TTL_MS } from '../src/napcat-login.mjs';
+import { NapCatLoginController, MAX_LOGIN_TTL_MS , loginRefusal } from '../src/napcat-login.mjs';
 
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a; reject=b; }); return {promise,resolve,reject}; };
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -56,4 +56,14 @@ test('each login asks NapCat for a fresh QR code and falls back to the current o
   f.controller.start(); await flush(); assert.deepEqual(seen,['fresh-url']); f.controller.cancel();
   const g=fixture({client:{refreshQRCode:async()=>{throw Error('logged in');},getQRCode:async()=>({qrcode:'old-url'}),getLoginStatus:async()=>({})},encodeQr:async u=>{seen.push(u);return 'cG5n';}});
   g.controller.start(); await flush(); assert.equal(seen.at(-1),'old-url'); assert.equal(g.events.some(x=>x[0]==='login.step'),true); g.controller.cancel();
+});
+
+test('a QQ login refusal ends the attempt with QQ\'s own message',async()=>{
+  const error='登录失败: [1,{"account":"10001","serverErrorCode":168,"title":"","message":"你的账号近期存在安全风险，部分功能使用受限，请登录最新手机QQ并根据提示恢复账号使用。","additionalType":0,"additionalMessage":""}]';
+  assert.equal(loginRefusal(error),'QQ 拒绝登录：你的账号近期存在安全风险，部分功能使用受限，请登录最新手机QQ并根据提示恢复账号使用。（错误码 168）');
+  assert.equal(loginRefusal('二维码已过期，请刷新'),null);
+  assert.equal(loginRefusal(''),null);
+  const f=fixture({client:{getQRCode:async()=>({qrcode:'x'}),getLoginStatus:async()=>({state:'unknown',isLogin:false,isOffline:false,qrcodeurl:'x',loginError:error})}});
+  f.controller.start(); await flush(); assert.equal(await f.controller.poll(),false);
+  assert.equal(f.events.at(-1)[1].state,'logged_out'); assert.match(f.events.at(-1)[1].detail,/安全风险.*168/);
 });

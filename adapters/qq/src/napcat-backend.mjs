@@ -4,7 +4,7 @@
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { NapCatWebUIClient } from './napcat-webui.mjs';
-import { NapCatLoginController } from './napcat-login.mjs';
+import { NapCatLoginController, loginRefusal } from './napcat-login.mjs';
 
 const state = (name, selfId = null, detail = null) => ({ state: name, selfId, alias: null, detail });
 const clip = text => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 280);
@@ -52,7 +52,7 @@ export class NapCatBackend {
       const client = new NapCatWebUIClient({ baseUrl: this.webuiUrl, credential: await this.#credential(), fetch: this.fetch });
       const s = await client.getLoginStatus();
       if (s.isLogin) return 'QQ 已登录但 OneBot 接口未就绪';
-      return clip('QQ 未登录，需要在后台重新扫码' + (s.loginError ? '；QQ 提示：' + s.loginError : ''));
+      return loginRefusal(s.loginError) ?? 'QQ 未登录，需要在后台重新扫码';
     } catch { return 'NapCat 无响应（QQ 进程未运行或正在重启）'; }
   }
 

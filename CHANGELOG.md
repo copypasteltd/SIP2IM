@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 显示 QQ 拒绝登录的原因
+
+- 扫码后 QQ 拒绝登录（例如风控错误码 168）时，立即结束本次登录并在后台提醒条与 QQ 卡片显示 QQ 给出的原文，而不是等到二维码过期。
+
 ### 未发布 · QQ 指令更宽容
 
 - QQ 短信指令除“短信”外也接受“发送”“发短信”；配对用户发来无法识别的内容时回复可用指令，短信指令被关闭时也会说明，不再静默忽略。
@@ -300,6 +304,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Show why QQ refused a login
+
+- When QQ refuses a scanned login (for example risk-control error 168), the attempt ends at once and the console banner and QQ card show QQ’s own message instead of waiting for the code to expire.
 
 ### Unreleased · Friendlier QQ commands
 

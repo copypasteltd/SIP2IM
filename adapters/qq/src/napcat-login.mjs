@@ -7,6 +7,21 @@ export const MAX_LOGIN_TTL_MS = 5 * 60 * 1000;
 const validIdentity = s => typeof s === 'string' && s.length > 0 && s.length <= 256 && s.trim() === s && s !== '0' && !/[\u0000-\u001f\u007f]/.test(s);
 const state = (name, selfId = null, detail = null) => ({ state:name, selfId, alias:null, detail });
 
+/** "登录失败: [1,{...,"message":"…"}]" → "QQ 拒绝登录：…"; other non-empty errors except QR expiry are kept verbatim. */
+export function loginRefusal(error) {
+  if (typeof error !== 'string' || !error.trim() || error.includes('二维码已过期')) return null;
+  let text = error.trim();
+  const json = text.indexOf('[');
+  if (text.startsWith('登录失败') && json >= 0) {
+    try {
+      const detail = JSON.parse(text.slice(json))[1] ?? {};
+      text = [detail.title, detail.message].filter(v => typeof v === 'string' && v).join(' ') +
+        (Number.isInteger(detail.serverErrorCode) ? '（错误码 ' + detail.serverErrorCode + '）' : '');
+    } catch { /* keep the raw text */ }
+  }
+  return ('QQ 拒绝登录：' + text).replace(/\s+/g, ' ').slice(0, 280);
+}
+
 export class NapCatLoginController {
   #client; #encode; #identity; #publish; #current; #now; #setTimer; #clearTimer; #ttlMs;
   #attempt = null; #serial = 0; #polling = false;
@@ -74,6 +89,9 @@ export class NapCatLoginController {
     try {
       const observation = await this.#client.getLoginStatus();
       if (!this.#valid(a)) return false;
+      // QQ refused this login (e.g. risk control): end the attempt and show QQ's own message.
+      const refusal = loginRefusal(observation.loginError);
+      if (refusal && observation.isLogin !== true) { this.#end(a, 'logged_out', refusal); return false; }
       if (observation.state !== 'online' || observation.isLogin !== true || observation.isOffline !== false) return false;
       const selfId = await this.#identity();
       if (!this.#valid(a) || !validIdentity(selfId)) return false;
