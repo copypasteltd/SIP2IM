@@ -480,17 +480,6 @@
     "copied": "已复制配对码。",
     "copyFailed": "无法复制配对码。可选中配对码手动复制。"
   },
-  "pairingHistory": {
-    "title": "配对历史",
-    "help": "这里只读，不创建或修改配对。",
-    "empty": "暂无配对记录。",
-    "active": "未撤销",
-    "revoked": "已撤销",
-    "pairedAt": "配对时间",
-    "revokedAt": "撤销时间",
-    "replaced": "已被替换",
-    "removedByAdmin": "管理员撤销"
-  },
   "channelState": {
     "logged_in": "已登录",
     "login_pending": "登录中",

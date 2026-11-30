@@ -480,17 +480,6 @@
     "copied": "已複製配對碼。",
     "copyFailed": "無法複製配對碼。可選取配對碼並手動複製。"
   },
-  "pairingHistory": {
-    "title": "配對記錄",
-    "help": "此處為唯讀，不會建立或變更配對。",
-    "empty": "暫無配對記錄。",
-    "active": "未撤銷",
-    "revoked": "已撤銷",
-    "pairedAt": "配對時間",
-    "revokedAt": "撤銷時間",
-    "replaced": "已被取代",
-    "removedByAdmin": "管理員撤銷"
-  },
   "channelState": {
     "logged_in": "已登入",
     "login_pending": "登入中",

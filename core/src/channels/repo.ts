@@ -1,6 +1,5 @@
 import type pg from 'pg';
 import { transaction } from '../db/pool.js';
-import { listPairingHistory } from './pairing-history.js';
 import { raiseAlert, resolveAlert, type AlertEvent } from '../alerts/episodes.js';
 import { beginChannelFeatureReadback, type ChannelPolicyObservation, type ChannelReadbackOptions } from './feature-readback.js';
 
@@ -153,6 +152,5 @@ export class ChannelRepository {
     }
   }
 
-  pairingHistory(platform:Platform,limit:number,cursor?:string) { return listPairingHistory(this.pool,platform,limit,cursor); }
  async pairedUser(platform:'qq'|'telegram'):Promise<unknown|null> {const r=await this.pool.query(`SELECT id,platform,platform_user_id AS "platformUserId",display_name AS "displayName",(extract(epoch from paired_at)*1000)::double precision AS "pairedAt" FROM paired_user WHERE platform=$1 AND revoked_at IS NULL
      AND (account_id IS NULL OR EXISTS (SELECT 1 FROM channel c WHERE c.platform=paired_user.platform AND c.state='logged_in' AND c.self_id=paired_user.account_id))`,[platform]);return r.rows[0]??null;} async revokePairedUser(platform:'qq'|'telegram'):Promise<void> {await transaction(this.pool,async client=>{const row=await client.query('SELECT platform FROM channel WHERE platform=$1 FOR UPDATE',[platform]);if(row.rowCount!==1) throw new Error('Unknown pairing platform');await client.query('UPDATE pairing_code SET used_at=clock_timestamp() WHERE platform=$1 AND used_at IS NULL',[platform]);await client.query("UPDATE paired_user SET revoked_at=clock_timestamp(),revoke_reason='admin' WHERE platform=$1 AND revoked_at IS NULL",[platform]);});} }

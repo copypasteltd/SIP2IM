@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 配对只保留当前状态（D08 第三步）
+
+- 删除配对历史接口与渠道页的配对历史；保留期清理删除 1 小时前的配对尝试、已用或过期配对码，以及未被指令记录引用的已撤销配对。
+
 ### 未发布 · 告警与通知只保留当前状态（D08 第二步）
 
 - 新增每 10 秒的保留期清理：删除已恢复超过 10 分钟的告警、已确认的通话失败告警，以及已结算的 Telegram 短信通知、配对答复与短信指令答复。迁移 0030 让通话记录自带“已告警”标记，删除告警不会重复提醒；告警通知随告警级联删除。
@@ -234,6 +238,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Pairing keeps current state only (D08 step 3)
+
+- Remove the pairing history endpoint and channel-page history; the retention sweep deletes pairing attempts older than an hour, used or expired codes, and revoked pairs no longer referenced by a command record.
 
 ### Unreleased · Alerts and notifications keep current state only (D08 step 2)
 

@@ -4,15 +4,12 @@ import type { SettingsService } from '../settings/service.js';
 import { SettingsSessionChanged } from '../settings/repo.js';
 import { tokenHash } from '../auth/service.js';
 import { transactionOutcome } from '../settings/transaction-outcome.js';
-import {BadPairingHistoryCursor,type PairingHistoryPage} from './pairing-history.js';
 import {TelegramPairingAccountUnavailable,TelegramPairingSessionChanged} from './telegram-pairing-store.js';
 
 const error = (code: string) => ({ error: { code, message: code, details: null } });
 const platform = z.enum(['qq', 'telegram']);
-const pairingHistoryQuery=z.object({limit:z.coerce.number().int().min(1).max(100).default(25),cursor:z.string().min(1).max(512).optional()}).strict();
 export interface ChannelManagement {
   pairedUser(platform: 'qq' | 'telegram'): Promise<unknown | null>;
-  pairingHistory?(platform: 'qq' | 'telegram',limit:number,cursor?:string):Promise<PairingHistoryPage>;
   revokePairedUser(platform: 'qq' | 'telegram'): Promise<void>;
 }
 
@@ -49,23 +46,6 @@ export function registerChannelRoutes(app: FastifyInstance, settings: SettingsSe
     const parsed = platform.safeParse(req.params.platform);
     if (!parsed.success) return reply.code(400).send(error('BAD_REQUEST'));
     return { data: await channels.pairedUser(parsed.data) };
-  });
-  app.get<{Params:{platform:string}}>('/api/channels/:platform/pairing-history', async (req, reply) => {
-    reply.header('Cache-Control','no-store');
-    const token=/^Bearer (.+)$/.exec(req.headers.authorization??'')?.[1];
-    const actor=token?await authenticate(token):null;
-    if(!token||!actor)return reply.code(401).send(error('UNAUTHORIZED'));
-    const selected=platform.safeParse(req.params.platform),query=pairingHistoryQuery.safeParse(req.query);
-    if(!selected.success||!query.success)return reply.code(400).send(error('BAD_REQUEST'));
-    if(!channels.pairingHistory)return reply.code(409).send(error('CAPABILITY_UNSUPPORTED'));
-    try {
-      const history=await channels.pairingHistory(selected.data,query.data.limit,query.data.cursor);
-      if(await authenticate(token)!==actor)return reply.code(401).send(error('UNAUTHORIZED'));
-      return history;
-    } catch(cause) {
-      if(cause instanceof BadPairingHistoryCursor)return reply.code(400).send(error('BAD_REQUEST'));
-      throw cause;
-    }
   });
   app.delete<{Params:{platform:string}}>('/api/channels/:platform/paired-user', async (req, reply) => {
     if (!await authorized(req.headers.authorization)) return reply.code(401).send(error('UNAUTHORIZED'));

@@ -480,17 +480,6 @@
     "copied": "Pairing code copied.",
     "copyFailed": "Could not copy the code. You can select and copy it manually."
   },
-  "pairingHistory": {
-    "title": "Pairing history",
-    "help": "Read-only records. This does not create or change a pairing.",
-    "empty": "No pairings recorded.",
-    "active": "Not revoked",
-    "revoked": "Revoked",
-    "pairedAt": "Paired at",
-    "revokedAt": "Revoked at",
-    "replaced": "Replaced",
-    "removedByAdmin": "Removed by administrator"
-  },
   "channelState": {
     "logged_in": "Signed in",
     "login_pending": "Signing in",

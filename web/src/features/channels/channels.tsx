@@ -8,7 +8,6 @@ import { Status } from '../../components/ui/status';
 import { useConnection } from '../../realtime/use-admin-socket';
 import { ChannelActions } from './channel-actions';
 import { PairingCode } from './pairing-code';
-import { PairingHistory } from './pairing-history';
 import './channel-readback.css';
 
 export function ChannelFeatureStatuses({ channel, stale }: { channel: Channel; stale: boolean }) {
@@ -47,7 +46,6 @@ export function Channels() {
       <p>{t('channelReadback.pairingRecord')}: {channel.pairedUser?.displayName ?? t('unknown')}</p>
       <ChannelActions channel={channel} reading={query.isFetching}/>
       <PairingCode platform={channel.platform}/>
-      <PairingHistory platform={channel.platform}/>
     </section>)}</div>
   </>;
 }

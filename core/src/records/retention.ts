@@ -19,6 +19,12 @@ export const retentionStatements: readonly string[] = [
   `DELETE FROM telegram_notification WHERE kind='sms' AND state IN ('accepted','failed','unknown','suppressed')`,
   `DELETE FROM telegram_pairing_reply WHERE state IN ('sent','failed','unknown')`,
   `DELETE FROM telegram_sms_reply WHERE state IN ('sent','failed','unknown')`,
+  // Pairing keeps only the current pair, unused codes and the lockout window.
+  `DELETE FROM pairing_attempt WHERE ts < clock_timestamp() - interval '1 hour'`,
+  `DELETE FROM pairing_code WHERE used_at IS NOT NULL OR expires_at < clock_timestamp() - interval '10 minutes'`,
+  // A revoked pair still referenced by a command (part of the sent-SMS/outgoing-call record) stays.
+  `DELETE FROM paired_user p WHERE p.revoked_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM outbound_request r WHERE r.paired_user_id=p.id)`,
 ];
 
 export async function sweepRetention(pool: Pick<pg.Pool, 'query'>, assertAdmission: () => void = () => {}): Promise<void> {
