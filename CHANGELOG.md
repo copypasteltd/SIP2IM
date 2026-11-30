@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 20261130 系统更新迭代方案
+
+- 新增 22 号执行方案：记录仓库、网关设备与 Local-server 实测基线，划分 I0–I7 迭代、D08 数据表处理清单、部署与测试流程；真实通话验证合并到最后一次性申请。只改文档。
+
 ### 未发布 · G0 设备探针
 
 - 新增一次性 shell 探针：当前设备（Android 13）`isPstnCallAudioInterceptable()` 为真，一次真实通话中下行截取到语音电平、上行写入被接受；未验证对端听感。记录 D12：此后对外拨号须逐次批准。
@@ -218,6 +222,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · 20261130 system iteration plan
+
+- Add execution plan 22: measured baseline of the repository, gateway device and Local-server, iterations I0–I7, the D08 table disposition list, deployment and test flow; live call validation is batched into one final approval. Documentation only.
 
 ### Unreleased · G0 device probe
 
