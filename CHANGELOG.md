@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 20261130 迭代更新文档集
+
+- 新增 `docs/20261130迭代/` 文档集：决议与需求映射、基线与差距、开发细则、I0–I7 任务级开发路径、接口与数据变更、测试与验收（含既有失败清单与拨号审批清单草案）、Local-server 部署与日志清除、进度与风险。只改文档。
+
 ### 未发布 · 移除操作审计（D08 第一步）
 
 - 删除设置、设备改名与撤销、SIM 号码与复核、告警确认、Telegram 配对签发等写入中的审计记录，以及响应后审计钩子、`GET /api/audit-logs` 和后台审计页；管理员会话复核保留。迁移 0029 删除 `audit_log`。相关测试改为验证无审计写入。
@@ -226,6 +230,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · 20261130 iteration documentation set
+
+- Add the `docs/20261130迭代/` set: decision-to-requirement mapping, baseline and gaps, development rules, task-level paths for I0–I7, interface and data changes, testing and acceptance (known failures and a draft dial approval list), Local-server deployment and log removal, and progress and risks. Documentation only.
 
 ### Unreleased · Operation audit removed (D08 step 1)
 
