@@ -22,10 +22,13 @@ internal object CapabilityProber {
             else -> return Observation("unsupported", now, "CALL_PROBE_UNAVAILABLE")
         }
         return try {
-            val feature = if (Build.VERSION.SDK_INT >= 33) PackageManager.FEATURE_TELEPHONY_MESSAGING
-                else PackageManager.FEATURE_TELEPHONY
+            // Some ROMs upgraded to API 33 (MIUI 14) do not declare the newer messaging feature even though
+            // SMS works, so either declaration is accepted.
+            val pm = context.packageManager
+            val declared = pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) ||
+                (Build.VERSION.SDK_INT >= 33 && pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING))
             when {
-                !context.packageManager.hasSystemFeature(feature) -> Observation("unsupported", now, "SMS_FEATURE_UNAVAILABLE")
+                !declared -> Observation("unsupported", now, "SMS_FEATURE_UNAVAILABLE")
                 context.checkCallingOrSelfPermission(permission) != PackageManager.PERMISSION_GRANTED -> Observation("fail", now, "SMS_PERMISSION_MISSING")
                 !hasSmsManager(context) -> Observation("fail", now, "SMS_SERVICE_UNAVAILABLE")
                 else -> Observation("ok", now, null)

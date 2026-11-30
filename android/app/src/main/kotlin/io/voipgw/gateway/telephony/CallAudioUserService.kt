@@ -140,6 +140,10 @@ class CallAudioUserService(private val base: Context?) : Binder() {
             if (!missing) continue
             ok = run("appops", "set", "--uid", pkg, op, "allow") && run("appops", "set", pkg, op, "allow") && ok
         }
+        // MIUI op 10032 ("read SIM info") hides every active subscription from the app when set to
+        // ignore, so the gateway reports no SIM and cannot send SMS (seen 2026-12-01). Other ROMs lack it.
+        val simInfo = output("appops", "get", pkg, MIUI_READ_SIM_OP) ?: ""
+        if (Regex("MIUIOP\\($MIUI_READ_SIM_OP\\): (ignore|deny)").containsMatchIn(simInfo)) ok = run("appops", "set", pkg, MIUI_READ_SIM_OP, "allow") && ok
         if (output("cmd", "deviceidle", "whitelist")?.contains(",$pkg,") != true) run("cmd", "deviceidle", "whitelist", "+$pkg")
         // The companion override is an in-memory Telecom list (lost when Telecom restarts); add it only when absent.
         val telecom = output("dumpsys", "telecom") ?: ""
@@ -155,6 +159,7 @@ class CallAudioUserService(private val base: Context?) : Binder() {
         const val DESCRIPTOR = "io.voipgw.gateway.ICallAudio"
         private val RUNTIME_PERMISSIONS = listOf("CALL_PHONE", "ANSWER_PHONE_CALLS", "READ_PHONE_STATE",
             "READ_PHONE_NUMBERS", "RECEIVE_SMS", "SEND_SMS", "POST_NOTIFICATIONS")
+        private const val MIUI_READ_SIM_OP = "10032"
         private val APP_OPS = listOf("RECEIVE_SMS", "RECEIVE_MMS", "SEND_SMS", "MANAGE_ONGOING_CALLS")
         const val SETUP = 1
         const val START = 2
