@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 可实现性优先方案
+
+- 新增 21 号方案提案：汇总 Telegram、Android 13+ 通话音频截取与 QQ AVSDK 桥的公开可行性证据，重排探针优先的里程碑，提出简单路径准则，并以表格列出 24 项冲突及待裁定事项。只改文档，未访问设备、账号或服务器。
+
 ### 未发布 · NapCat 登录观察基础
 
 - 新增仅使用注入传输的 NapCat WebUI 二维码和登录状态观察客户端、qrcode PNG 工具及独立登录控制器；尚未接入适配器、验证扫码或访问真实账号。
@@ -206,6 +210,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Feasibility-first plan
+
+- Add plan proposal 21: public feasibility evidence for Telegram calls, Android 13+ call audio interception and the QQ AVSDK bridge, a spike-first milestone order, simple-path rules, and a table of 24 conflicts and pending decisions. Documentation only; no device, account or server was accessed.
 
 ### Unreleased · NapCat login observation foundation
 
