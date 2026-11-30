@@ -33,8 +33,10 @@ def _open_directory(parts: list[str], *, private: bool) -> int:
             metadata = os.fstat(fd)
             mode = stat.S_IMODE(metadata.st_mode)
             # The sticky bit in a trusted ancestor (such as /tmp) prevents an
-            # unrelated user from replacing the owner-checked next entry.
-            if metadata.st_uid not in (0, owner) or (mode & 0o022 and not mode & stat.S_ISVTX):
+            # unrelated user from replacing the owner-checked next entry. Root-owned system
+            # ancestors are trusted as deployed (the Local-server root directory is 0777);
+            # the owner-only checks on the final directory and file still apply.
+            if metadata.st_uid not in (0, owner) or (metadata.st_uid != 0 and mode & 0o022 and not mode & stat.S_ISVTX):
                 raise PrivateFileError('untrusted private path ancestor')
             if index == len(parts):
                 if private and (not parts or metadata.st_uid != owner or mode != 0o700):

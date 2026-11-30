@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 后台配置平台账号（D10）
+
+- 渠道页新增“平台账号配置”：填写 Telegram 的 API ID、API Hash（只写）、桥接账号数字 ID 与各项功能开关，以及 QQ 启用开关。设置保存在与主配置同目录的私有 `platforms.toml`，保存后 Core 与适配器自动重启生效。服务器新增 Telegram 适配器用户级服务。
+
 ### 未发布 · 进程被杀后自动恢复绑定
 
 - Android 进程被系统杀掉时，本地绑定记录会停在“连接中”，此前会永久锁定为“需要核查”。现在每个新进程在打开任何连接前，把这种遗留状态恢复为空闲并重新连接；终止与待确认状态保持不变。
@@ -250,6 +254,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Platform accounts configured in the console (D10)
+
+- The Channels page gains Platform accounts: Telegram API ID, write-only API hash, the bridge account’s numeric ID and feature switches, plus the QQ switch. Settings go to a private `platforms.toml` next to the main configuration, and the Core and adapters restart to apply them. The server gains a user-level Telegram adapter service.
 
 ### Unreleased · Binding recovers after the process is killed
 
