@@ -53,7 +53,7 @@ internal object ShizukuApi24 {
             val snapshot = snapshot(context)
             val binder = snapshot.binder
             if (snapshot.state == State.NOT_GRANTED && binder != null) {
-                attempts.begin(binder)?.let { code ->
+                attempts.begin(binder)?.also { code ->
                     if (readyBinder !== binder || readShizuku { isCurrentAndLive(binder) } != true) {
                         attempts.complete(binder, code) // No request was issued.
                     } else if (readShizuku { Shizuku.requestPermission(code); true } != true) {
