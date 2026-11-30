@@ -11,6 +11,8 @@ DEB="$T/linuxqq_3.2.28-48517_amd64.deb"
 echo "0f91db286b25915adfd57dbd66365f11f4e8d0614a5ce4eef659ee757e3c6464cefa8b290a1f74fa3c875e8c03d94a8fa873e88fe3b1b26c59e02fec5a8daeab  $DEB" | sha512sum -c - >/dev/null
 NAPCAT="$T/src/napcat-b253fd82/packages/napcat-shell/dist"
 [ -f "$NAPCAT/napcat.mjs" ] || { echo "NapCat shell is not built" >&2; exit 1; }
+# The built shell imports express and ws at runtime.
+[ -d "$NAPCAT/node_modules/express" ] || (cd "$NAPCAT" && npm install --omit=dev --no-audit --no-fund --no-package-lock >/dev/null 2>&1 && rm -rf "$HOME/.npm/_logs")
 
 rm -rf "$QQ.new" && mkdir -p "$QQ.new" && dpkg-deb -x "$DEB" "$QQ.new"
 APP="$QQ.new/opt/QQ/resources/app"
