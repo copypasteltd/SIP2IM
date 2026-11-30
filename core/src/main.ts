@@ -85,7 +85,7 @@ const outcome = await runWithSignals(process, async (stopping, requestStop) => {
   stopping.addEventListener('abort', watchShutdown, { once: true });
 const config = await loadConfig(process.env.VOIPGW_CONFIG ?? '/etc/voip-gateway/config.toml').catch(error=>{
   if (error instanceof ConfigLoadError) {
-    process.stderr.write(JSON.stringify({event:'core.configuration.failed',stage:error.stage,fields:error.fields})+'\n');
+    /* no diagnostic output (D08); non-zero exit only */
   }
   throw error;
 });
