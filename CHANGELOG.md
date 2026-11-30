@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 短信权限自动修复
+
+- 网关手机的接收短信权限曾被系统（MIUI）撤销，导致入站短信未被网关收到、未转发。Shizuku 端现在每 5 分钟重新授予短信、电话、通知权限并恢复短信 app-ops 与伴侣通话设置。
+
 ### 未发布 · 配对码显示修复
 
 - 后台“生成配对码”此前因有效期时间戳带小数被页面判为“签发结果未知”而不显示；现改为整毫秒。新增 `deploy/napcat-build.sh`（NapCat 源码构建，加入语音桥插件白名单）。
@@ -278,6 +282,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · SMS permission self-repair
+
+- The gateway phone’s RECEIVE_SMS permission had been revoked by the system (MIUI), so inbound SMS never reached the gateway or got forwarded. The Shizuku side now re-grants SMS, phone and notification permissions and restores SMS app-ops and the call companion setting every five minutes.
 
 ### Unreleased · Pairing code display fix
 

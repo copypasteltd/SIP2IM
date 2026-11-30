@@ -42,6 +42,7 @@ class CallAudioUserService(private val base: Context?) : Binder() {
                 val pkg = data.readString().orEmpty()
                 watch(data.readInt())
                 val ok = setup(pkg)
+                keepSetUp(pkg)
                 reply?.writeNoException(); reply?.writeInt(if (ok) 1 else 0)
                 return true
             }
@@ -71,6 +72,19 @@ class CallAudioUserService(private val base: Context?) : Binder() {
     }
 
     @Volatile private var watched = 0
+    @Volatile private var repairing = false
+
+    /** Re-apply permissions, app-ops and the companion override every five minutes while the app runs. */
+    private fun keepSetUp(pkg: String) {
+        if (repairing) return
+        repairing = true
+        Thread({
+            while (true) {
+                try { Thread.sleep(5 * 60_000L) } catch (_: InterruptedException) { return@Thread }
+                setup(pkg)
+            }
+        }, "keep-setup").apply { isDaemon = true; start() }
+    }
 
     /** Exit when the gateway app process is gone, so replaced app versions leave no shell process behind. */
     private fun watch(pid: Int) {
@@ -98,7 +112,9 @@ class CallAudioUserService(private val base: Context?) : Binder() {
     /** Companion InCallService prerequisites and runtime permissions (all shell-grantable). */
     private fun setup(pkg: String): Boolean {
         if (!pkg.matches(Regex("[a-zA-Z0-9_.]{1,100}"))) return false
-        for (permission in listOf("CALL_PHONE", "ANSWER_PHONE_CALLS", "READ_PHONE_STATE"))
+        // MIUI can silently revoke SMS permissions (seen 2026-11-30: RECEIVE_SMS dropped, inbound SMS lost).
+        for (permission in listOf("CALL_PHONE", "ANSWER_PHONE_CALLS", "READ_PHONE_STATE", "READ_PHONE_NUMBERS",
+                "RECEIVE_SMS", "SEND_SMS", "POST_NOTIFICATIONS"))
             run("pm", "grant", pkg, "android.permission.$permission")
         // MIUI resets SMS app-ops to "ignore" on install even when the runtime permission is granted.
         for (op in listOf("RECEIVE_SMS", "RECEIVE_MMS", "SEND_SMS")) {
