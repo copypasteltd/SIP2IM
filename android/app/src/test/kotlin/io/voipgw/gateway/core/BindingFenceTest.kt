@@ -182,6 +182,25 @@ class BindingFenceTest {
         assertEquals(1, restarted.runReady(second, { false }) { 1 })
     }
 
+    @Test fun aNewProcessReturnsAnOpenRowLeftByAKilledProcessToIdle() {
+        val disk = SavedBinding()
+        val killed = GatewayExecution(disk.bind())
+        val orphaned = checkNotNull(killed.open())
+        assertEquals(BindingRecord.Phase.OPEN, disk.record?.phase)
+        val restarted = disk.reopen()
+        assertTrue(restarted.recoverAfterProcessStart())
+        assertEquals(BindingRecord.Phase.IDLE, disk.record?.phase)
+        assertEquals(BindingFence.State.BOUND, restarted.state())
+        val next = checkNotNull(GatewayExecution(restarted).open())
+        assertEquals(orphaned.identity.id, next.identity.id)
+        assertNotEquals(orphaned.generation, next.generation)
+        // Only an OPEN row is recovered; an owned connection or a terminal row is left alone.
+        assertFalse(restarted.recoverAfterProcessStart())
+        disk.record = BindingRecord(BindingRecord.Phase.TERMINAL, next.identity.id, next.identity, reason = "ws:4010")
+        assertFalse(disk.reopen().recoverAfterProcessStart())
+        assertEquals(BindingRecord.Phase.TERMINAL, disk.record?.phase)
+    }
+
     private class WaitingConnection(private val execution: GatewayExecution, private val connection: BindingConnection) {
         private var elapsed = 40L
         private var wake: Runnable? = null

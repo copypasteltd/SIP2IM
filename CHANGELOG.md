@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 进程被杀后自动恢复绑定
+
+- Android 进程被系统杀掉时，本地绑定记录会停在“连接中”，此前会永久锁定为“需要核查”。现在每个新进程在打开任何连接前，把这种遗留状态恢复为空闲并重新连接；终止与待确认状态保持不变。
+
 ### 未发布 · 取消异常短信隔离（D08 第五步）
 
 - 入站短信不再进入隔离：PostgreSQL 无法存储的字符替换为 U+FFFD、分段数截到 255、超长发件人截短，按普通收信记录保存并确认，避免一条异常短信阻塞设备队列。删除隔离表（迁移 0031）、托管模式、导出接口与短信页面板；设备事件清理后的精确重放仍判定为重复。
@@ -246,6 +250,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Binding recovers after the process is killed
+
+- When Android killed the process, the local binding stayed OPEN and locked the gateway for manual reconciliation. Each new process now returns such a leftover OPEN row to IDLE before opening any connection and reconnects; terminal and pending rows are unchanged.
 
 ### Unreleased · Inbound SMS quarantine removed (D08 step 5)
 

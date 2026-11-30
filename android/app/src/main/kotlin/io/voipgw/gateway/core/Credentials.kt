@@ -18,10 +18,12 @@ internal class Credentials(context: Context) {
 
         // All relevant app components run in the same process. Only the exact owner
         // of an OPEN record may release it, including across service recreation.
+        // The shared fence is created once per process, before any connection can open in
+        // it, so an OPEN row seen at that point belongs to a process that has died.
         @Synchronized private fun sharedFence(app: Context): BindingFence = shared ?: BindingFence(
             SqliteBindingStore(Outbox.shared(app)),
             { app.getSharedPreferences("credentials", Context.MODE_PRIVATE).all.isNotEmpty() }
-        ).also { shared = it }
+        ).also { it.recoverAfterProcessStart(); shared = it }
 
         @Synchronized fun registerBindingObserver(observer: () -> Unit) { observers.add(observer) }
         @Synchronized fun unregisterBindingObserver(observer: () -> Unit) { observers.remove(observer) }

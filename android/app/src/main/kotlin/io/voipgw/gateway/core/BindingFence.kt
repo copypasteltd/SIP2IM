@@ -137,6 +137,20 @@ internal class BindingFence(
         }
     }
 
+    /**
+     * Call once when a process creates its fence, before any connection opens. A socket cannot
+     * outlive its process, so an OPEN row left by a killed process is returned to IDLE instead of
+     * locking the gateway for manual reconciliation. Terminal, pending and inconsistent rows are kept.
+     */
+    @Synchronized fun recoverAfterProcessStart(): Boolean = checked(false) {
+        if (owned != null || legacyPreferencesPresent()) return@checked false
+        val row = store.read() ?: return@checked false
+        val identity = row.identity ?: return@checked false
+        if (row.phase != BindingRecord.Phase.OPEN || identity.id != row.id || row.generation.isNullOrBlank() ||
+            row.reason != null || row.pending != null) return@checked false
+        replace(row, BindingRecord(BindingRecord.Phase.IDLE, row.id, identity))
+    }
+
     /** The same checked row supplies eligibility and the identity pinned to a start request. */
     @Synchronized fun startBindingId(): String? = checked(null) {
         if (observedTerminal || owned?.terminalReason != null || unconfirmedBindingWrite || legacyPreferencesPresent()) return@checked null
