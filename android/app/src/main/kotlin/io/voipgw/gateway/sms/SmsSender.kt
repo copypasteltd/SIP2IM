@@ -52,7 +52,16 @@ internal class SmsSender(private val context: Context) {
                 try {
                     if (dispatch {
                         deliveryHandedOff = armed != null
-                        manager.sendMultipartTextMessage(to, null, parts, sent, armed)
+                        // Prefer the Shizuku shell identity: MIUI China asks for per-message consent
+                        // from third-party apps. Fall back only when the shell provably did not send.
+                        val shell = if (Build.VERSION.SDK_INT >= 33 && subscriptionId != null)
+                            io.voipgw.gateway.telephony.CallAudioClient.sendSms(subscriptionId, to, ArrayList(parts), ArrayList(sent), armed?.let { ArrayList(it) })
+                            else io.voipgw.gateway.telephony.CallAudioClient.SmsOutcome.NOT_SUBMITTED
+                        when (shell) {
+                            io.voipgw.gateway.telephony.CallAudioClient.SmsOutcome.SUBMITTED -> Unit
+                            io.voipgw.gateway.telephony.CallAudioClient.SmsOutcome.NOT_SUBMITTED -> manager.sendMultipartTextMessage(to, null, parts, sent, armed)
+                            io.voipgw.gateway.telephony.CallAudioClient.SmsOutcome.UNKNOWN -> throw IllegalStateException("SMS submission outcome unknown")
+                        }
                     }) Result.SUBMITTED else Result.NOT_SUBMITTED
                 } catch (_: Exception) { Result.UNKNOWN }
             } finally {

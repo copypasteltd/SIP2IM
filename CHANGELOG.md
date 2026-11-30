@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 经 Shizuku 发送短信（未在设备上验证）
+
+- Android 发送短信时优先通过 Shizuku 的 shell 身份（uid 2000）调用系统短信服务，以避开 MIUI / HyperOS 对第三方应用逐条弹出的发送确认；应用自己的发送与投递回执照常收到。只有确定请求没有到达系统时才改走原来的发送方式；调用结果不明时按“结果未知”处理，不重发。已编译并通过单元测试，尚未在手机上安装或用真实短信验证。
+
 ### 未发布 · README 重写与配套图表
 
 - 中英双语 README 按当前实现重写：当前状态、功能、架构、部署拓扑、核心流程、记录与隐私、快速开始、手机准备（MIUI / HyperOS）、QQ / Telegram 指令、常见问题、路线图与文档导航。
@@ -309,6 +313,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · SMS through Shizuku (not verified on the device)
+
+- Android now prefers sending SMS through the system SMS service as Shizuku’s shell identity (uid 2000), avoiding the per-message consent screen MIUI / HyperOS shows for third-party apps; the app’s own sent and delivery callbacks still arrive. It falls back to the original path only when the request provably never reached the system; an uncertain call is treated as an unknown outcome and never resent. Compiled and unit-tested; not yet installed on the phone or verified with a real SMS.
 
 ### Unreleased · README rewrite and diagrams
 

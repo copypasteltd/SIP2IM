@@ -54,6 +54,30 @@ object CallAudioClient {
     fun start(url: String, token: String): Boolean =
         binder?.let { transact(it, CallAudioUserService.START) { data -> data.writeString(url); data.writeString(token) } } ?: false
 
+    enum class SmsOutcome { SUBMITTED, NOT_SUBMITTED, UNKNOWN }
+
+    /** Send through the shell service. NOT_SUBMITTED only when the request provably never ran. */
+    fun sendSms(subId: Int, to: String, parts: ArrayList<String>, sent: ArrayList<android.app.PendingIntent>,
+                delivery: ArrayList<android.app.PendingIntent>?): SmsOutcome {
+        val target = binder?.takeIf { setupDone && it.pingBinder() } ?: return SmsOutcome.NOT_SUBMITTED
+        val data = Parcel.obtain(); val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(CallAudioUserService.DESCRIPTOR)
+            data.writeInt(subId); data.writeString(to); data.writeStringList(parts); data.writeTypedList(sent)
+            if (delivery == null) data.writeInt(0) else { data.writeInt(1); data.writeTypedList(delivery) }
+            if (!target.transact(CallAudioUserService.SEND_SMS, data, reply, 0)) return SmsOutcome.UNKNOWN
+            reply.readException()
+            when (reply.readInt()) {
+                CallAudioUserService.SMS_SUBMITTED -> SmsOutcome.SUBMITTED
+                CallAudioUserService.SMS_NOT_SUBMITTED -> SmsOutcome.NOT_SUBMITTED
+                else -> SmsOutcome.UNKNOWN
+            }
+        } catch (_: Exception) {
+            // The transaction may have reached the shell process before failing.
+            SmsOutcome.UNKNOWN
+        } finally { data.recycle(); reply.recycle() }
+    }
+
     fun stop() { binder?.let { transact(it, CallAudioUserService.STOP, expectResult = false) {} } }
 
     private fun transact(target: IBinder, code: Int, expectResult: Boolean = true, write: (Parcel) -> Unit): Boolean {

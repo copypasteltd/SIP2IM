@@ -63,6 +63,16 @@ class CallAudioUserService(private val base: Context?) : Binder() {
                 reply?.writeNoException()
                 return true
             }
+            SEND_SMS -> {
+                data.enforceInterface(DESCRIPTOR)
+                val subId = data.readInt()
+                val to = data.readString().orEmpty()
+                val parts = data.createStringArrayList() ?: arrayListOf()
+                val sent = data.createTypedArrayList(android.app.PendingIntent.CREATOR) ?: arrayListOf()
+                val delivery = if (data.readInt() == 1) data.createTypedArrayList(android.app.PendingIntent.CREATOR) else null
+                reply?.writeNoException(); reply?.writeInt(sendSms(subId, to, parts, sent, delivery))
+                return true
+            }
             DESTROY -> {
                 synchronized(this) { bridge?.stop(); bridge = null }
                 exitProcess(0)
@@ -155,8 +165,39 @@ class CallAudioUserService(private val base: Context?) : Binder() {
         return ok
     }
 
+    /**
+     * Submit an SMS as uid 2000 (com.android.shell). MIUI China builds show a per-message consent
+     * screen for every third-party app (appId >= 10000, not system, not the default SMS app; see
+     * MiuiSmsControllerImpl.startConsentUiIfNeeded) regardless of the "always allow" permission;
+     * uid 2000 is below that range. The app's own sent/delivery PendingIntents are passed through, so
+     * results still reach the app. Returns SMS_SUBMITTED, SMS_NOT_SUBMITTED (nothing reached the
+     * radio; the caller may use its own path) or SMS_UNKNOWN (the call may have run; never resend).
+     */
+    private fun sendSms(subId: Int, to: String, parts: List<String>, sent: List<android.app.PendingIntent>,
+                        delivery: List<android.app.PendingIntent>?): Int {
+        if (subId < 0 || to.isBlank() || parts.isEmpty() || sent.size != parts.size || (delivery != null && delivery.size != parts.size)) return SMS_NOT_SUBMITTED
+        val (isms, method) = try {
+            val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
+                .invoke(null, "isms") as? android.os.IBinder ?: return SMS_NOT_SUBMITTED
+            val service = Class.forName("com.android.internal.telephony.ISms\$Stub")
+                .getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder) ?: return SMS_NOT_SUBMITTED
+            // API 33: (subId, callingPkg, attributionTag, dest, scAddr, parts, sent, delivery, persist, messageId)
+            val m = service.javaClass.methods.firstOrNull { it.name == "sendMultipartTextForSubscriber" && it.parameterTypes.size == 10 }
+                ?: return SMS_NOT_SUBMITTED
+            service to m
+        } catch (_: Throwable) { return SMS_NOT_SUBMITTED }
+        return try {
+            method.invoke(isms, subId, "com.android.shell", null, to, null, parts, sent, delivery, true, 0L)
+            SMS_SUBMITTED
+        } catch (_: Throwable) { SMS_UNKNOWN }
+    }
+
     companion object {
         const val DESCRIPTOR = "io.voipgw.gateway.ICallAudio"
+        const val SEND_SMS = 4
+        const val SMS_NOT_SUBMITTED = 0
+        const val SMS_SUBMITTED = 1
+        const val SMS_UNKNOWN = 2
         private val RUNTIME_PERMISSIONS = listOf("CALL_PHONE", "ANSWER_PHONE_CALLS", "READ_PHONE_STATE",
             "READ_PHONE_NUMBERS", "RECEIVE_SMS", "SEND_SMS", "POST_NOTIFICATIONS")
         private const val MIUI_READ_SIM_OP = "10032"
