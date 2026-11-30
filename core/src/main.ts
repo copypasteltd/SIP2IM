@@ -148,6 +148,7 @@ const listChannels = () => channels.listWithFeatures({
   telegram: { accountId: telegramTextAccount, textEnabled: telegramConfig.text_enabled === true,
     smsCommandsEnabled: telegramConfig.sms_commands_enabled === true,
     smsForwardEnabled: telegramConfig.sms_forward_enabled === true, alertPushEnabled: telegramConfig.alert_push_enabled === true },
+  qq: { smsCommandsEnabled: qqAccount.smsCommandsEnabled, smsForwardEnabled: qqAccount.smsForwardEnabled },
   observeAdapter: platform => adapterRuntime?.observeAdapter(platform),
   captureTelegramText: (requireSms, notificationKind) => adapterRuntime?.captureTelegramText(requireSms, notificationKind) ?? null,
 });

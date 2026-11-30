@@ -689,5 +689,13 @@
     "ack": "確認警報",
     "busy": "通話中",
     "idle": "空閒"
+  },
+  "accountBanner": {
+    "account": "{{name}} 帳號{{state}}",
+    "adapter": "{{name}} 適配器未連接，帳號狀態未知",
+    "since": "（自 {{time}}）",
+    "reason": "；原因：{{reason}}",
+    "action": "前往平台通道處理",
+    "stateSince": "目前狀態：{{state}}，自 {{time}}"
   }
 }

@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import { NapCatWebUIClient } from './napcat-webui.mjs';
 import { NapCatLoginController } from './napcat-login.mjs';
 
-const state = (name, selfId = null) => ({ state: name, selfId, alias: null, detail: null });
+const state = (name, selfId = null, detail = null) => ({ state: name, selfId, alias: null, detail });
+const clip = text => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 280);
 
 export class NapCatBackend {
   constructor({ webuiUrl, webuiToken, onebotUrl, onebotToken, listenPort, fetchImpl = fetch }) {
@@ -33,8 +34,30 @@ export class NapCatBackend {
     return body.data;
   }
 
+  /**
+   * Heartbeat: NapCat answers get_status with the QQ kernel's own online flag; get_login_info only
+   * returns the cached account. Returns the account ID when online, or null with a reason.
+   */
+  async #probe() {
+    let status;
+    try { status = await this.onebot('get_status'); } catch { return { id: null, detail: await this.#webuiDetail() }; }
+    if (status?.online === false) return { id: null, detail: 'QQ 内核报告离线' };
+    try { const info = await this.onebot('get_login_info'); return info?.user_id ? { id: String(info.user_id), detail: null } : { id: null, detail: 'QQ 未登录' }; }
+    catch { return { id: null, detail: 'QQ 未登录' }; }
+  }
+
+  /** OneBot only listens while logged in; when it is closed, NapCat's WebUI says whether QQ itself is up. */
+  async #webuiDetail() {
+    try {
+      const client = new NapCatWebUIClient({ baseUrl: this.webuiUrl, credential: await this.#credential(), fetch: this.fetch });
+      const s = await client.getLoginStatus();
+      if (s.isLogin) return 'QQ 已登录但 OneBot 接口未就绪';
+      return clip('QQ 未登录，需要在后台重新扫码' + (s.loginError ? '；QQ 提示：' + s.loginError : ''));
+    } catch { return 'NapCat 无响应（QQ 进程未运行或正在重启）'; }
+  }
+
   async #loggedInId() {
-    try { const info = await this.onebot('get_login_info'); return info?.user_id ? String(info.user_id) : null; } catch { return null; }
+    return (await this.#probe()).id;
   }
 
   capabilities() {
@@ -43,8 +66,9 @@ export class NapCatBackend {
   }
 
   async accountState() {
-    this.selfId = await this.#loggedInId();
-    return this.selfId ? state('logged_in', this.selfId) : state('logged_out');
+    const { id, detail } = await this.#probe();
+    this.selfId = id;
+    return id ? state('logged_in', id) : state('logged_out', null, this.offlineReason ?? detail);
   }
 
   async startLogin() {
@@ -98,14 +122,15 @@ export class NapCatBackend {
 
   /** NapCat may finish a QR login after the adapter's 3-minute prompt ends; report it whenever it happens. */
   watchLogin(intervalMs = 10_000) {
-    let last = null;
+    let last;
     const tick = async () => {
       if (!this.current()) return;
-      const id = await this.#loggedInId();
+      const { id, detail } = await this.#probe();
       if (id !== last) {
         last = id; this.selfId = id;
-        if (id) { this.login?.cancel(); clearInterval(this.pollTimer); }
-        this.publish('account.state', id ? state('logged_in', id) : state('logged_out'));
+        if (id) { this.login?.cancel(); clearInterval(this.pollTimer); this.offlineReason = null; }
+        // Keep the platform's own kick reason (bot_offline) when the heartbeat later confirms the loss.
+        this.publish('account.state', id ? state('logged_in', id) : state('logged_out', null, this.offlineReason ?? detail));
       }
     };
     const timer = setInterval(() => { void tick().catch(() => {}); }, intervalMs);
@@ -121,6 +146,14 @@ export class NapCatBackend {
       req.on('end', () => {
         res.statusCode = 204; res.end();
         let event; try { event = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return; }
+        if (event?.post_type === 'notice' && event.notice_type === 'bot_offline') {
+          // NapCat forwards the QQ kernel's KickedOffLine tips here (title + description), then restarts.
+          const when = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
+          this.offlineReason = clip('被 QQ 强制下线（' + when + '）：' + [event.tag, event.message].filter(v => typeof v === 'string' && v && v !== 'BotOfflineEvent').join(' - '));
+          this.selfId = null;
+          this.publish('account.state', state('logged_out', null, this.offlineReason));
+          return;
+        }
         if (event?.post_type === 'meta_event' && event.meta_event_type === 'lifecycle') { void this.accountState().then(s => this.publish('account.state', s)).catch(() => {}); return; }
         const message = NapCatBackend.toMessage(event, this.selfId);
         if (message) onMessage(message);

@@ -4,6 +4,12 @@
 
 ## 简体中文
 
+### 未发布 · QQ 在线状态可见与掉线原因
+
+- QQ 适配器每 10 秒用 NapCat 的 `get_status`（QQ 内核在线标志）做心跳；OneBot 未开启时改问 NapCat WebUI，区分“未登录”和“NapCat 无响应”。收到 NapCat 的 `bot_offline`（QQ 强制下线通知）时，把 QQ 给出的标题和说明作为原因上报。
+- Core 在平台通道上保存当前状态的说明与开始时间（迁移 0032，原位覆盖，不是日志）；QQ 的账号登录、配对、短信指令和转发状态不再显示为“不支持”。
+- 后台每个页面顶部新增提醒条：已启用平台的账号掉线或适配器未连接时显示状态、开始时间和原因，并链接到平台通道。
+
 ### 未发布 · MIUI 隐藏 SIM 修复
 
 - MIUI 的“读取 SIM 卡信息”开关（app-op 10032）为“忽略”时，系统向网关返回空的 SIM 列表，网关因此上报无 SIM、无法发短信。Shizuku 端的定期检查现在发现该开关被关闭时把它打开。短信能力探测和发送前检查都改为接受 `FEATURE_TELEPHONY`（MIUI 14 未声明 Android 13 新增的短信特性，但短信可用；此前发送被设备以 `CAPABILITY_UNSUPPORTED` 拒绝）。QQ 短信指令排队后，会再把设备的最终结果（已发出、已送达、失败或结果未知）回复给发送人，不重发。
@@ -286,6 +292,12 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · QQ online state and offline reason
+
+- The QQ adapter heartbeats every 10 seconds with NapCat `get_status` (the QQ kernel online flag); when OneBot is closed it asks the NapCat WebUI to tell “not logged in” from “NapCat not responding”. A NapCat `bot_offline` notice (QQ forced logout) is reported with QQ’s own title and description as the reason.
+- Core keeps the current state’s detail and start time on each channel (migration 0032, overwritten in place, not a log); QQ account login, pairing, SMS commands and forwarding no longer read as “unsupported”.
+- Every console page now shows a banner when an enabled platform account is down or its adapter is not connected, with state, start time and reason, linking to Channels.
 
 ### Unreleased · MIUI hidden SIM fix
 

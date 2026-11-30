@@ -23,6 +23,8 @@ export interface ChannelReadbackOptions {
     smsForwardEnabled: boolean;
     alertPushEnabled: boolean;
   };
+  /** QQ private-text toggles (D05/D10). Omitted means both lanes are off. */
+  qq?: { smsCommandsEnabled: boolean; smsForwardEnabled: boolean };
   observeAdapter(platform: AdapterPlatform): {
     reachability: 'online' | 'offline' | 'unknown';
     account: AdapterAccountReadback;
@@ -63,7 +65,8 @@ export function beginChannelFeatureReadback(options: ChannelReadbackOptions) {
     const observation = adapterEnabled ? options.observeAdapter(platform) : undefined;
     const adapterReachability = !adapterEnabled ? 'disabled' : observation?.reachability === 'online' ? 'reachable' :
       observation?.reachability === 'offline' ? 'unavailable' : 'unknown';
-    const accountLogin = !adapterEnabled ? 'disabled' : platform === 'qq' ? 'unsupported' : observation?.account ?? 'unknown';
+    const accountLogin = !adapterEnabled ? 'disabled' : observation?.account ?? 'unknown';
+    if (platform === 'qq') return qqReadback(options, adapterReachability, accountLogin, policy);
 
     const configuration = (name: Lane) => platform !== 'telegram' ? 'unsupported' : !enabled[name] ? 'disabled' :
       telegram.accountId === null ? 'unavailable' : undefined;
@@ -89,5 +92,25 @@ export function beginChannelFeatureReadback(options: ChannelReadbackOptions) {
       alertPush: configuration('alertPush') ?? cadence ?? pair ?? local('alertPush'),
       voice: 'disabled_unverified',
     };
+  };
+}
+
+/** QQ private text needs no Telegram-style attachment capture: login, pairing and toggles decide readiness. */
+function qqReadback(options: ChannelReadbackOptions, adapterReachability: ChannelFeatureReadback['adapterReachability'],
+    accountLogin: ChannelFeatureReadback['accountLogin'], policy: ChannelPolicyObservation): ChannelFeatureReadback {
+  const enabled = options.adapterEnabled.qq;
+  const toggles = options.qq ?? { smsCommandsEnabled: false, smsForwardEnabled: false };
+  const local: LaneStatus = adapterReachability === 'unknown' ? 'unknown'
+    : adapterReachability === 'reachable' && accountLogin === 'logged_in' && policy.pinnedChannelLoggedIn === true ? 'local_ready' : 'unavailable';
+  const pair = policy.scopedPair === true ? undefined : policy.scopedPair === false ? 'needs_pairing' as const : 'unknown' as const;
+  const consent = policy.forwardConsent === 'current' ? undefined : policy.forwardConsent === 'disabled' ? 'consent_disabled' as const : 'unknown' as const;
+  return {
+    adapterReachability, accountLogin,
+    pairing: !enabled ? 'disabled' : policy.scopedPair === true ? 'paired' : policy.scopedPair === false ? 'not_paired' : 'unknown',
+    pairingIssue: !enabled ? 'disabled' : local,
+    smsCommands: !enabled || !toggles.smsCommandsEnabled ? 'disabled' : pair ?? local,
+    smsForwarding: !enabled || !toggles.smsForwardEnabled ? 'disabled' : consent ?? pair ?? local,
+    alertPush: 'unsupported',
+    voice: 'disabled_unverified',
   };
 }

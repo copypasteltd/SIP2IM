@@ -4,7 +4,7 @@ import { raiseAlert, resolveAlert, type AlertEvent } from '../alerts/episodes.js
 import { beginChannelFeatureReadback, type ChannelPolicyObservation, type ChannelReadbackOptions } from './feature-readback.js';
 
 type Platform = 'qq' | 'telegram';
-type ReportedState = { state: string; selfId: string | null; alias: string | null };
+type ReportedState = { state: string; selfId: string | null; alias: string | null; detail?: string | null };
 export type ChannelWriteFence = { isCurrent?: () => boolean };
 export type ChannelObservationOptions = ChannelWriteFence & { observeOutage?: boolean | 'persisted-login' };
 export type ChannelAccountOptions = ChannelObservationOptions & { initialLoginSupport?: boolean };
@@ -31,7 +31,9 @@ const channelColumns = `c.platform,c.state,c.self_id AS "selfId",c.alias,
   EXISTS(SELECT 1 FROM call_session s WHERE s.platform=c.platform AND s.state<>'ended') AS busy,
   CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id',p.id,'platform',p.platform,
     'platformUserId',p.platform_user_id,'displayName',p.display_name,
-    'pairedAt',extract(epoch from p.paired_at)*1000) END AS "pairedUser"`;
+    'pairedAt',floor(extract(epoch from p.paired_at)*1000)) END AS "pairedUser",
+  c.state_detail AS "stateDetail",
+  CASE WHEN c.state_since IS NULL THEN NULL ELSE floor(extract(epoch from c.state_since)*1000)::float8 END AS "stateSince"`;
 const channelRows = `FROM channel c LEFT JOIN paired_user p ON p.platform=c.platform AND p.revoked_at IS NULL
   AND (p.account_id IS NULL OR (c.state='logged_in' AND p.account_id=c.self_id)) ORDER BY c.platform`;
 
@@ -48,15 +50,19 @@ export class ChannelRepository {
     // Scope the persisted pair to the configured bridge account, never to an unscoped
     // legacy row, the account displayed in the UI, or a client-supplied account ID.
     const result = await this.pool.query<ChannelPolicyObservation & { platform: Platform }>(`SELECT ${channelColumns},
-      CASE WHEN c.platform='telegram' AND $2::text IS NOT NULL THEN
+      CASE WHEN c.platform='qq' THEN c.state='logged_in'
+        WHEN c.platform='telegram' AND $2::text IS NOT NULL THEN
         c.state='logged_in' AND c.self_id IS NOT DISTINCT FROM $2::text END AS "pinnedChannelLoggedIn",
-      CASE WHEN c.platform='telegram' AND $2::text IS NOT NULL THEN EXISTS (
+      CASE WHEN c.platform='qq' THEN EXISTS (SELECT 1 FROM paired_user q WHERE q.platform='qq' AND q.revoked_at IS NULL)
+        WHEN c.platform='telegram' AND $2::text IS NOT NULL THEN EXISTS (
         SELECT 1 FROM paired_user scoped WHERE scoped.platform='telegram' AND scoped.account_id=$2::text
           AND scoped.revoked_at IS NULL AND scoped.platform_user_id<>$2::text
           AND scoped.platform_user_id COLLATE "C" ~ '^[1-9][0-9]{0,18}$'
           AND (length(scoped.platform_user_id)<19 OR scoped.platform_user_id COLLATE "C" <= '9223372036854775807')
           AND isfinite(scoped.paired_at) AND scoped.paired_at<=statement_timestamp()) END AS "scopedPair",
-      CASE WHEN c.platform='telegram' THEN (SELECT CASE
+      CASE WHEN c.platform='qq' THEN (SELECT CASE WHEN value='true'::jsonb THEN 'current'
+        WHEN value='false'::jsonb THEN 'disabled' ELSE 'unknown' END FROM setting WHERE key='sms_forward')
+        WHEN c.platform='telegram' THEN (SELECT CASE
         WHEN value='false'::jsonb THEN 'disabled'
         WHEN value='true'::jsonb AND telegram_forward_epoch IS NOT NULL
           AND isfinite(telegram_forward_since) AND telegram_forward_since<=statement_timestamp() THEN 'current'
@@ -93,13 +99,18 @@ export class ChannelRepository {
         ? capabilityJson(options.initialLoginSupport === true) : null;
       const saved = await client.query(
         `UPDATE channel SET state=$2,
+           -- Right-hand "state" is the previous value: a change restarts the clock and replaces the detail.
+           state_since=CASE WHEN state IS DISTINCT FROM $2 OR state_since IS NULL THEN clock_timestamp() ELSE state_since END,
+           -- A repeated report of the same state keeps the first reason (e.g. QQ's kick tips over a later heartbeat).
+           state_detail=CASE WHEN state IS DISTINCT FROM $2 THEN $8::text ELSE COALESCE(state_detail, $8::text) END,
            self_id=CASE WHEN $3::boolean THEN $4::text ELSE self_id END,
            alias=CASE WHEN $3::boolean THEN $5::text ELSE alias END,
            capabilities=(CASE WHEN $7::jsonb IS NOT NULL THEN $7::jsonb
              WHEN $3::boolean THEN capabilities-'_voipgwObservedLogin' ELSE '{}'::jsonb END) ||
              (CASE WHEN $6::boolean THEN '{"_voipgwObservedLogin":true}'::jsonb ELSE '{}'::jsonb END),
            updated_at=now() WHERE platform=$1`,
-        [platform, next, report !== null, report?.selfId ?? null, report?.alias ?? null, armed, initialCapabilities],
+        [platform, next, report !== null, report?.selfId ?? null, report?.alias ?? null, armed, initialCapabilities,
+          typeof report?.detail === 'string' ? report.detail.slice(0, 300) : null],
       );
       if (saved.rowCount !== 1) throw new Error('Channel observation not recorded');
       assertCurrent();

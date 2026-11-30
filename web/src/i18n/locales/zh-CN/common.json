@@ -689,5 +689,13 @@
     "ack": "确认告警",
     "busy": "通话中",
     "idle": "空闲"
+  },
+  "accountBanner": {
+    "account": "{{name}} 账号{{state}}",
+    "adapter": "{{name}} 适配器未连接，账号状态未知",
+    "since": "（自 {{time}}）",
+    "reason": "；原因：{{reason}}",
+    "action": "前往平台通道处理",
+    "stateSince": "当前状态：{{state}}，自 {{time}}"
   }
 }

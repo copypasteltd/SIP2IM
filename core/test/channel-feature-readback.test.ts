@@ -25,14 +25,15 @@ function fixture() {
   return { lanes, options, send, retire: () => { current = false; } };
 }
 
-it('observes the exact four Telegram lanes and never grants QQ or voice', () => {
+it('observes the exact four Telegram lanes and never grants voice', () => {
   const { options, lanes, send } = fixture();
   lanes.sms = false;
   const read = beginChannelFeatureReadback(options);
   expect(read('telegram', policy)).toEqual({ adapterReachability: 'reachable', accountLogin: 'logged_in', pairing: 'paired',
     pairingIssue: 'local_ready', smsCommands: 'local_ready', smsForwarding: 'unavailable', alertPush: 'local_ready', voice: 'disabled_unverified' });
-  expect(read('qq', policy)).toEqual({ adapterReachability: 'reachable', accountLogin: 'unsupported', pairing: 'unsupported',
-    pairingIssue: 'unsupported', smsCommands: 'unsupported', smsForwarding: 'unsupported', alertPush: 'unsupported', voice: 'disabled_unverified' });
+  // QQ toggles omitted: login and pairing are reported, both text lanes stay off.
+  expect(read('qq', policy)).toEqual({ adapterReachability: 'reachable', accountLogin: 'logged_in', pairing: 'paired',
+    pairingIssue: 'local_ready', smsCommands: 'disabled', smsForwarding: 'disabled', alertPush: 'unsupported', voice: 'disabled_unverified' });
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -96,4 +97,17 @@ it('authenticates before reading and rechecks the original admin before returnin
     expect(rejected.headers['cache-control']).toBe('no-store');
     expect(rejected.json()).toEqual({ error: { code: 'UNAUTHORIZED', message: 'UNAUTHORIZED', details: null } });
   } finally { await app.close(); }
+});
+
+it('reports the QQ account login and lane readiness from the adapter, pairing and toggles', () => {
+  const { options } = fixture();
+  options.qq = { smsCommandsEnabled: true, smsForwardEnabled: true };
+  options.observeAdapter = () => ({ reachability: 'online', account: 'logged_in' });
+  const ready = beginChannelFeatureReadback(options)('qq', { ...policy, forwardConsent: 'current' });
+  expect(ready).toMatchObject({ accountLogin: 'logged_in', pairing: 'paired', smsCommands: 'local_ready', smsForwarding: 'local_ready', alertPush: 'unsupported' });
+  options.observeAdapter = () => ({ reachability: 'online', account: 'logged_out' });
+  const out = beginChannelFeatureReadback(options)('qq', { ...policy, pinnedChannelLoggedIn: false, forwardConsent: 'current' });
+  expect(out).toMatchObject({ accountLogin: 'logged_out', smsCommands: 'unavailable', smsForwarding: 'unavailable' });
+  const unpaired = beginChannelFeatureReadback(options)('qq', { ...policy, scopedPair: false, forwardConsent: 'disabled' });
+  expect(unpaired).toMatchObject({ pairing: 'not_paired', smsCommands: 'needs_pairing', smsForwarding: 'consent_disabled' });
 });

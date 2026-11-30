@@ -10,6 +10,7 @@ import { clearSession, useSession } from '../../stores/session';
 import { retireLocaleForSignOut, useSessionLocale } from '../session-locale';
 import { AlertNavLink } from './alert-nav-indicator';
 import { SidebarNavigation } from './sidebar-navigation';
+import { AccountBanner } from './account-banner';
 
 const routes = ['dashboard','devices','sms','calls','channels','commands','alerts','settings'] as const;
 const adapters = ['qq', 'telegram'] as const;
@@ -61,6 +62,6 @@ export function AppShell() {
         </select>
       </label><button type="button" className="secondary" disabled={signingOut} onClick={() => { void signOut(); }}>{t(signingOut ? 'auth.signingOut' : 'auth.logout')}</button>
     </div>{feedback && <p id={feedbackId} className={locale.error ? 'form-error' : undefined} role={locale.error ? 'alert' : 'status'}>{t(feedback)}</p>}</div></header>
-    <main id="main" tabIndex={-1}><Outlet/></main></div>
+    <AccountBanner/><main id="main" tabIndex={-1}><Outlet/></main></div>
   </div>;
 }

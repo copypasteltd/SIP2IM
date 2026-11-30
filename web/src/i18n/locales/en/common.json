@@ -689,5 +689,13 @@
     "ack": "Acknowledge alert",
     "busy": "Busy",
     "idle": "Available"
+  },
+  "accountBanner": {
+    "account": "{{name}} account: {{state}}",
+    "adapter": "{{name}} adapter is not connected; account state unknown",
+    "since": " (since {{time}})",
+    "reason": "; reason: {{reason}}",
+    "action": "Go to Channels",
+    "stateSince": "Current state: {{state}}, since {{time}}"
   }
 }

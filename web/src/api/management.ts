@@ -1,7 +1,7 @@
 import { request, type Page } from './client';
 import type { Device, SmsMessage } from './endpoints';
 import type { ChannelFeatureReadback } from './channel-features';
-export type Channel = {platform:'qq'|'telegram';state:string;alias:string|null;capabilities?:{login:boolean;sendMessage:boolean;receiveMessage:boolean;dial:boolean;receiveAudio:boolean;sendAudio:boolean;maxConcurrentCalls:number};voiceVerified:boolean;isInbound:boolean;pairedUser:{displayName:string|null}|null;featureReadback?: ChannelFeatureReadback};
+export type Channel = {platform:'qq'|'telegram';state:string;alias:string|null;capabilities?:{login:boolean;sendMessage:boolean;receiveMessage:boolean;dial:boolean;receiveAudio:boolean;sendAudio:boolean;maxConcurrentCalls:number};voiceVerified:boolean;isInbound:boolean;pairedUser:{displayName:string|null}|null;featureReadback?: ChannelFeatureReadback;stateDetail?:string|null;stateSince?:number|null};
 export type Call = {id:string;kind:string;state:string;peer:string|null;platform:string|null;startedAt:number;endedAt:number|null;endCause:string|null;promptPlayed:boolean;earlyMediaForwarded:boolean};
 const segment=(s:string)=>encodeURIComponent(s);
 async function list<T>(url:string,signal?:AbortSignal):Promise<Page<T>> {const result=await request<T[]>(url,{signal});return {data:result.data,nextCursor:result.nextCursor??null};}
