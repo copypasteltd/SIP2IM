@@ -291,6 +291,18 @@ class SharedIpcFixtureTests(unittest.IsolatedAsyncioTestCase):
             await client._receive(reader)
         self.assertEqual(len(received), 1)
         self.assertEqual(received[0][1], 1920)
+        # A silent frame (flag 4) carries no PCM and becomes 20 ms of zeros; flag 1 (early media) keeps its PCM.
+        import struct as _s
+        from voipgw_tg.ipc import encode_frame as _enc
+        silent_client = AdapterClient('unused'); silent_client.writer = MemoryWriter(); got = []
+        silent_client.audio_handler = lambda channel, pcm: got.append((channel, pcm))
+        r2 = asyncio.StreamReader()
+        r2.feed_data(_enc(2, bytes([7, 1, 3, 4, 0]) + _s.pack('<II', 1, 2)))
+        r2.feed_data(_enc(2, bytes([7, 1, 3, 1, 0]) + _s.pack('<II', 2, 3) + b'\x01' * 1920))
+        r2.feed_eof()
+        with self.assertRaises(asyncio.IncompleteReadError):
+            await silent_client._receive(r2)
+        self.assertEqual(got, [(7, bytes(1920)), (7, b'\x01' * 1920)])
         for wire_hex, error in [(frames['malformedUtf8Hex'], 'invalid control JSON')]:
             with self.subTest(error=error):
                 client = AdapterClient('unused')

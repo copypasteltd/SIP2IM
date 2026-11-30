@@ -203,7 +203,7 @@ class AdapterClient:
             if frame[0] == 2:
                 # [channel][v=1][format][flags][0][seq u32 LE][captureTs u32 LE][pcm]
                 if len(frame) < 14 or frame[2] != 1 or frame[3] != 3 or frame[5] != 0: raise ValueError('invalid audio frame')
-                silent = frame[4] & 4 != 0
+                silent = (frame[4] & 4) != 0
                 pcm = bytes(1920) if silent else bytes(frame[14:])
                 if len(pcm) == 1920 and self.audio_handler is not None:
                     try: self.audio_handler(frame[1], pcm)

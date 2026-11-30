@@ -109,4 +109,32 @@ describe('inbound cellular call bridge (P06)', () => {
     expect(f.platformCommands.map(c => c.type)).toEqual(['call.dial', 'call.hangup']);
     expect(f.deviceCommands).toEqual([]);
   });
+
+  it('moves audio both ways once the cellular call is active (16 kHz device, 48 kHz platform)', async () => {
+    const toDevice: number[] = [];
+    let deviceLeg: MediaLeg | undefined;
+    const f = fixture({ provisionDeviceLeg: () => (deviceLeg = new MediaLeg('device', frame => { toDevice.push(frame.pcm.length); }, () => {}, performance.now())) });
+    bridge = f.bridge;
+    await f.bridge.onDeviceEvent('dev', incoming);
+    const platformCallId = f.platformCommands[0]!.payload.callId as string;
+    f.bridge.onPlatformState('telegram', { callId: platformCallId, state: 'connected', cause: null });
+    await flush();
+    await f.bridge.onDeviceEvent('dev', { type: 'call.state', payload: { callId: 'cal_1', state: 'active' } });
+    const tone = (rate: number, seq: number) => {
+      const pcm = new Uint8Array(rate / 50 * 2); const view = new DataView(pcm.buffer);
+      for (let i = 0; i < rate / 50; i++) view.setInt16(i * 2, Math.round(8000 * Math.sin(2 * Math.PI * 440 * (seq * rate / 50 + i) / rate)), true);
+      return pcm;
+    };
+    for (let seq = 0; seq < 40; seq++) {
+      const now = performance.now();
+      f.bridge.onPlatformAudio('telegram', f.platformCommands[0]!.payload.audioChannel as number, { format: 3, flags: 0, seq, captureTs: Math.floor(now), pcm: tone(48000, seq) });
+      deviceLeg!.receiveFrame({ format: 2, flags: 0, seq, captureTs: Math.floor(now), pcm: tone(16000, seq) }, now);
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    const sent = f.voice.sendAudio.mock.calls.map(([, frame]) => (frame as { format: number; pcm: Uint8Array }));
+    expect(sent.length).toBeGreaterThan(10);
+    expect(sent.every(frame => frame.format === 3)).toBe(true);
+    expect(sent.some(frame => frame.pcm.length === 1920)).toBe(true);
+    expect(toDevice.filter(length => length === 640).length).toBeGreaterThan(10);
+  });
 });
