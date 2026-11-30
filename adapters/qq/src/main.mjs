@@ -191,6 +191,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     backend.publish = (type, payload) => client.publish(type, payload);
     backend.current = () => client.isReady();
     backend.listen(message => client.publish('message.received', message));
+    backend.watchLogin();
     if (env.KOISHI_RTC_QQ_BRIDGE_URL) {
       const { KoishiVoice } = await import('./koishi-voice.mjs');
       const lib = env.QQ_PULSE_LIBRARY_PATH ?? '';

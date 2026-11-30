@@ -96,6 +96,23 @@ export class NapCatBackend {
       chatType: 'private', forwarded: false, isContact: true, text, ts };
   }
 
+  /** NapCat may finish a QR login after the adapter's 3-minute prompt ends; report it whenever it happens. */
+  watchLogin(intervalMs = 10_000) {
+    let last = null;
+    const tick = async () => {
+      if (!this.current()) return;
+      const id = await this.#loggedInId();
+      if (id !== last) {
+        last = id; this.selfId = id;
+        if (id) { this.login?.cancel(); clearInterval(this.pollTimer); }
+        this.publish('account.state', id ? state('logged_in', id) : state('logged_out'));
+      }
+    };
+    const timer = setInterval(() => { void tick().catch(() => {}); }, intervalMs);
+    timer.unref?.();
+    return timer;
+  }
+
   listen(onMessage) {
     const server = http.createServer((req, res) => {
       if (req.method !== 'POST' || req.socket.remoteAddress !== '127.0.0.1' && req.socket.remoteAddress !== '::ffff:127.0.0.1') { res.statusCode = 403; return res.end(); }
