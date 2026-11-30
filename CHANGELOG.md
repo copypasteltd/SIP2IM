@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · QQ 私聊语音（I6 语音，重新选型）
+
+- QQ 适配器新增私聊语音：经服务器上单独安装的 KoishiRTC QQ 桥（NapCat 插件 + 官方 AVSDK 宿主）按 QQ 号外呼，只有桥报告原生房间已连通才上报接通；通话音频经私有 PulseAudio 的两个虚拟设备以 48 kHz/20 ms 与 Core 交换。服务器改用官方 QQ 3.2.35-54395 与源码构建的 NapCat，安装脚本改为 `deploy/qq-setup.sh`。真实通话尚未验证。
+
 ### 未发布 · QQ 私聊文字与记录收敛收尾（I6、T1.4、T1.8）
 
 - QQ 适配器新增 NapCat（OneBot 11）后端：二维码登录、私聊收发；Core 新增 QQ 私聊配对、短信指令、拨号请求与收信转发，后台可分别开关。新增服务器安装脚本 `deploy/qq-napcat-setup.sh`（仅本机端口、不写日志）。保留期清理删除过期的平台消息回执、旧版收件表与登录恢复记录。QQ 语音本版不提供。
@@ -270,6 +274,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · QQ private voice (I6 voice, re-sourced)
+
+- The QQ adapter gains private voice through the separately installed KoishiRTC QQ bridge (NapCat plugin plus the official AVSDK host): it dials by QQ number and reports connected only when the bridge reports the native room connected; call audio is exchanged with Core as 48 kHz/20 ms frames through two virtual devices of a private PulseAudio. The server now runs official QQ 3.2.35-54395 with a source-built NapCat; the setup script becomes `deploy/qq-setup.sh`. Real calls are not yet verified.
 
 ### Unreleased · QQ private text and record cleanup (I6, T1.4, T1.8)
 
