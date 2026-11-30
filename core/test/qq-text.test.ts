@@ -39,11 +39,21 @@ describe('QQ private text (simple path)', () => {
     await vi.waitFor(() => expect(sent).toHaveBeenLastCalledWith('10001', '短信已发出。'));
   });
 
-  it('ignores strangers, disabled commands and group messages', async () => {
+  it('accepts “发送” as an SMS command and answers the paired user on unknown text', async () => {
+    const send = vi.fn(async () => ({ ok: true })), createSms = vi.fn(async () => ({ deviceId: 'dev', conflict: false }));
+    const qq = new QqText({ pool: pool('10001'), features: { smsCommands: true, smsForward: true }, send, createSms, wakeDevice: vi.fn(), resultPoll: { intervalMs: 5, timeoutMs: 10 } });
+    expect(await qq.accept(message('发送 13543859557 你好呀'))).toBe(true);
+    expect(createSms).toHaveBeenCalledWith('qq-sms:10001:m1', 'sim_1', '+8613543859557', '你好呀');
+    expect(await qq.accept(message('你好'))).toBe(true);
+    expect(send).toHaveBeenLastCalledWith('10001', expect.stringContaining('未识别的指令'));
+  });
+
+  it('ignores strangers and group messages; a disabled command is refused with a reply', async () => {
     const send = vi.fn(async () => ({ ok: true })), createSms = vi.fn();
     const deps = { pool: pool('10001'), send, createSms, wakeDevice: vi.fn() };
     expect(await new QqText({ ...deps, features: { smsCommands: true, smsForward: false } }).accept(message('短信 13800000000 hi', '20002'))).toBe(false);
-    expect(await new QqText({ ...deps, features: { smsCommands: false, smsForward: false } }).accept(message('短信 13800000000 hi'))).toBe(false);
+    expect(await new QqText({ ...deps, features: { smsCommands: false, smsForward: false } }).accept(message('短信 13800000000 hi'))).toBe(true);
+    expect(send).toHaveBeenLastCalledWith('10001', expect.stringContaining('短信指令未开启'));
     expect(await new QqText({ ...deps, features: { smsCommands: true, smsForward: false } }).accept({ ...message('短信 13800000000 hi'), chatType: 'group' })).toBe(false);
     expect(createSms).not.toHaveBeenCalled();
   });

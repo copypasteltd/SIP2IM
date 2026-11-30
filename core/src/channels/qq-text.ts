@@ -20,7 +20,9 @@ export interface QqTextDeps {
 }
 type Message = { senderId?: unknown; senderName?: unknown; text?: unknown; chatType?: unknown; forwarded?: unknown; platformMessageId?: unknown };
 
-const smsCommand = /^\s*(?:短信|sms)[ \t\r\n]+(\+?[0-9()（）－\- ]{3,32}?)(?:[/／](\+?[0-9()（）－\- ]{3,32}?))?[ \t\r\n]+(\S[\s\S]*)$/iu;
+const smsCommand = /^\s*(?:发短信|短信|发送|sms)[ \t\r\n]+(\+?[0-9()（）－\- ]{3,32}?)(?:[/／](\+?[0-9()（）－\- ]{3,32}?))?[ \t\r\n]+(\S[\s\S]*)$/iu;
+
+const QQ_HELP = '未识别的指令。可用指令：\n短信 号码 内容（也可写“发送 号码 内容”）\n短信 本机号码/对方号码 内容（指定发送卡）\n拨打 号码';
 
 export class QqText {
   private readonly pairing: PairingService;
@@ -46,7 +48,11 @@ export class QqText {
     if (await this.pairedUser() !== m.senderId) return false;
     if (this.deps.callCommand?.(m)) return true;
     const sms = smsCommand.exec(m.text);
-    if (!sms || !this.deps.features.smsCommands) return false;
+    if (!sms || !this.deps.features.smsCommands) {
+      // The paired user always gets an answer, so a mistyped or disabled command is never silently dropped.
+      this.reply(m.senderId, !this.deps.features.smsCommands && sms ? '短信指令未开启，请在后台“平台账号配置”中开启 QQ 短信指令。' : QQ_HELP);
+      return true;
+    }
     const [, first, second, body] = sms;
     const to = normalizeNumber(second ?? first!);
     const from = second === undefined ? null : normalizeNumber(first!);
