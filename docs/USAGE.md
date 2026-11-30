@@ -259,8 +259,7 @@ sms_commands_enabled = false
 sms_forward_enabled = false
 alert_push_enabled = false
 
-[log]
-level = "info"
+# [log] is deprecated and ignored: no runtime logs are kept (D03/D08).
 
 [test]
 probe_api = false

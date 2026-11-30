@@ -21,7 +21,7 @@
 | C01–C04 | 默认对象检查及退役清理、SIM 号码的无／唯一／多匹配查询、SIM 与能力时效、提交后读回提示。 | Telegram 短信指令已接入唯一号码选卡；QQ 和电话指令尚未接。实时提示不是持久、可重放的事件流。 |
 | C05 | 共用 v2 绑定、SIM 条件写入、登录挑战及管理端错误。 | 其余 DTO 和错误统一未完成。 |
 | C06 | 设置、来电平台选择、两路设备改名及设备撤销、SIM 号码写入与复核使用事务内审计。 | 未迁移管理写仍使用旧审计路径，未做实库验证。 |
-| C07–C08 | 审计筛选、绑定筛选的分页游标与索引；可配置的运行日志和脱敏启动诊断。 | 新迁移及运行行为未执行，未得出查询性能结论。 |
+| C07–C08 | 审计筛选、绑定筛选的分页游标与索引；运行日志已按 D03／D08 关闭（`[log]` 仅兼容读取、不再生效）。 | 新迁移及运行行为未执行，未得出查询性能结论。 |
 | V01–V11 | 保留部分通话事件归属、浏览器信令和媒体基础。 | 系统来电监听、通话执行、端到端代次、双向音频、拒接派发、平台转接／回拨及提示语音均未接通。 |
 | P01 | QQ 仍有 IPC 壳、后端接口及替身；另有未接入的 NapCat WebUI 登录观察基础。 | 正式后端未实现，保持关闭。注入方案按 [20261130 决议](20261130冲突解决文档.md) C01 允许，尚未接入；路线见 [21 号方案](21-可实现性优先方案-20261130.md)。 |
 | P02 | Telegram 可选私有 TOML、内存默认、Linux 同 UID IPC 和预期账号绑定的可选本地会话，以及带退出围栏的登出。 | Windows 不提供持久会话；未知登出保留记录并阻止自动恢复。 |
@@ -61,7 +61,7 @@ IDs refer to the development gap inventory for `0dce1ff`, not the [original task
 | --- | --- |
 | A01–A04, A07 | Added user-requested permissions, foreground status entry, connection phases, binding-link prefill, and binding-scoped read-only SMS and call prerequisite observations. Added binding-scoped boot-start readback and read-only Android power-policy reports. The idle Android status screen can reread and apply the current binding’s locale. Added on-demand readback of bounded app exit history, not crash capture. No call or audio actions were enabled. |
 | A05–A06, A08–A12 | Added conservative SIM observation, local Shizuku permission handling, inbound broadcast evidence and opt-in per-part delivery reports. Added explicit local retirement of eligible bindings and separate confirmation of a replacement. Added bounded typed Android command dispatch without enabling calls. Added default-off binding-scoped wake requests after SMS commit. Card attribution, cross-broadcast multipart handling and ledger consolidation remain open. |
-| C01–C08 | Added guarded defaults, bounded SIM-number lookup, freshness and refresh hints, scoped audit filtering, and runtime diagnostics. Added shared binding/SIM/challenge contracts and transaction-bound settings, device rename/revocation, and manual SIM number/review audit. Other contract and audit coverage remains incomplete. |
+| C01–C08 | Added guarded defaults, bounded SIM-number lookup, freshness and refresh hints, scoped audit filtering; runtime logging is now disabled per D03/D08. Added shared binding/SIM/challenge contracts and transaction-bound settings, device rename/revocation, and manual SIM number/review audit. Other contract and audit coverage remains incomplete. |
 | V01–V11 | Android call action, end-to-end identity and audio, production rejection, and platform bridging remain open. |
 | P01–P02 | QQ has no live backend. Telegram supports opt-in private configuration and guarded Linux session persistence; Account control is available in source, with text pairing separately gated. |
 | P03–P09, P11–P12 | Default-off Telegram pairing and single-SMS commands use the pinned account, durable decisions, localized feedback and linked admin readback. General messaging, QQ commands and live acceptance remain open. |

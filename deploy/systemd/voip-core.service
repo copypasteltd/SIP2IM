@@ -18,6 +18,9 @@ Environment=VOIPGW_SMS_CUSTODY_MODE=disabled
 UnsetEnvironment=NODE_OPTIONS NODE_PATH VOIPGW_SMS_CUSTODY_ADMIN_ID VOIPGW_SHIZUKU_DEVICE_MAP VOIPGW_SHIZUKU_REPORT_TOKEN VOIPGW_VERIFIED_WEB_CALL_DEVICE_IDS
 ExecStart=/usr/bin/node /opt/voip-gateway/core/dist/main.js
 Restart=no
+# No logs are kept (D03/D08).
+StandardOutput=null
+StandardError=null
 TimeoutStopSec=40s
 NoNewPrivileges=yes
 CapabilityBoundingSet=

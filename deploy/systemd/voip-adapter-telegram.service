@@ -16,6 +16,9 @@ EnvironmentFile=-/etc/voip-gateway/telegram.env
 UnsetEnvironment=VOIPGW_TELEGRAM_SOCKET
 ExecStart=/opt/voip-gateway/adapters/telegram/.venv/bin/python -I -B -m voipgw_tg.main --config /etc/voip-gateway/config.toml
 Restart=no
+# No logs are kept (D03/D08).
+StandardOutput=null
+StandardError=null
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict

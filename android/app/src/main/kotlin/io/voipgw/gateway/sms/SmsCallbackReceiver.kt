@@ -34,8 +34,7 @@ class SmsCallbackReceiver : BroadcastReceiver() {
                     try {
                         record(SmsTaskStore(app))
                         return@Thread
-                    } catch (e: Exception) {
-                        android.util.Log.e("SmsCallback", "Unable to persist SMS callback, attempt "+ (attempt + 1), e)
+                    } catch (_: Exception) {
                         if (attempt < 2) Thread.sleep(250L * (attempt + 1))
                     }
                 }

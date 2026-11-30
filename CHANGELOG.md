@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 关闭运行日志
+
+- 按 D03／D08 关闭 Core 请求与诊断日志，移除启动、停机失败的标准错误输出（以退出码表示）；`[log]` 配置仅兼容读取。Android 去掉短信入库失败日志，systemd 模板丢弃标准输出与错误。顺带修复 Core 类型检查错误。审计与历史记录的删除另行进行。
+
 ### 未发布 · 可实现性优先方案
 
 - 新增 21 号方案提案：汇总 Telegram、Android 13+ 通话音频截取与 QQ AVSDK 桥的公开可行性证据，重排探针优先的里程碑，提出简单路径准则，并以表格列出 24 项冲突及待裁定事项。只改文档，未访问设备、账号或服务器。
@@ -210,6 +214,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Runtime logging disabled
+
+- Per D03/D08, Core request and diagnostic logging is off and startup/shutdown failures no longer write to stderr (exit codes only); the `[log]` setting is accepted but ignored. Android SMS persistence failure logs are removed and the systemd templates discard stdout/stderr. Also fixes the Core typecheck errors. Removal of audit and history records follows separately.
 
 ### Unreleased · Feasibility-first plan
 

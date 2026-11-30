@@ -35,9 +35,6 @@ api_id = 0
 api_hash = ""
 # No session_dir or account_id by default: the backend uses an in-memory session.
 
-[log]
-level = "info"
-
 [test]
 probe_api = false
 probe_answer_inbound = false

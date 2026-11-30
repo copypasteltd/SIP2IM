@@ -15,16 +15,12 @@ import {SimWriteSessionChanged,type SimWriteAuthority} from '../devices/sim-repo
 export interface HttpDeps extends BindingHttpDeps { inspectSmsIdempotency?(key:string):Promise<unknown|null>; historyDevices?(filters:HistoryOptionFilters):Promise<{data:unknown[];nextCursor:string|null}>; historySims?(filters:HistoryOptionFilters):Promise<{data:unknown[];nextCursor:string|null}>; login(username:string,password:string):Promise<{token:string;expiresAt:number}|{locked:true;retryAfterMs?:number}|null>; authenticate(token:string):Promise<string|null>; admin(id:string):Promise<{username:string;locale:string}|null>; logout(token:string):Promise<void>; changePassword(username:string,oldPassword:string,newPassword:string):Promise<boolean>; setLocale(id:string,locale:string):Promise<void>; health():Promise<boolean>; adapterHealth?():Record<'qq'|'telegram','online'|'offline'|'unknown'>; getSettings():Promise<Record<string,unknown>>; listChannels():Promise<unknown[]>; listCalls(filters:CallFilters):Promise<{data:unknown[];nextCursor:string|null}>; callDetail?(id:string):Promise<unknown|null>; callSummary?(id:string):Promise<unknown|null>; callEvents?(id:string,limit:number,cursor?:string):Promise<{data:unknown[];nextCursor:string|null}|null>; findSmsThread?(thread:SmsThreadIdentity):Promise<unknown|null>; listSms(filters:SmsFilters):Promise<{data:unknown[];nextCursor:string|null}>; listThreads(deviceId:string|undefined,limit:number,cursor?:string):Promise<{data:unknown[];nextCursor:string|null}>; createSms(key:string,simId:string,to:string,body:string):Promise<{message:unknown;conflict:boolean}|null>; listDevices(filters:{online?:boolean;q?:string;limit:number;cursor?:string}):Promise<{data:unknown[];nextCursor:string|null}>; deviceDetail(id:string):Promise<unknown|null>; probeDevice(id:string):Promise<'ok'|'DEVICE_OFFLINE'|'DEVICE_DISABLED'|'TIMEOUT_UNKNOWN'|'CAPABILITY_UNSUPPORTED'|'CONFLICT'|'BAD_MESSAGE'|'SMS_PERMISSION_MISSING'|'INTERNAL'>; revokeDevice(id:string,authority:DeviceRevokeAuthority):Promise<boolean>; setSimNumber(id:string,number:string,kind:'e164'|'short',expectedNumber:string|null|undefined,authority:SimWriteAuthority):Promise<unknown|null>; reviewSim(id:string,authority:SimWriteAuthority):Promise<unknown|null>; updateDevice(id:string,patch:DevicePatch,authority?:DeviceRenameAuthority):Promise<unknown|null>; }
 const loginSchema=z.object({username:z.string().min(1),password:z.string().min(1)});
 const unconditionalSimNumberSchema=z.object({number:z.string().max(64)}).transform(({number})=>({number,expectedNumber:undefined}));
-type CoreLogLevel='trace'|'debug'|'info'|'warn'|'error'|'fatal';
-export function createServer(deps:HttpDeps,logLevel?:CoreLogLevel) {
- const app=Fastify({bodyLimit:65536,disableRequestLogging:true,requestIdHeader:false,logger:logLevel===undefined?false:{
-   level:logLevel,
-   // Even error paths omit request headers, URL/query, body and database error details.
-   serializers:{req:()=>({omitted:true}),res:()=>({omitted:true}),err:()=>({omitted:true})},
- }});
+export function createServer(deps:HttpDeps) {
+ // Runtime logging is disabled by decision D03/D08: no request, error or diagnostic logs are kept.
+ const app=Fastify({bodyLimit:65536,disableRequestLogging:true,requestIdHeader:false,logger:false});
  const error=(code:string)=>({error:{code,message:code,details:null}});
  app.addHook('onRequest',async(req,reply)=>{const origin=req.headers.origin;if(origin)reply.header('Access-Control-Allow-Origin',origin).header('Vary','Origin');reply.header('Access-Control-Allow-Headers','Authorization, Content-Type, Idempotency-Key').header('Access-Control-Allow-Methods','GET,POST,PUT,PATCH,DELETE,OPTIONS');if(req.method==='OPTIONS')return reply.code(204).send();});
- app.setErrorHandler((cause,_req,reply)=>{
+ app.setErrorHandler((cause:{code?:string},_req,reply)=>{
    switch(cause.code){
      case 'FST_ERR_CTP_INVALID_JSON_BODY':
      case 'FST_ERR_CTP_EMPTY_JSON_BODY':

@@ -9,7 +9,6 @@ import android.provider.Telephony
 import android.telephony.CarrierConfigManager
 import android.telephony.SmsMessage
 import android.telephony.SubscriptionManager
-import android.util.Log
 import io.voipgw.gateway.core.Outbox
 import io.voipgw.gateway.core.OutboxWake
 import io.voipgw.protocol.SmsParts
@@ -48,10 +47,7 @@ class SmsReceiver : BroadcastReceiver() {
             .put("from", message.from).put("fromKind", "unknown").put("body", message.body)
             .put("receivedAt", message.receivedAt).put("parts", message.parts).put("broadcast", broadcast)
         val committed = try { Outbox.shared(context).enqueueInboundSms(payload.toString()) }
-        catch (_: RuntimeException) {
-            Log.w("SmsIntake", "Inbound SMS persistence was not confirmed; no wake requested")
-            return
-        }
+        catch (_: RuntimeException) { return }
         // An existing listener wins. If post-commit notification is uncertain, do not also start a service.
         val signalled = try { OutboxWake.notifyCommitted() } catch (_: RuntimeException) { return }
         if (!signalled) InboundSmsWake.request(context, committed)

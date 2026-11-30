@@ -23,7 +23,8 @@ export const configSchema = z.object({
  database: z.object({ host: z.string().min(1), port, database: z.string().min(1), user: z.string().min(1), password: z.string().min(1) }),
  paths: z.object({ assets: z.string().min(1), web: z.string().min(1), run: z.string().min(1) }),
  adapters: z.object({ qq: adapter, telegram }),
- log: z.object({ level: z.enum(['trace','debug','info','warn','error','fatal']) }),
+ // Deprecated and ignored: runtime logging is disabled (D03/D08). Accepted so existing configs still load.
+ log: z.object({ level: z.string() }).partial().optional(),
  test: z.object({ probe_api: z.boolean(), probe_answer_inbound: z.boolean() })
 });
 export type Config = z.infer<typeof configSchema>;
