@@ -1,5 +1,6 @@
 .toolchain/
 .test-deps-store/
+prototypes/*/out/
 .dsh-ops/
 evidence/
 node_modules/
