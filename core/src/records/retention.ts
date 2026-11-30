@@ -30,6 +30,13 @@ export const retentionStatements: readonly string[] = [
   // Call events are kept only while a call can still be reconciled; the session and legs stay.
   `DELETE FROM call_event e USING call_session s WHERE s.id=e.session_id
     AND s.ended_at IS NOT NULL AND s.ended_at < clock_timestamp() - interval '1 hour' AND s.state <> 'unknown'`,
+  // Platform message receipts are only replay guards: a command is accepted within 10 minutes and
+  // a pairing lockout lasts 30, so a completed receipt older than an hour protects nothing (T1.4).
+  `DELETE FROM platform_inbox_v1 WHERE state='completed' AND completed_at < clock_timestamp() - interval '1 hour'`,
+  `DELETE FROM platform_inbox WHERE received_at < clock_timestamp() - interval '1 hour'`,
+  `DELETE FROM platform_message WHERE ts < clock_timestamp() - interval '1 hour'`,
+  // Login recovery rows only let a retried request read its outcome back (T1.8).
+  `DELETE FROM platform_login_recovery_audit WHERE recovered_at < clock_timestamp() - interval '1 hour'`,
 ];
 
 export async function sweepRetention(pool: Pick<pg.Pool, 'query'>, assertAdmission: () => void = () => {}): Promise<void> {

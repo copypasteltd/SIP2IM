@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · QQ 私聊文字与记录收敛收尾（I6、T1.4、T1.8）
+
+- QQ 适配器新增 NapCat（OneBot 11）后端：二维码登录、私聊收发；Core 新增 QQ 私聊配对、短信指令、拨号请求与收信转发，后台可分别开关。新增服务器安装脚本 `deploy/qq-napcat-setup.sh`（仅本机端口、不写日志）。保留期清理删除过期的平台消息回执、旧版收件表与登录恢复记录。QQ 语音本版不提供。
+
 ### 未发布 · 平台发起外呼与通话记录（T7.2）
 
 - 语音平台的配对用户私聊发送“拨打 号码”（或“电话”“call”）后，网关先呼叫该用户，接通后才用默认设备的默认 SIM 拨出并桥接；对方 30 秒未接或拒接则不拨出。来电、外呼的平台、接通时间与结束原因写入通话记录。
@@ -266,6 +270,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · QQ private text and record cleanup (I6, T1.4, T1.8)
+
+- The QQ adapter gains a NapCat (OneBot 11) backend for QR login and private messages; Core gains QQ private pairing, SMS commands, call requests and SMS forwarding, each switchable in the console. A server setup script `deploy/qq-napcat-setup.sh` is added (loopback ports only, no logs). The retention sweep removes stale platform message receipts, legacy inbox tables and login recovery rows. QQ voice is not offered in this release.
 
 ### Unreleased · Platform-initiated outbound calls and call records (T7.2)
 
