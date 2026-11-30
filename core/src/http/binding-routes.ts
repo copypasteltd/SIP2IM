@@ -14,6 +14,18 @@ export interface BindingHttpDeps {
   port: number;
 }
 
+/**
+ * The device-facing endpoint is the configured public host, optionally with a port.
+ * Without an explicit port the public entry is plain HTTP on port 80 (the APK accepts http:// only).
+ */
+export function publicEndpoint(publicHost: string): { host: string; port: string } {
+  const match = /^([A-Za-z0-9.-]+)(?::([0-9]{1,5}))?$/.exec(publicHost.trim());
+  if (!match) throw new Error('Invalid public_host');
+  const port = match[2] ?? '80';
+  if (Number(port) < 1 || Number(port) > 65535) throw new Error('Invalid public_host');
+  return { host: match[1]!, port };
+}
+
 const bindSchema = z.object({
   code: z.string().regex(/^\d{6}$/), manufacturer: z.string(), model: z.string(),
   apiLevel: z.number().positive().refine(Number.isInteger), apkVersion: z.string(),
@@ -134,7 +146,7 @@ export function registerBindingRoutes(
   })));
 
   const codes = '/api/devices/binding-codes';
-  const qrPayload = (code: string) => 'voipgw://bind?' + new URLSearchParams({ host: deps.publicHost, port: String(deps.port), code });
+  const qrPayload = (code: string) => 'voipgw://bind?' + new URLSearchParams({ ...publicEndpoint(deps.publicHost), code });
   app.post(codes, { onRequest: noStore }, async (req, reply) => {
     if (!await requireAuth(req.headers.authorization)) return send(reply, reject(401, 'UNAUTHORIZED'));
     const { code, expiresAt } = await deps.createCode();
