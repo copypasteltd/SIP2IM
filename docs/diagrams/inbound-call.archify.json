@@ -1,0 +1,256 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "来电桥接：蜂窝来电 → 平台用户接听后才接通",
+    "output": "docs/diagrams/inbound-call.html",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/copypasteltd/SIP2IM",
+      "provider": "github",
+      "revision": "5558339eab726ec58aaba759899b940e7d57c32d"
+    }
+  },
+  "participants": [
+    {
+      "id": "caller",
+      "type": "external",
+      "label": "来电方",
+      "sublabel": "任意手机"
+    },
+    {
+      "id": "phone",
+      "type": "frontend",
+      "label": "Android 网关",
+      "sublabel": "伴侣 InCallService",
+      "sources": [
+        {
+          "path": "android/app/src/main/kotlin/io/voipgw/gateway/telephony/GatewayInCallService.kt",
+          "label": "来电上报与接听"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "type": "backend",
+      "label": "Core",
+      "sublabel": "CallBridge",
+      "sources": [
+        {
+          "path": "core/src/calls/call-bridge.ts",
+          "label": "来电编排"
+        }
+      ]
+    },
+    {
+      "id": "adapter",
+      "type": "backend",
+      "label": "语音适配器",
+      "sublabel": "Telegram 或 QQ",
+      "sources": [
+        {
+          "path": "adapters/telegram/src/voipgw_tg/voice.py",
+          "label": "TG 语音"
+        },
+        {
+          "path": "adapters/qq/src/koishi-voice.mjs",
+          "label": "QQ 语音"
+        }
+      ]
+    },
+    {
+      "id": "user",
+      "type": "external",
+      "label": "配对用户",
+      "sublabel": "手机 QQ / TG"
+    }
+  ],
+  "segments": [
+    {
+      "from": 160,
+      "to": 300,
+      "label": "振铃"
+    },
+    {
+      "from": 310,
+      "to": 470,
+      "label": "平台接听后才接通蜂窝"
+    },
+    {
+      "from": 480,
+      "to": 560,
+      "label": "通话中"
+    },
+    {
+      "from": 570,
+      "to": 690,
+      "label": "任一方挂断"
+    }
+  ],
+  "messages": [
+    {
+      "id": "ring",
+      "from": "caller",
+      "to": "phone",
+      "y": 170,
+      "label": "来电振铃"
+    },
+    {
+      "id": "incoming",
+      "from": "phone",
+      "to": "core",
+      "y": 200,
+      "label": "call.incoming",
+      "variant": "emphasis"
+    },
+    {
+      "id": "dial-user",
+      "from": "core",
+      "to": "adapter",
+      "y": 230,
+      "label": "call.dial（配对用户）",
+      "variant": "emphasis",
+      "note": "平台未登录、未配对或忙线：不接管，留给手机"
+    },
+    {
+      "id": "ring-user",
+      "from": "adapter",
+      "to": "user",
+      "y": 285,
+      "label": "平台来电（30 秒）"
+    },
+    {
+      "id": "answer-user",
+      "from": "user",
+      "to": "adapter",
+      "y": 320,
+      "label": "接听",
+      "variant": "return"
+    },
+    {
+      "id": "connected",
+      "from": "adapter",
+      "to": "core",
+      "y": 350,
+      "label": "call.state connected",
+      "variant": "return",
+      "note": "仅在原生媒体真正连通后上报"
+    },
+    {
+      "id": "answer-cell",
+      "from": "core",
+      "to": "phone",
+      "y": 405,
+      "label": "call.answer + 媒体腿",
+      "variant": "emphasis"
+    },
+    {
+      "id": "accept",
+      "from": "phone",
+      "to": "caller",
+      "y": 435,
+      "label": "接听蜂窝来电"
+    },
+    {
+      "id": "active",
+      "from": "phone",
+      "to": "core",
+      "y": 460,
+      "label": "call.state active",
+      "variant": "return"
+    },
+    {
+      "id": "pcm-device",
+      "from": "phone",
+      "to": "core",
+      "y": 495,
+      "label": "/ws/media PCM",
+      "variant": "dashed"
+    },
+    {
+      "id": "pcm-platform",
+      "from": "core",
+      "to": "adapter",
+      "y": 525,
+      "label": "IPC 音频帧 20 ms",
+      "variant": "dashed",
+      "note": "双向转发；16 kHz ⇄ 48 kHz 重采样"
+    },
+    {
+      "id": "hangup-cell",
+      "from": "caller",
+      "to": "phone",
+      "y": 585,
+      "label": "挂断"
+    },
+    {
+      "id": "ended",
+      "from": "phone",
+      "to": "core",
+      "y": 615,
+      "label": "call.state ended",
+      "variant": "return"
+    },
+    {
+      "id": "hangup-platform",
+      "from": "core",
+      "to": "adapter",
+      "y": 645,
+      "label": "call.hangup"
+    },
+    {
+      "id": "end-user",
+      "from": "adapter",
+      "to": "user",
+      "y": 675,
+      "label": "结束平台通话"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "phone",
+      "from": 165,
+      "to": 625,
+      "type": "frontend"
+    },
+    {
+      "participant": "core",
+      "from": 195,
+      "to": 655,
+      "type": "backend"
+    },
+    {
+      "participant": "adapter",
+      "from": 225,
+      "to": 685,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "先接通平台",
+      "items": [
+        "只有平台用户真正接听后，Core 才让手机接起蜂窝来电",
+        "来电方在此之前一直听到振铃"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "未接与拒接",
+      "items": [
+        "30 秒未接或平台拒接：Core 对蜂窝下发 call.reject",
+        "平台不可用时不接管，来电照常在手机上响"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "外呼方向相反",
+      "items": [
+        "配对用户私聊“拨打 号码”：先呼叫用户",
+        "用户接听后才用默认 SIM 拨出并立即桥接"
+      ]
+    }
+  ]
+}

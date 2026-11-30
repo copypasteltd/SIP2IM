@@ -4,6 +4,11 @@
 
 ## 简体中文
 
+### 未发布 · README 重写与配套图表
+
+- 中英双语 README 按当前实现重写：当前状态、功能、架构、部署拓扑、核心流程、记录与隐私、快速开始、手机准备（MIUI / HyperOS）、QQ / Telegram 指令、常见问题、路线图与文档导航。
+- 新增 `docs/diagrams/`：系统总览（Archify，带源码位置）、部署拓扑（可编辑的 draw.io）、来电桥接时序与短信任务状态（Archify），以及 README 内的 Mermaid 能力地图、短信指令流程、外呼时序和甘特路线图。
+
 ### 未发布 · 显示 QQ 拒绝登录的原因
 
 - 扫码后 QQ 拒绝登录（例如风控错误码 168）时，立即结束本次登录并在后台提醒条与 QQ 卡片显示 QQ 给出的原文，而不是等到二维码过期。
@@ -304,6 +309,11 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · README rewrite and diagrams
+
+- The bilingual README is rewritten for the current implementation: status, features, architecture, deployment topology, core flows, records and privacy, getting started, phone setup (MIUI / HyperOS), QQ / Telegram commands, troubleshooting, roadmap and documentation map.
+- New `docs/diagrams/`: system overview (Archify, with source locations), deployment topology (editable draw.io), inbound call sequence and SMS task states (Archify), plus Mermaid capability map, SMS command flow, outbound call sequence and Gantt roadmap in the README.
 
 ### Unreleased · Show why QQ refused a login
 

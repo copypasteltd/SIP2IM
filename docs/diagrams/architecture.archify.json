@@ -1,0 +1,360 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "SIP2IM 系统总览：短信、通话与 QQ / Telegram 桥接",
+    "output": "docs/diagrams/architecture.html",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/copypasteltd/SIP2IM",
+      "provider": "github",
+      "revision": "5558339eab726ec58aaba759899b940e7d57c32d"
+    }
+  },
+  "components": [
+    {
+      "id": "admin",
+      "type": "external",
+      "label": "管理员",
+      "sublabel": "浏览器后台",
+      "pos": [
+        40,
+        40
+      ],
+      "size": [
+        130,
+        60
+      ]
+    },
+    {
+      "id": "edge",
+      "type": "cloud",
+      "label": "Cloudflare",
+      "sublabel": "sip.mwm.mom",
+      "pos": [
+        250,
+        40
+      ],
+      "size": [
+        130,
+        60
+      ],
+      "tag": "HTTP / HTTPS"
+    },
+    {
+      "id": "nginx",
+      "type": "frontend",
+      "label": "Web 后台",
+      "sublabel": "nginx :47863",
+      "pos": [
+        460,
+        40
+      ],
+      "size": [
+        130,
+        60
+      ],
+      "sources": [
+        {
+          "path": "web/src/app/router.tsx",
+          "label": "React 路由"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "type": "backend",
+      "label": "Core",
+      "sublabel": "Fastify :47862",
+      "pos": [
+        670,
+        40
+      ],
+      "size": [
+        130,
+        60
+      ],
+      "sources": [
+        {
+          "path": "core/src/main.ts",
+          "line": 526,
+          "end_line": 575,
+          "label": "WS 升级与监听"
+        }
+      ]
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "五类记录 :47861",
+      "pos": [
+        670,
+        200
+      ],
+      "size": [
+        130,
+        60
+      ],
+      "sources": [
+        {
+          "path": "core/src/records/retention.ts",
+          "label": "保留期清理"
+        }
+      ]
+    },
+    {
+      "id": "phone",
+      "type": "frontend",
+      "label": "Android 网关",
+      "sublabel": "前台服务 + Shizuku",
+      "pos": [
+        250,
+        200
+      ],
+      "size": [
+        130,
+        60
+      ],
+      "sources": [
+        {
+          "path": "android/app/src/main/kotlin/io/voipgw/gateway/core/GatewayService.kt",
+          "label": "设备会话"
+        },
+        {
+          "path": "android/app/src/main/kotlin/io/voipgw/gateway/telephony/GatewayInCallService.kt",
+          "label": "伴侣通话"
+        }
+      ]
+    },
+    {
+      "id": "cell",
+      "type": "external",
+      "label": "蜂窝网络",
+      "sublabel": "SIM 短信 / 电话",
+      "pos": [
+        250,
+        360
+      ],
+      "size": [
+        130,
+        60
+      ]
+    },
+    {
+      "id": "qqa",
+      "type": "backend",
+      "label": "QQ 适配器",
+      "sublabel": "NapCat + KoishiRTC",
+      "pos": [
+        880,
+        40
+      ],
+      "size": [
+        130,
+        60
+      ],
+      "sources": [
+        {
+          "path": "adapters/qq/src/main.mjs",
+          "label": "适配器入口"
+        },
+        {
+          "path": "adapters/qq/src/koishi-voice.mjs",
+          "label": "QQ 语音"
+        },
+        {
+          "path": "deploy/qq-setup.sh",
+          "label": "服务器安装"
+        }
+      ]
+    },
+    {
+      "id": "tga",
+      "type": "backend",
+      "label": "Telegram 适配器",
+      "sublabel": "Telethon + NTgCalls",
+      "pos": [
+        880,
+        200
+      ],
+      "size": [
+        130,
+        60
+      ],
+      "sources": [
+        {
+          "path": "adapters/telegram/src/voipgw_tg/main.py",
+          "label": "适配器入口"
+        },
+        {
+          "path": "adapters/telegram/src/voipgw_tg/voice.py",
+          "label": "TG 语音"
+        }
+      ]
+    },
+    {
+      "id": "qqnet",
+      "type": "cloud",
+      "label": "QQ 服务器",
+      "sublabel": "Linux QQ 3.2.35",
+      "pos": [
+        1090,
+        40
+      ],
+      "size": [
+        130,
+        60
+      ]
+    },
+    {
+      "id": "tgnet",
+      "type": "cloud",
+      "label": "Telegram",
+      "sublabel": "MTProto",
+      "pos": [
+        1090,
+        200
+      ],
+      "size": [
+        130,
+        60
+      ]
+    },
+    {
+      "id": "user",
+      "type": "external",
+      "label": "配对用户",
+      "sublabel": "手机 QQ / TG",
+      "pos": [
+        1300,
+        120
+      ],
+      "size": [
+        130,
+        60
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Local-server · sip2im 用户级服务",
+      "wraps": [
+        "nginx",
+        "core",
+        "pg",
+        "qqa",
+        "tga"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "admin-edge",
+      "from": "admin",
+      "to": "edge",
+      "label": "HTTPS",
+      "variant": "emphasis"
+    },
+    {
+      "id": "edge-nginx",
+      "from": "edge",
+      "to": "nginx",
+      "label": "反代",
+      "variant": "emphasis"
+    },
+    {
+      "id": "nginx-core",
+      "from": "nginx",
+      "to": "core",
+      "label": "/api /ws",
+      "variant": "emphasis"
+    },
+    {
+      "id": "core-pg",
+      "from": "core",
+      "to": "pg",
+      "label": "SQL"
+    },
+    {
+      "id": "phone-edge",
+      "from": "phone",
+      "to": "edge",
+      "label": "WS 设备 + 媒体",
+      "variant": "security"
+    },
+    {
+      "id": "phone-cell",
+      "from": "phone",
+      "to": "cell",
+      "label": "短信 / 通话"
+    },
+    {
+      "id": "core-qqa",
+      "from": "core",
+      "to": "qqa",
+      "label": "IPC"
+    },
+    {
+      "id": "core-tga",
+      "from": "core",
+      "to": "tga",
+      "label": "IPC"
+    },
+    {
+      "id": "qqa-qqnet",
+      "from": "qqa",
+      "to": "qqnet",
+      "label": "OneBot"
+    },
+    {
+      "id": "tga-tgnet",
+      "from": "tga",
+      "to": "tgnet",
+      "label": "MTProto"
+    },
+    {
+      "id": "user-qqnet",
+      "from": "user",
+      "to": "qqnet",
+      "label": "私聊"
+    },
+    {
+      "id": "user-tgnet",
+      "from": "user",
+      "to": "tgnet",
+      "label": "私聊"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "短信",
+      "items": [
+        "后台收发；收信转发到已配对的 QQ / TG",
+        "私聊指令“短信 号码 内容”由 Core 排队到默认 SIM",
+        "结果未知不重发"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "通话",
+      "items": [
+        "语音平台单选：来电先呼平台用户，接通后才接听",
+        "私聊“拨打 号码”：先呼你，接通后再拨出",
+        "20 ms PCM 经 /ws/media 与适配器 IPC 双向桥接"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "边界",
+      "items": [
+        "服务端口只监听 127.0.0.1；nginx 是唯一入口",
+        "只保留五类记录，服务不写日志",
+        "设备经明文 HTTP 接入（已知风险）"
+      ]
+    }
+  ]
+}

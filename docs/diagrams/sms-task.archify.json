@@ -1,0 +1,207 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "短信任务状态：从排队到送达",
+    "output": "docs/diagrams/sms-task.html",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/copypasteltd/SIP2IM",
+      "provider": "github",
+      "revision": "5558339eab726ec58aaba759899b940e7d57c32d"
+    }
+  },
+  "mainPath": [
+    "queued",
+    "dispatched",
+    "accepted",
+    "sent",
+    "delivered"
+  ],
+  "states": [
+    {
+      "id": "queued",
+      "type": "start",
+      "label": "已排队",
+      "sublabel": "queued",
+      "tag": "后台 / QQ / TG",
+      "step": "01",
+      "sources": [
+        {
+          "path": "core/src/sms/queue-repo.ts",
+          "line": 49,
+          "label": "按 SIM 取队首"
+        }
+      ]
+    },
+    {
+      "id": "dispatched",
+      "type": "active",
+      "label": "已下发",
+      "sublabel": "dispatched",
+      "tag": "等待设备",
+      "step": "02",
+      "sources": [
+        {
+          "path": "core/src/sms/attempt-repo.ts",
+          "line": 99,
+          "label": "下发给设备"
+        }
+      ]
+    },
+    {
+      "id": "accepted",
+      "type": "active",
+      "label": "设备已受理",
+      "sublabel": "accepted",
+      "tag": "交给系统",
+      "step": "03",
+      "sources": [
+        {
+          "path": "core/src/sms/attempt-repo.ts",
+          "line": 174,
+          "label": "设备受理"
+        }
+      ]
+    },
+    {
+      "id": "sent",
+      "type": "success",
+      "label": "已发出",
+      "sublabel": "sent",
+      "tag": "运营商已收",
+      "step": "04",
+      "sources": [
+        {
+          "path": "core/src/sms/results.ts",
+          "line": 56,
+          "end_line": 61,
+          "label": "设备回执改状态"
+        }
+      ]
+    },
+    {
+      "id": "delivered",
+      "type": "success",
+      "label": "已送达",
+      "sublabel": "delivered",
+      "tag": "投递报告",
+      "step": "05"
+    },
+    {
+      "id": "failed",
+      "type": "failure",
+      "label": "失败",
+      "sublabel": "failed",
+      "tag": "带错误码"
+    },
+    {
+      "id": "unknown",
+      "type": "neutral",
+      "label": "结果未知",
+      "sublabel": "unknown",
+      "tag": "不重发",
+      "sources": [
+        {
+          "path": "core/src/sms/attempt-repo.ts",
+          "line": 180,
+          "label": "无法确认结果"
+        }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "id": "q-d",
+      "from": "queued",
+      "to": "dispatched",
+      "label": "设备在线"
+    },
+    {
+      "id": "d-a",
+      "from": "dispatched",
+      "to": "accepted",
+      "label": "设备 ACK"
+    },
+    {
+      "id": "a-s",
+      "from": "accepted",
+      "to": "sent",
+      "label": "发送回执"
+    },
+    {
+      "id": "s-dl",
+      "from": "sent",
+      "to": "delivered",
+      "label": "投递报告",
+      "variant": "dashed"
+    },
+    {
+      "id": "q-f",
+      "from": "queued",
+      "to": "failed",
+      "label": "无可用 SIM",
+      "variant": "security"
+    },
+    {
+      "id": "d-f",
+      "from": "dispatched",
+      "to": "failed",
+      "label": "设备拒绝",
+      "variant": "security"
+    },
+    {
+      "id": "d-u",
+      "from": "dispatched",
+      "to": "unknown",
+      "label": "回执超时"
+    },
+    {
+      "id": "a-f",
+      "from": "accepted",
+      "to": "failed",
+      "label": "发送失败",
+      "variant": "security"
+    },
+    {
+      "id": "a-u",
+      "from": "accepted",
+      "to": "unknown",
+      "label": "回执不明"
+    },
+    {
+      "id": "u-s",
+      "from": "unknown",
+      "to": "sent",
+      "label": "迟到的回执",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "成功路径",
+      "items": [
+        "每张 SIM 按顺序发送、限速",
+        "“已发出”表示运营商已接收；只有开启投递报告才会有“已送达”"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "失败与未知",
+      "items": [
+        "失败会带错误码，例如 CAPABILITY_UNSUPPORTED",
+        "结果未知时一律不重发，避免重复短信（C08）"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "来源",
+      "items": [
+        "后台“新建短信”",
+        "QQ / Telegram 私聊“短信 号码 内容”，结果会回复给发送人"
+      ]
+    }
+  ]
+}

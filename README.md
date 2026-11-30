@@ -1,219 +1,599 @@
-# VOIP Gateway / 安卓短信与电话网关
+# SIP2IM · 安卓短信与电话网关
 
 [简体中文](#简体中文) · [English](#english)
 
+![系统总览：管理员、Android 网关、Core、PostgreSQL 与 QQ / Telegram 适配器](docs/diagrams/architecture.png)
+
 ## 简体中文
 
-> 最新项目决议见 [20261130 冲突解决文档](docs/20261130冲突解决文档.md)；它记录目标与用户决定，不代表功能已实现或已验收。
+把一台插着 SIM 卡的 Android 手机变成自己掌控的**短信与电话网关**：在网页后台收发短信；手机收到的短信自动转发到你的 QQ 或 Telegram；在 QQ / Telegram 里发一句指令就能让手机代发短信或拨号；有人打进手机时，先在 QQ / Telegram 上呼叫你，你接听后才接通，再把双方声音互相转发。项目不使用 SIP，也不依赖任何外接硬件。
 
-把 Android 设备接到一个由自己管理的后台，用于查看设备与 SIM 状态、收发短信及管理操作记录。仓库还包含电话控制、媒体和 QQ / Telegram 接入的基础代码；**目前不是可用的蜂窝语音桥，也不是通用平台消息网关**。项目不使用 SIP。
+> 项目决议见 [20261130 冲突解决文档](docs/20261130冲突解决文档.md)，当前迭代的计划、进度与风险见 [20261130 迭代目录](docs/20261130迭代/00-索引.md)。下文的“状态”以 [进度台账](docs/20261130迭代/08-进度变更控制与风险.md) 为准。
 
-[当前能力](#当前能力) · [快速演示](#快速演示) · [架构与目录](#架构与目录) · [准备与启动](#准备与启动) · [确认与恢复](#确认与恢复) · [开发与发布](#开发与发布) · [文档导航](#文档导航)
+**目录**：[当前状态](#当前状态) · [功能一览](#功能一览) · [系统架构](#系统架构) · [部署拓扑](#部署拓扑) · [核心流程](#核心流程) · [记录与隐私](#记录与隐私) · [快速开始](#快速开始) · [手机准备](#手机准备android--miui--hyperos) · [QQ 与 Telegram 指令](#qq-与-telegram-指令) · [常见问题](#常见问题) · [路线图](#路线图) · [目录结构](#目录结构) · [开发与测试](#开发与测试) · [文档导航](#文档导航)
 
-### 当前能力
+### 当前状态
 
-| 模块 | 源码已接通 | 当前边界 |
+截至 2026-12-01 的情况：
+
+| 方面 | 状态 |
+| --- | --- |
+| 部署 | 服务器上已经运行 Core、Web、PostgreSQL 和两个平台适配器，对外入口为 `sip.mwm.mom`（Cloudflare 反代）；网关手机已绑定并在线 |
+| 短信接收 | 已验证：手机收到的短信能进入后台，并转发到已配对的 QQ |
+| 短信发送 | 代码与设备权限都已就绪；真实发送待用户确认 MIUI / HyperOS 是否还会逐条弹窗 |
+| QQ | 文字（配对、指令、转发）与语音代码已上线；桥接账号当前被 QQ 风控（错误码 168），需要在手机 QQ 上恢复后再登录 |
+| Telegram | 文字与语音代码已上线；尚未在后台配置账号 |
+| 真实通话 | 来电桥接与外呼的代码已完成；按 D12，每次对外拨号都需用户单独批准，体系测试（S1–S7）尚未执行 |
+
+### 功能一览
+
+```mermaid
+mindmap
+  root((SIP2IM))
+    短信
+      后台收发与会话
+      每张 SIM 按序发送并限速
+      收信转发到 QQ / Telegram
+      私聊指令代发
+      结果未知不重发
+    通话
+      来电：平台用户接听后才接通
+      外呼：先呼你，再拨出
+      20 ms PCM 双向桥接
+      语音平台二选一
+    平台
+      QQ：NapCat + KoishiRTC
+      Telegram：Telethon + NTgCalls
+      后台配置账号与扫码登录
+      心跳、掉线原因与提醒条
+    设备
+      v2 绑定码与二维码
+      Shizuku 自动补授权限
+      SIM 与能力探测
+    运维
+      只保留五类记录
+      服务不写日志
+      用户级 systemd 自动重启
+```
+
+| 模块 | 能力 | 边界 |
 | --- | --- | --- |
-| Android 与设备管理 | v2 手动绑定、扫码仅预填、原尝试恢复和显式本机退役；前台连接、[开机启动读回](docs/USAGE.md#android-boot-start-readback)、重连、当前绑定的页面语言、类型化命令与持久队列、按需权限、SIM 状态与订阅变化、可选号码权限、Shizuku 本机授权、网络／电量／后台限制／[退出记录](docs/USAGE.md#android-exit-history)及短信／通话前提的只读诊断。后台可签发、查看和取消绑定码以及撤销设备。 | 无证据的字段保留未知；扫码需确认，仅可退役符合条件的旧记录，不替代服务器撤销，不迁移旧队列。 |
-| 短信 | 管理后台收发、按原会话直达及历史；Core 按设备限量、同 SIM 保序和限速；Android 按原任务保存分段发送结果，可为之后的任务单独启用运营商投递报告；入站落盘后可选[受限启动](docs/USAGE.md#android-inbound-sms-wake)，默认关闭。 | 没有同事件卡身份证据时入站 SIM 保持未知；无合格独立投递证据不标「已送达」。超时或不明结果不重发。 |
-| Web / Core | 设备、短信、通话摘要和分腿事件、渠道能力读回、告警（含开放数量徽标）、设置和审计页；单库单 Core、窄屏折叠导航；设备状态与设置读回、条件设置保存反馈、设置、设备改名与撤销、SIM 管理的事务审计；提交后刷新提示、只读审计筛选与配对历史分页。 | 实时事件提示重新查询，不是持久结果，重连不会重放写入；不是多副本架构。 |
-| 通话与媒体 | 浏览器会话与授权、信令与记录、PCM 传输、抖动缓冲及重采样基础。 | Android 蜂窝电话执行及系统音频链路尚未接通；不提供完整浏览器电话桥接、平台转接或回拨。 |
-| QQ / Telegram | 本地 IPC、账号恢复、Telegram Linux 持久会话；私聊配对、单条短信指令、入站短信转发及告警通知均可分别启用。 | 各项默认关闭。无 QQ 正式后端、通用平台收发、电话或媒体。 |
-| 演示 | 使用同一个 Web 前端、合成 API 和进程内数据。 | 不连接 Android、PostgreSQL、运营商或平台账号；截图与录像只覆盖演示行为。 |
+| 短信 | 后台收发与会话；每张 SIM 按顺序发送并限速；收到的短信转发给已配对的 QQ / Telegram 用户；配对用户可在私聊中用指令让手机代发，并收到最终结果 | 结果不明时一律不重发，避免重复短信；只有开启投递报告才显示“已送达” |
+| 通话 | 来电时先在语音平台呼叫配对用户，对方真正接听后才接起蜂窝电话；外呼时先呼叫用户，接听后再用默认 SIM 拨出；双方声音以 20 ms PCM 帧互相转发 | 一次只处理一通电话；平台不可用时不接管，来电照常在手机上响；紧急号码不会拨出 |
+| QQ | NapCat（OneBot）收发私聊；KoishiRTC 桥接 QQ 语音；后台扫码登录、刷新二维码；心跳每 10 秒检查在线状态，掉线或被拒绝登录时显示 QQ 给出的原因 | QQ 账号可能被风控；建议用专用小号并固定登录在一台手机上 |
+| Telegram | Telethon 收发私聊；NTgCalls 私聊语音；后台填写 API ID / Hash 与手机号后登录 | 需要专用账号；会话文件保存在服务器 `secrets/` 中 |
+| 设备 | 绑定码与二维码绑定；前台服务常驻；Shizuku 每 5 分钟检查并只补缺失的权限与系统开关；SIM、短信与通话能力探测 | 设备重启后需手动启动 Shizuku（D14） |
+| 后台 | 设备、短信、通话记录、平台通道、平台账号配置、设置；每页顶部显示平台掉线提醒 | 单库单 Core，不是多副本架构 |
 
-> 本开发阶段先修改源码与说明，不执行测试、构建或后续验证。已有[验证记录](docs/VERIFICATION.md)仅覆盖相应历史源码，不代表当前在改的部分。
+### 系统架构
 
-### 快速演示
+管理员通过 Cloudflare 访问服务器上的 nginx，nginx 把 `/api` 与 `/ws` 转给 Core。Android 网关通过同一入口的 `/ws/device` 上报状态与事件，并在通话时通过 `/ws/media` 传输音频。Core 把业务记录保存在 PostgreSQL 中，并通过本地 IPC 指挥 QQ 与 Telegram 两个适配器。
 
-准备好本地 Web 依赖，从仓库根目录构建并启动。演示使用同源 API，构建环境和 Web 本地配置中的 `VITE_API_BASE` 应留空。
+- 交互版：[docs/diagrams/architecture.html](docs/diagrams/architecture.html)（下载后用浏览器打开，可缩放、查看路径与源码位置）
+- 图源：[architecture.archify.json](docs/diagrams/architecture.archify.json)
+
+### 部署拓扑
+
+服务器上的每个组件都是 `~/sip2im` 下的一个用户级 systemd 服务。除 nginx 外全部只监听 127.0.0.1，服务全部设为 `Restart=always` 与 `LogLevelMax=emerg`。
+
+![部署拓扑：服务器上的 sip2im 用户级服务、端口与外部平台](docs/diagrams/deployment.png)
+
+| 服务 | 作用 | 端口 |
+| --- | --- | --- |
+| `sip2im-postgres` | 数据库 | 127.0.0.1:47861 |
+| `sip2im-core` | 管理 API、设备会话、任务调度、通话编排 | 127.0.0.1:47862 |
+| `sip2im-web` | nginx：静态后台 + 反代 | 47863（局域网） |
+| `sip2im-napcat` | 官方 Linux QQ 3.2.35 + NapCat + KoishiRTC 桥 | 47864 WebUI · 47865 OneBot · 47867 语音桥 |
+| `sip2im-adapter-qq` | QQ 适配器 | 47866 事件 |
+| `sip2im-qq-avhost` · `sip2im-qq-pulse` | QQ 语音的 AVSDK 宿主与私有 PulseAudio | 47868 |
+| `sip2im-adapter-telegram` | Telegram 适配器 | 本地 IPC |
+| `sip2im-qq-logclean.timer` | 每 5 分钟删除 QQ 自带的诊断日志 | — |
+
+可在 draw.io 中编辑的图源：[deployment.drawio](docs/diagrams/deployment.drawio)。
+
+### 核心流程
+
+#### QQ / Telegram 私聊发短信
+
+```mermaid
+flowchart LR
+    A["配对用户私聊：<br/>短信 13800000000 你好"] --> B{"是已配对用户?"}
+    B -- 否 --> X["忽略（配对码除外）"]
+    B -- 是 --> C{"能识别的指令?"}
+    C -- 否 --> H["回复可用指令"]
+    C -- 是 --> D{"号码有效、SIM 可用?"}
+    D -- 否 --> R["回复：未获受理及原因"]
+    D -- 是 --> E["Core 建立短信任务<br/>回复：已排队"]
+    E --> F["设备在线后下发到手机"]
+    F --> G{"手机回报结果"}
+    G -- 已发出 / 已送达 --> OK["回复：短信已发出"]
+    G -- 失败 --> NG["回复：失败原因，未重发"]
+    G -- 不明 --> UK["回复：结果未知，未重发"]
+```
+
+#### 短信任务状态
+
+![短信任务状态：已排队、已下发、设备已受理、已发出、已送达，以及失败与结果未知](docs/diagrams/sms-task.png)
+
+交互版：[sms-task.html](docs/diagrams/sms-task.html) · 图源：[sms-task.archify.json](docs/diagrams/sms-task.archify.json)
+
+#### 来电桥接
+
+![来电桥接时序：蜂窝来电先呼叫平台用户，接听后才接通并双向转发音频](docs/diagrams/inbound-call.png)
+
+交互版：[inbound-call.html](docs/diagrams/inbound-call.html) · 图源：[inbound-call.archify.json](docs/diagrams/inbound-call.archify.json)
+
+#### 外呼
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as 配对用户（QQ / TG）
+    participant A as 语音适配器
+    participant C as Core
+    participant P as Android 网关
+    participant T as 被叫号码
+    U->>A: 私聊“拨打 13800000000”
+    A->>C: 平台消息
+    C->>A: call.dial（先呼叫用户，30 秒）
+    A->>U: 平台来电
+    U-->>A: 接听
+    A-->>C: call.state connected
+    C->>P: call.dial（默认设备、默认 SIM）
+    P->>T: 蜂窝外呼（回铃音经桥接传给用户）
+    T-->>P: 接听
+    P-->>C: call.state active
+    C-)A: 20 ms PCM 双向转发
+    Note over U,T: 任一方挂断，Core 结束另一方
+```
+
+### 记录与隐私
+
+按决议 D03 / D08，系统**只保留五类记录**：来电记录、去电记录、通话记录、收信记录、发信记录。操作审计、告警历史、配对历史、平台消息存档、通知投递台账等一律不保留：Core 每 10 秒清理过期的运行状态，服务端不写运行日志，QQ 自带的诊断日志每 5 分钟删除一次。
+
+- 平台账号的机密字段（Telegram API Hash 等）只写不读，保存在服务器的 `secrets/` 中（权限 0600）。
+- 网关手机目前通过明文 HTTP 接入（已知风险，见 [风险表](docs/20261130迭代/08-进度变更控制与风险.md#3-风险)）；后台建议通过 HTTPS 访问。
+- 不要把真实凭据、会话文件、短信正文、号码或二维码提交到仓库。
+
+### 快速开始
+
+#### 先看界面：合成演示
+
+不需要数据库或手机：
 
 ```sh
 npm --prefix web run build --workspaces=false
 node tools/demo/server.mjs
 ```
 
-访问 [127.0.0.1:41730](http://127.0.0.1:41730/)，使用公开演示凭据 `demo / demo`。在仪表盘查看合成设备状态，在告警页浏览历史，再返回最新页，查看设备离线记录并确认一条合成渠道告警，在设备页查看绑定记录并取消一条未使用的演示绑定码，在短信页查阅历史或向虚构号码 `+1 202 555 0111` 提交模拟短信。记录保存在内存中，重启恢复初始数据。Ctrl+C 停止。需要更换回环端口时添加 `--port 41731`。界面上的演示标识对应模拟结果。[演示入口](tools/demo/server.mjs) · [演示操作说明](tools/demo/README.md)
+打开 [127.0.0.1:41730](http://127.0.0.1:41730/)，用演示账号 `demo / demo` 登录。演示数据全部为合成数据，保存在内存中，重启后恢复初始状态。[演示说明](tools/demo/README.md)
 
-**演示录屏** · 使用本机 Chrome 捕获仪表盘、告警翻页、渠道告警确认与审计核对、设备离线告警、取消未使用的绑定码和发送模拟短信的过程。画面中的设备、号码和状态均为合成数据。
+![合成演示：仪表盘、告警、绑定码与模拟短信](docs/media/walkthrough.gif)
 
-[仪表盘截图](docs/media/dashboard.png) · [告警历史截图](docs/media/alerts-history.png) · [告警确认截图](docs/media/alerts.png) · [绑定取消截图](docs/media/bindings.png) · [模拟短信截图](docs/media/sms.png) · [MP4 视频](docs/media/walkthrough.mp4) · [GIF 动图](docs/media/walkthrough.gif)
+#### 部署到服务器
 
-![合成演示动图，依次展示仪表盘、告警翻页与确认、绑定码取消和发送模拟短信](docs/media/walkthrough.gif)
+| 步骤 | 说明 |
+| --- | --- |
+| 1. 构建 | 依次构建 `packages/protocol`、`core`、`web`（见 [开发与测试](#开发与测试)） |
+| 2. 打包与安装 | `npm run release:pack -- --version 0.1.0` 生成归档；安装与服务模板见 [deploy/README.md](deploy/README.md) |
+| 3. 配置 | 按 [配置结构](docs/USAGE.md#shared-configuration-example) 编写私有 TOML；运行 `migrate` 与 `admin:create`（见 [CLI](docs/USAGE.md#shared-cli-commands)） |
+| 4. QQ 组件 | `deploy/napcat-build.sh` 从源码构建 NapCat，`deploy/qq-setup.sh` 安装官方 QQ、KoishiRTC 与服务单元；网络慢时可使用 HTTP 代理 |
+| 5. 运维 | 端口、服务清单、自动重启和日志清理见 [部署与运维](docs/20261130迭代/07-部署与运维.md) |
+| 6. 平台账号 | 在后台 **平台通道 → 平台账号配置** 填写；QQ 扫码登录，Telegram 输入验证码 |
 
-### 架构与目录
+> 注意：重新运行 `qq-setup.sh` 会替换 `~/sip2im/qq`，而 NapCat 的配置就保存在这个目录里。
 
-Android 通过 `/api/device/bind-v2` 申请设备身份，随后使用 `/ws/device` 上报状态、短信和事件。管理 Web 经 `/api` 读取及写入，经 `/ws/admin` 接收刷新提示。Core 用 PostgreSQL 保存身份、任务、事件与审计；`/ws/media` 与平台本地 IPC 是单独的边界，不会因为管理接口可用而自动具备通话能力。
+### 手机准备（Android / MIUI / HyperOS）
+
+| 项目 | 做法 |
+| --- | --- |
+| 系统要求 | Android 13 及以上（通话音频截取需要 API 33） |
+| Shizuku | 安装并启动 Shizuku，授权给“语音网关”。之后网关每 5 分钟自动检查并补齐短信、电话、通知权限，以及伴侣通话、省电白名单和读取 SIM 信息等设置，只补缺失的项 |
+| 绑定 | 后台 **设备 → 绑定码** 签发绑定码，手机扫码或手动输入服务器地址与绑定码 |
+| 发送短信不弹窗 | 小米系统会对第三方应用发短信逐条弹窗确认。在开发者选项中关闭 **“启用系统优化”**（MIUI 上叫“启用 MIUI 优化”），并在 **手机管家 → 应用管理 → 语音网关 → 权限** 中把短信设为“始终允许” |
+| 常驻后台 | 允许自启动、省电策略设为“无限制”；修改应用权限后系统会关闭网关，需要手动重新打开一次 |
+| 设备重启后 | 手动启动 Shizuku，再打开网关（D14） |
+
+### QQ 与 Telegram 指令
+
+先在后台 **平台通道** 生成配对码，再用你自己的 QQ / Telegram 私聊桥接账号，发送这串 8 位数字完成配对。之后可以用这些指令：
+
+| 指令 | 作用 |
+| --- | --- |
+| `短信 号码 内容`（也可写 `发送` / `发短信`） | 用默认 SIM 代发短信；先回复“已排队”，再回复最终结果 |
+| `短信 本机号码/对方号码 内容` | 指定用哪张卡发送 |
+| `拨打 号码`（也可写 `打电话` / `电话` / `call`） | 先在平台上呼叫你，接听后再用手机拨出并桥接（需把该平台设为语音平台） |
+| 其他内容 | 回复可用指令列表 |
+
+手机收到短信时，会以“【短信】来自 号码（设备名）”的形式转发给你；漏接的来电也会提醒。
+
+### 常见问题
+
+| 现象 | 原因与处理 |
+| --- | --- |
+| QQ 发了指令没有任何回复 | 桥接账号可能已掉线，后台顶部会显示提醒和原因。若显示 **“QQ 拒绝登录……安全风险（错误码 168）”**，需要在最新版手机 QQ 上按提示恢复账号，再在后台重新扫码 |
+| 二维码扫了没反应或已过期 | 点 **“刷新二维码”** 获取新码；扫码后要在手机上点“确认登录” |
+| QQ 回复“结果未知，为避免重复未重发” | 手机可能弹出了“是否允许发送短信”的确认框，见上面的 [手机准备](#手机准备android--miui--hyperos) |
+| 后台显示无 SIM，或短信能力“不支持” | 小米系统的“读取 SIM 卡信息”开关被关闭；网关会在 5 分钟内自动打开，也可以重新打开网关应用 |
+| 收不到短信转发 | 检查后台 **设置** 里的短信转发是否开启、是否已配对；网关会自动补授接收短信权限 |
+| 设备离线 | 网关应用被系统关闭了：打开一次“语音网关”；如果手机重启过，先启动 Shizuku |
+
+更详细的恢复步骤见 [使用与运维手册](docs/USAGE.md) 与 [平台登录恢复](docs/platform-login-recovery.md)。
+
+### 路线图
+
+图中已完成部分的时间取自提交记录；带“预计”的项目是计划估计，不是承诺。
+
+```mermaid
+gantt
+    title SIP2IM 20261130 迭代
+    dateFormat YYYY-MM-DD HH:mm
+    axisFormat %m-%d %H:%M
+    section I0 基线
+        关闭日志 修复编译与探针        :done, i0, 2026-11-30 14:00, 2h
+    section I1 记录收敛
+        只保留五类记录（迁移 0029-0031） :done, i1, 2026-11-30 16:00, 90m
+    section I2 设备接入
+        公网二维码与绑定恢复          :done, i2, 2026-11-30 16:30, 60m
+        服务器部署上线               :milestone, m1, 2026-11-30 17:20, 0m
+    section I3 账号后台
+        后台配置平台账号              :done, i3, 2026-11-30 17:00, 40m
+    section I4-I6 语音与平台
+        Android 伴侣通话与音频桥       :done, i4, 2026-11-30 17:00, 60m
+        Telegram 语音与来电编排        :done, i5, after i4, 15m
+        外呼与通话记录                :done, i5b, after i5, 10m
+        QQ 文字（配对 指令 转发）       :done, i6, 2026-11-30 18:20, 30m
+        QQ 语音重新选型与部署          :done, i6v, 2026-11-30 19:15, 4h
+        QQ 配对成功                   :milestone, m2, 2026-11-30 23:27, 0m
+    section 稳定化
+        短信收发与 QQ 可见性修复        :done, st, 2026-12-01 00:00, 210m
+    section I7 编排与体系测试（预计）
+        恢复 QQ 账号并重新登录         :crit, a1, 2026-12-01 09:00, 1d
+        配置 Telegram 账号            :a2, 2026-12-01 09:00, 1d
+        真实短信发送确认               :crit, a3, after a1, 4h
+        S1-S7 拨号批准与执行           :crit, a4, after a3, 1d
+        I7 验收                      :milestone, m3, after a4, 0m
+```
+
+**关键路径**：恢复 QQ 账号 → 重新登录 → 真实短信发送确认 → 拨号清单批准 → S1–S7 体系测试。
+
+**风险**：QQ 账号风控会直接卡住关键路径（建议同时配置 Telegram 作为备用语音平台）；真实通话中可能出现上行注入听不到或混入本机麦克风；经 Cloudflare 中转可能增加通话时延。完整风险表见 [进度、变更控制与风险](docs/20261130迭代/08-进度变更控制与风险.md)。
+
+### 目录结构
 
 | 目录 | 用途 |
 | --- | --- |
-| [Android 应用](android/) | Kotlin 前台服务、绑定、SIM/SMS 观察和本地 SQLite 队列。 |
-| [Core](core/) · [数据库迁移](core/migrations/) | Fastify 管理 API、设备会话、任务调度、媒体与数据库；启动前迁移与对账。 |
-| [Web](web/) | React 管理后台。静态入口单独提供，在同源下将 `/api` 与 `/ws` 转发给 Core。 |
-| [共享协议](packages/protocol/) | TypeScript 信封、管理 DTO、IPC 和媒体格式；Android 有对应 Kotlin 模块。 |
-| [QQ](adapters/qq/) · [Telegram](adapters/telegram/) | 独立适配器进程，使用本地 IPC；默认不启动平台能力。 |
-| [工具](tools/) | 合成演示、纯软件协议模拟器、音频诊断基础、Shizuku 自启和隔离打包入口。 |
+| [android/](android/) | Kotlin 网关应用：前台服务、绑定、SIM 与短信观察、伴侣 InCallService、Shizuku 用户服务（权限维护与通话音频）、本地 SQLite 队列 |
+| [core/](core/) · [core/migrations/](core/migrations/) | Fastify 管理 API、设备会话、短信调度、通话编排、媒体与保留期清理；启动前执行数据库迁移 |
+| [web/](web/) | React 管理后台 |
+| [packages/protocol/](packages/protocol/) | 共享协议：设备信封、后台 DTO、适配器 IPC 与媒体帧格式 |
+| [adapters/qq/](adapters/qq/) | QQ 适配器（Node）：NapCat 登录与消息、KoishiRTC 语音 |
+| [adapters/telegram/](adapters/telegram/) | Telegram 适配器（Python）：Telethon 消息与 NTgCalls 语音 |
+| [deploy/](deploy/) | 发布、安装脚本，NapCat 构建与 QQ 组件安装，服务模板 |
+| [tools/](tools/) | 合成演示、设备模拟器、音频诊断、离线检查与打包 |
+| [docs/](docs/) | 需求、设计、迭代计划、使用手册与图表（[docs/diagrams/](docs/diagrams/)） |
 
-### 准备与启动
+### 开发与测试
 
-使用原生工具。推荐 Node.js 22（服务端声明范围为 20.19 到 22）、Python 3.10+（适配器与工具）、JDK 17 / Android SDK Platform 35 / 兼容 AGP 的 Gradle 8.x（Android）。Core 使用直连的专用 PostgreSQL；一个数据库只运行一个 Core，不使用事务池代理。离线安装需要预置的锁定依赖，不安装模拟器或虚拟化环境。
-
-1. 只想了解界面时走[快速演示](#快速演示)，不必配置数据库或设备。
-2. 需要隔离服务时，按[构建命令](docs/USAGE.md#native-builds-and-checks)用各包的锁文件准备依赖，先构建共享协议，再构建 Core 和 Web。
-3. 用[配置结构](docs/USAGE.md#shared-configuration-example)创建不入库的私有 TOML。保留回环监听和默认关闭的适配器、探测、异常短信托管；用独立数据库和专用角色。
-4. 按 [CLI 与启动顺序](docs/USAGE.md#shared-cli-commands)设置配置与迁移路径，在隔离库使用 `migrate` 和交互式 `admin:create`，再启动单个 Core。退出后确认原进程与锁已释放才替换。
-5. 让外置静态入口提供 Web 文件和 SPA 回退，将 `/api` 与 `/ws` 转给同一 Core，并保留 WebSocket 升级。当前 Android 绑定走明文 HTTP，仅用于受控、隔离范围；不要将其暴露在不可信网络。
-
-### 确认与恢复
-
-Android 本机退役与 Core 撤销是两件事。确认退役后，旧队列保留、不迁移；仍须用新码明确确认绑定。见[退役与换绑](docs/USAGE.md#android-local-retirement)。
-
-Telegram 文本配对默认关闭。只有私有配置明确启用适配器和 `text_enabled`、Linux 私有同用户 IPC、已保存的持久会话与当前配置的账号一致、且适配器报告 `scopedText: 1` 时，后台才允许签发。单纯连上 IPC 或显示「已登录」不授予文本能力。只接纳账号本人收到的非转发私聊配对命令；配对本身不开放通用消息、短信转发、告警或语音。 详见[隔离配置与操作说明](docs/USAGE.md#telegram-text-pairing--telegram-文本配对)。
-
-**Telegram 私聊发短信**另有 `sms_commands_enabled` 开关，默认关闭。仅当前已配对用户能用 `短信 目标号码 内容` 或 `短信 发卡号码/目标号码 内容` 创建一条任务，目标限受支持的中国大陆／香港完整号码。后台可按请求编号查看原任务；三语答复区分排队、发送、运营商投递和未知。此功能不转发手机收到的短信。详见[配置与使用](docs/USAGE.md#telegram-private-sms-commands)。
-
-**Telegram 通知**另有两个默认关闭的开关：`sms_forward_enabled` 转发合格新短信全文，`alert_push_enabled` 推送选定告警及后续提醒。短信还需管理端重新授权；旧短信和异常托管短信不转发。通知只发往原配对，结果未知不重发。详见[配置与状态说明](docs/USAGE.md#telegram-notifications)。
-
-| 状态 | 含义与处理 |
-| --- | --- |
-| 绑定待确认 | 恢复原尝试和原记录 ID。HTTP 超时、空列表或过期码不证明原写入未发生。 |
-| 设备已连接 / 命令 ACK | 打开套接字不等于完成握手。只有当前连接、原命令和本地截止均匹配的 ACK 才有效；接纳请求不等于完成业务。 |
-| 短信结果未知 | 保留原任务和尝试，查其持久记录；不补发。接收事件的持久 ACK 和后续后台通知是两件事。 |
-| 平台账号操作超时 | 同连接匹配的迟到正 ACK 只为原操作存证。需要读回终态后显式释放，不能靠重连、换号或重复提交解锁。 |
-| 告警已确认 | 表示管理员已确认，不表示故障已恢复或 QQ / Telegram 已收到通知。 |
-
-详细恢复步骤见[使用与运维手册](docs/USAGE.md)和[平台登录恢复](docs/platform-login-recovery.md)。不要把真实凭据、会话文件、短信正文、绑定码、二维码、号码或业务记录放进日志、演示或仓库。
-
-### 开发与发布
-
-[离线 WAV 对比](tools/audio-probe/README.md)分析两份已有文件的电平和相对偏移，不连接网关或设备，不能替代语音验收。
-
-`npm run check:offline` 只打印检查计划；执行单个组件需显式选择。`npm run license:check` 只汇总直接 npm 声明，不替代发布许可核验。见[离线工具说明](tools/README-offline-checks.md)。
-
-在仓库根目录使用项目固定版本和包锁文件。以下是入口示例，不是本阶段已运行的命令：
+使用原生工具链：Node.js 22（服务端支持 20.19–22）、Python 3.10+、JDK 17 + Android SDK 35 + Gradle 8.x。不使用 Docker、WSL 或 Android 模拟器。
 
 ```sh
 npm --prefix packages/protocol run build --workspaces=false
 npm --prefix core run build --workspaces=false
 npm --prefix web run build --workspaces=false
 gradle --offline -p android :app:assembleDebug
+
+npm --prefix core test          # Core（vitest）
+npm --prefix web test           # Web（vitest）
+node --test adapters/qq/test/   # QQ 适配器
 ```
 
-新[原生发布入口](deploy/README.md)为 `npm run release:pack -- --version 0.1.0`，从已建好的 Core／Web／协议产物和白名单源码生成归档及 SHA-256；不执行构建或安装。回环配置及 Core/TG 服务模板只用于隔离场景。旧[隔离打包](docs/partial-core-web-deployment.md)仍可单独使用。Android 需原生 SDK 与 Gradle 缓存，另有[可选本机签名](docs/USAGE.md#android-release-signing)，归档不含签名 APK。实际检查命令见[共用命令](docs/USAGE.md#native-builds-and-checks)和[发布检查清单](docs/RELEASE-CHECKLIST.md)。涉及真实对象、目标部署或推送须另行授权。
+已知的既有测试失败及其原因记录在 [测试与验收](docs/20261130迭代/06-测试与验收.md#3-既有失败清单2026-11-30)。真实短信、拨号与部署须按任务授权执行；按 D12，每次对外拨号都需单独批准。提交前请同步双语 [变更记录](CHANGELOG.md)。
 
 ### 文档导航
 
-| 目标 | 入口 |
+| 目的 | 入口 |
 | --- | --- |
-| 使用、配置与恢复 | [使用与运维手册](docs/USAGE.md) · [平台登录恢复](docs/platform-login-recovery.md) |
-| 开发约束、入口与状态 | [仓库接入](AGENTS.md) · [贡献指南](CONTRIBUTING.md) · [实现说明](docs/IMPLEMENTATION.md) · [推进看板](docs/开发约束文档/15-推进看板.md) |
-| 历史需求与代码缺项 | [开发缺项台账](docs/DEVELOPMENT-STATUS.md) · [原需求规格](docs/01-需求规格说明.md) · [原任务目录](docs/开发约束文档/14-TODO总表.md)；历史 TODO 标签不是当前功能状态。 |
-| 变更、历史证据与交付 | [双语变更记录](CHANGELOG.md) · [历史验证记录](docs/VERIFICATION.md) · [发布检查清单](docs/RELEASE-CHECKLIST.md) |
+| 决议与本轮迭代 | [冲突解决文档](docs/20261130冲突解决文档.md) · [迭代索引](docs/20261130迭代/00-索引.md) · [开发路径](docs/20261130迭代/04-开发路径.md) · [进度台账](docs/20261130迭代/08-进度变更控制与风险.md) |
+| 使用与运维 | [使用与运维手册](docs/USAGE.md) · [部署与运维](docs/20261130迭代/07-部署与运维.md) · [平台登录恢复](docs/platform-login-recovery.md) |
+| 开发 | [仓库接入](AGENTS.md) · [贡献指南](CONTRIBUTING.md) · [实现说明](docs/IMPLEMENTATION.md) · [接口与数据变更](docs/20261130迭代/05-接口与数据变更.md) |
+| 测试与发布 | [测试与验收](docs/20261130迭代/06-测试与验收.md) · [发布检查清单](docs/RELEASE-CHECKLIST.md) · [变更记录](CHANGELOG.md) |
+| 图表 | [docs/diagrams/](docs/diagrams/)：系统总览、部署拓扑（draw.io）、来电时序、短信状态 |
 
 ## English
 
-> The latest project decisions are recorded in [the 20261130 resolution charter](docs/20261130冲突解决文档.md). Decisions describe goals, not implemented or verified capabilities.
+Turn an Android phone with a SIM card into an **SMS and phone gateway you control**. Send and receive SMS from a web console. Forward incoming SMS to your QQ or Telegram. Send a private command on QQ / Telegram to make the phone send an SMS or place a call. When someone calls the phone, you are rung on QQ / Telegram first; the cellular call is answered only after you pick up, and audio is relayed both ways. The project does not use SIP and needs no external hardware.
 
-Connect Android devices to a self-managed console for device and SIM status, SMS, and operation records. The repository also has foundations for call control, media, and QQ / Telegram integration. **It is not yet a working cellular voice bridge or general-purpose platform messaging gateway.** The project does not use SIP.
+> Decisions are in the [20261130 resolution charter](docs/20261130冲突解决文档.md); the current iteration's plan, progress and risks are in the [20261130 iteration folder](docs/20261130迭代/00-索引.md). The “status” below follows the [progress ledger](docs/20261130迭代/08-进度变更控制与风险.md).
 
-[Capability matrix](#capability-matrix) · [Quick demo](#quick-demo) · [Architecture and layout](#architecture-and-layout) · [Setup and startup](#setup-and-startup) · [Acknowledgement and recovery](#acknowledgement-and-recovery) · [Development and release](#development-and-release) · [Documentation map](#documentation-map)
+**Contents**: [Status](#status) · [Features](#features) · [Architecture](#architecture) · [Deployment topology](#deployment-topology) · [Core flows](#core-flows) · [Records and privacy](#records-and-privacy) · [Getting started](#getting-started) · [Phone setup](#phone-setup-android--miui--hyperos) · [QQ and Telegram commands](#qq-and-telegram-commands) · [Troubleshooting](#troubleshooting) · [Roadmap](#roadmap) · [Repository layout](#repository-layout) · [Development and testing](#development-and-testing) · [Documentation map](#documentation-map)
 
-### Capability matrix
+### Status
 
-| Module | Connected in source | Current boundary |
+As of 2026-12-01:
+
+| Area | Status |
+| --- | --- |
+| Deployment | Core, Web, PostgreSQL and both platform adapters run on the server behind `sip.mwm.mom` (Cloudflare proxy); the gateway phone is bound and online |
+| Receiving SMS | Verified: incoming SMS reach the console and are forwarded to the paired QQ user |
+| Sending SMS | Code and device permissions are ready; a real send is pending confirmation that MIUI / HyperOS no longer asks for per-message approval |
+| QQ | Text (pairing, commands, forwarding) and voice are deployed; the bridge account is currently restricted by QQ risk control (error 168) and must be recovered in mobile QQ before signing in again |
+| Telegram | Text and voice are deployed; no account is configured in the console yet |
+| Real calls | Inbound bridging and outbound calls are implemented; per D12 every outbound dial needs separate approval, and the system tests (S1–S7) have not run |
+
+### Features
+
+```mermaid
+mindmap
+  root((SIP2IM))
+    SMS
+      Console send and receive
+      Ordered, rate-limited per SIM
+      Forward to QQ / Telegram
+      Send by private command
+      Unknown results never resent
+    Calls
+      Inbound: answered after you pick up
+      Outbound: rings you, then dials
+      20 ms PCM relay both ways
+      One voice platform at a time
+    Platforms
+      QQ: NapCat + KoishiRTC
+      Telegram: Telethon + NTgCalls
+      Accounts and QR sign-in in the console
+      Heartbeat, offline reasons, banner
+    Device
+      v2 binding codes and QR
+      Shizuku repairs permissions
+      SIM and capability probes
+    Operations
+      Five record kinds only
+      No service logs
+      User systemd units, auto restart
+```
+
+| Module | Capability | Limits |
 | --- | --- | --- |
-| Android and devices | Manual v2 binding, QR-link prefill, recovery of the same attempt and explicit local retirement; foreground connection, [boot-start readback](docs/USAGE.md#android-boot-start-readback), reconnect, binding-scoped screen locale, typed commands, durable queues, user-requested permissions, SIM observations and change hints, optional number access, local Shizuku permission status, read-only power-policy and [exit-history](docs/USAGE.md#android-exit-history) diagnostics, and read-only SMS and call prerequisite probes. The console manages binding codes and revocation. | Unobservable fields remain unknown. Prefill requires confirmation; only eligible old records may be retired, without server revocation or queue migration. |
-| SMS | Admin send/receive, direct conversation lookup and history; bounded per-device and ordered, rate-limited per-SIM dispatch; durable per-part sending evidence and opt-in carrier reports for future submissions; [restricted start after durable inbound intake](docs/USAGE.md#android-inbound-sms-wake) is opt-in. | Inbound SIM stays unknown without event-bound card identity. Send acceptance is not carrier delivery. Uncertain attempts are not replayed. |
-| Web and Core | Device, SMS, call summaries and leg-linked events, channel feature readback, alerts with a bounded open-count badge, settings and audit pages; one Core per database and collapsible navigation on compact screens; authoritative readback, conditional settings with commit readback, transaction-bound settings, device rename and revocation, and SIM management audits, post-commit refresh hints and read-only audit filters and pairing history. | Push messages are hints, not durable outcomes. Reconnect refreshes reads without replaying writes. This is not a multi-replica topology. |
-| Calls and media | Browser session reservation and authorization, signaling and records, PCM transport, jitter buffering and resampling foundations. | Android cellular execution and system audio are not connected. There is no complete browser call bridge, platform forwarding or callback. |
-| QQ and Telegram | Local IPC and account recovery; Linux Telegram persistence, optional private pairing, SMS commands, incoming SMS forwarding and alert notifications. | Each feature is off by default. No live QQ backend, general messaging or voice/media. |
-| Demo | The same Web UI using synthetic API data held in process memory. | No handset, PostgreSQL, carrier or platform account. The images and recordings show demo behavior only. |
+| SMS | Console send/receive and threads; ordered, rate-limited sending per SIM; incoming SMS forwarded to the paired QQ / Telegram user; the paired user can make the phone send an SMS by private command and receives the final result | Unknown outcomes are never resent, to avoid duplicate SMS; “delivered” appears only with delivery reports enabled |
+| Calls | Inbound: the paired user is rung on the voice platform and the cellular call is answered only after a real pick-up. Outbound: the user is rung first, then the phone dials with the default SIM. Audio is relayed as 20 ms PCM frames | One call at a time; when the platform is unavailable the call is left to the phone; emergency numbers are never dialed |
+| QQ | NapCat (OneBot) private messages; KoishiRTC bridge for QQ voice; QR sign-in and QR refresh in the console; a 10-second heartbeat shows QQ's own reason when the account goes offline or a login is refused | QQ accounts can be restricted by risk control; use a dedicated account that stays signed in on one phone |
+| Telegram | Telethon private messages; NTgCalls private voice; sign in after entering API ID / hash and phone number in the console | Use a dedicated account; the session file stays in the server's `secrets/` |
+| Device | Binding codes and QR; foreground service; Shizuku checks every 5 minutes and repairs only missing permissions and system switches; SIM, SMS and call capability probes | After a phone reboot, start Shizuku by hand (D14) |
+| Console | Devices, SMS, call records, channels, platform accounts and settings; a banner on every page when a platform account is offline | One Core per database; not a multi-replica design |
 
-> This development pass changes source and documentation without running tests, builds or subsequent validation. The [verification record](docs/VERIFICATION.md) describes its historical source, not the changes currently being authored.
+### Architecture
 
-### Quick demo
+The administrator reaches nginx on the server through Cloudflare; nginx forwards `/api` and `/ws` to Core. The Android gateway reports state and events over `/ws/device` through the same entry and streams call audio over `/ws/media`. Core stores business records in PostgreSQL and drives the QQ and Telegram adapters over local IPC.
 
-Build and start from the repository root with local Web dependencies ready. The demo uses the same-origin API. Leave `VITE_API_BASE` unset in the build environment and local Web configuration.
+The overview image at the top of this page is the same diagram.
+
+- Interactive version: [docs/diagrams/architecture.html](docs/diagrams/architecture.html) (download and open in a browser to zoom, trace paths and see source locations)
+- Source: [architecture.archify.json](docs/diagrams/architecture.archify.json)
+
+### Deployment topology
+
+Each server component is a user-level systemd service under `~/sip2im`. Everything except nginx listens on 127.0.0.1, and every unit uses `Restart=always` and `LogLevelMax=emerg`.
+
+![Deployment topology: sip2im user services, ports and external platforms](docs/diagrams/deployment.png)
+
+| Service | Role | Ports |
+| --- | --- | --- |
+| `sip2im-postgres` | Database | 127.0.0.1:47861 |
+| `sip2im-core` | Admin API, device sessions, dispatch, call orchestration | 127.0.0.1:47862 |
+| `sip2im-web` | nginx: static console + reverse proxy | 47863 (LAN) |
+| `sip2im-napcat` | Official Linux QQ 3.2.35 + NapCat + KoishiRTC bridge | 47864 WebUI · 47865 OneBot · 47867 voice bridge |
+| `sip2im-adapter-qq` | QQ adapter | 47866 events |
+| `sip2im-qq-avhost` · `sip2im-qq-pulse` | AVSDK host and private PulseAudio for QQ voice | 47868 |
+| `sip2im-adapter-telegram` | Telegram adapter | local IPC |
+| `sip2im-qq-logclean.timer` | Deletes QQ's own diagnostic logs every 5 minutes | — |
+
+Editable draw.io source: [deployment.drawio](docs/diagrams/deployment.drawio).
+
+### Core flows
+
+#### Sending SMS from a QQ / Telegram chat
+
+```mermaid
+flowchart LR
+    A["Paired user sends:<br/>sms 13800000000 hello"] --> B{"Paired user?"}
+    B -- no --> X["Ignored (except pairing codes)"]
+    B -- yes --> C{"Known command?"}
+    C -- no --> H["Reply with command list"]
+    C -- yes --> D{"Valid number, SIM available?"}
+    D -- no --> R["Reply: not accepted, with reason"]
+    D -- yes --> E["Core creates SMS task<br/>reply: queued"]
+    E --> F["Dispatched when the phone is online"]
+    F --> G{"Phone reports result"}
+    G -- sent / delivered --> OK["Reply: SMS sent"]
+    G -- failed --> NG["Reply: failure reason, not resent"]
+    G -- unclear --> UK["Reply: outcome unknown, not resent"]
+```
+
+#### SMS task states
+
+![SMS task states: queued, dispatched, accepted, sent, delivered, plus failed and unknown](docs/diagrams/sms-task.png)
+
+Interactive: [sms-task.html](docs/diagrams/sms-task.html) · Source: [sms-task.archify.json](docs/diagrams/sms-task.archify.json). Labels are in Chinese; each state also shows its stored name (`queued`, `dispatched`, …).
+
+#### Inbound call bridge
+
+![Inbound call sequence: the platform user is rung first; the cellular call is answered only after pick-up, then audio is relayed](docs/diagrams/inbound-call.png)
+
+Interactive: [inbound-call.html](docs/diagrams/inbound-call.html) · Source: [inbound-call.archify.json](docs/diagrams/inbound-call.archify.json)
+
+#### Outbound call
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Paired user (QQ / TG)
+    participant A as Voice adapter
+    participant C as Core
+    participant P as Android gateway
+    participant T as Callee
+    U->>A: "call 13800000000"
+    A->>C: platform message
+    C->>A: call.dial (ring the user first, 30 s)
+    A->>U: platform call
+    U-->>A: pick up
+    A-->>C: call.state connected
+    C->>P: call.dial (default device and SIM)
+    P->>T: cellular call (ringback is bridged to the user)
+    T-->>P: answer
+    P-->>C: call.state active
+    C-)A: 20 ms PCM both ways
+    Note over U,T: When either side hangs up, Core ends the other
+```
+
+### Records and privacy
+
+Per decisions D03 / D08 the system keeps **only five record kinds**: incoming calls, outgoing calls, call records, received SMS and sent SMS. Operation audits, alert history, pairing history, platform message archives and notification ledgers are not kept. Core purges expired runtime state every 10 seconds, services write no runtime logs, and QQ's own diagnostic logs are deleted every 5 minutes.
+
+- Secret platform fields (such as the Telegram API hash) are write-only and stored in the server's `secrets/` (mode 0600).
+- The gateway phone currently connects over plain HTTP (a known risk, see the [risk table](docs/20261130迭代/08-进度变更控制与风险.md#3-风险)); use HTTPS for the console.
+- Never commit real credentials, session files, SMS bodies, phone numbers or QR codes.
+
+### Getting started
+
+#### See the console: synthetic demo
+
+No database or phone needed:
 
 ```sh
 npm --prefix web run build --workspaces=false
 node tools/demo/server.mjs
 ```
 
-Open [127.0.0.1:41730](http://127.0.0.1:41730/) and sign in with the public demo credentials `demo / demo`. Check the synthetic device status on Dashboard, browse alert history, then return to Latest and acknowledge a synthetic channel warning in Alerts, review and cancel an unused code under Devices → Binding records, and review history or submit a simulated message to fictional number `+1 202 555 0111` on Messages. Records live in memory and reset on restart. Stop with Ctrl+C. Use `--port 41731` to select a different loopback port. The banner identifies simulated results. [Demo entry point](tools/demo/server.mjs) · [Demo walkthrough](tools/demo/README.md)
+Open [127.0.0.1:41730](http://127.0.0.1:41730/) and sign in with `demo / demo`. All data is synthetic, kept in memory and reset on restart. [Demo walkthrough](tools/demo/README.md)
 
-**Recorded walkthrough.** Native Chrome captured the dashboard, alert history paging, acknowledgement of a channel warning alongside an open device warning, audit readback, cancellation of an unused binding code and a simulated SMS send. All displayed devices, numbers and states are synthetic.
+#### Deploy to a server
 
-[Dashboard screenshot](docs/media/dashboard.png) · [Alert history screenshot](docs/media/alerts-history.png) · [Alert acknowledgement screenshot](docs/media/alerts.png) · [Binding cancellation screenshot](docs/media/bindings.png) · [Simulated SMS screenshot](docs/media/sms.png) · [MP4 video](docs/media/walkthrough.mp4) · [Animated GIF](docs/media/walkthrough.gif)
+| Step | Notes |
+| --- | --- |
+| 1. Build | Build `packages/protocol`, then `core` and `web` (see [Development and testing](#development-and-testing)) |
+| 2. Package and install | `npm run release:pack -- --version 0.1.0` produces the archive; install steps and unit templates are in [deploy/README.md](deploy/README.md) |
+| 3. Configure | Write a private TOML from the [configuration schema](docs/USAGE.md#shared-configuration-example); run `migrate` and `admin:create` (see [CLI](docs/USAGE.md#shared-cli-commands)) |
+| 4. QQ components | `deploy/napcat-build.sh` builds NapCat from source; `deploy/qq-setup.sh` installs official QQ, KoishiRTC and the units; an HTTP proxy can be used for slow downloads |
+| 5. Operations | Ports, units, auto restart and log cleanup: [deployment and operations](docs/20261130迭代/07-部署与运维.md) |
+| 6. Platform accounts | Fill them in under **Channels → Platform accounts**; scan a QR code for QQ, enter the login code for Telegram |
 
-![Synthetic walkthrough showing the dashboard, alert history paging and acknowledgement, binding-code cancellation and a simulated SMS send](docs/media/walkthrough.gif)
+> Note: rerunning `qq-setup.sh` replaces `~/sip2im/qq`, which also holds NapCat's configuration.
 
-### Architecture and layout
+### Phone setup (Android / MIUI / HyperOS)
 
-Android requests a device identity via `/api/device/bind-v2` and reports state, SMS and events over `/ws/device`. Web reads and writes `/api` and receives refresh hints over `/ws/admin`. Core maintains identity, tasks, events and audits in PostgreSQL. `/ws/media` and local platform IPC are separate boundaries: a working admin API does not enable voice.
+| Item | What to do |
+| --- | --- |
+| Requirement | Android 13 or later (call-audio capture needs API 33) |
+| Shizuku | Install and start Shizuku and authorize the gateway. The gateway then checks every 5 minutes and restores only what is missing: SMS, phone and notification permissions, the call-companion setting, the battery whitelist and the SIM-info switch |
+| Binding | Issue a code under **Devices → Binding codes**; scan it on the phone or type the server address and code |
+| SMS without pop-ups | Xiaomi systems ask for approval before every SMS sent by a third-party app. In Developer options turn off **“Enable system optimization”** (“MIUI optimization” on MIUI), and under **Security → Apps → Gateway → Permissions** set SMS to “Always allow” |
+| Stay running | Allow autostart and set battery saver to “No restrictions”. Changing app permissions makes the system stop the gateway; open it once afterwards |
+| After a reboot | Start Shizuku by hand, then open the gateway (D14) |
+
+### QQ and Telegram commands
+
+Generate a pairing code under **Channels**, then send those 8 digits from your own QQ / Telegram account to the bridge account in a private chat. After pairing:
+
+| Command | Effect |
+| --- | --- |
+| `短信 number text` (or `发送` / `发短信` / `sms`) | Send an SMS from the default SIM; replies “queued” first, then the final result |
+| `短信 own-number/destination text` | Choose which SIM sends |
+| `拨打 number` (or `打电话` / `电话` / `call`) | Rings you on the platform first, then dials from the phone and bridges the call (that platform must be the voice platform) |
+| Anything else | Replies with the command list |
+
+Incoming SMS arrive as “【短信】来自 number (device)”; missed calls are reported too.
+
+### Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| No reply to a QQ command | The bridge account may be offline; the console banner shows the reason. If it says **“QQ 拒绝登录……安全风险（错误码 168）”**, recover the account in the latest mobile QQ, then scan a new code in the console |
+| QR scan does nothing or the code expired | Click **Refresh QR code**; after scanning, confirm the login on the phone |
+| QQ replies “outcome unknown, not resent” | The phone probably showed a “allow sending SMS?” prompt; see [Phone setup](#phone-setup-android--miui--hyperos) |
+| No SIM, or SMS capability “unsupported” | Xiaomi's “read SIM info” switch was turned off; the gateway turns it back on within 5 minutes, or reopen the app |
+| Incoming SMS not forwarded | Check that SMS forwarding is on under **Settings** and that pairing exists; the gateway re-grants the receive permission automatically |
+| Device offline | The system stopped the gateway: open it once; after a reboot start Shizuku first |
+
+See [Usage and operations](docs/USAGE.md) and [Platform login recovery](docs/platform-login-recovery.md) for detailed recovery.
+
+### Roadmap
+
+Completed bars use commit times; items marked “planned” are estimates, not commitments.
+
+```mermaid
+gantt
+    title SIP2IM 20261130 iteration
+    dateFormat YYYY-MM-DD HH:mm
+    axisFormat %m-%d %H:%M
+    section I0 Baseline
+        Logs off, build and probe fixes   :done, e0, 2026-11-30 14:00, 2h
+    section I1 Records
+        Five record kinds (migrations 0029-0031) :done, e1, 2026-11-30 16:00, 90m
+    section I2 Device access
+        Public QR and binding recovery     :done, e2, 2026-11-30 16:30, 60m
+        Server deployment                  :milestone, n1, 2026-11-30 17:20, 0m
+    section I3 Accounts
+        Platform accounts in the console   :done, e3, 2026-11-30 17:00, 40m
+    section I4-I6 Voice and platforms
+        Android companion and audio bridge :done, e4, 2026-11-30 17:00, 60m
+        Telegram voice and inbound bridge  :done, e5, after e4, 15m
+        Outbound calls and records         :done, e5b, after e5, 10m
+        QQ text (pairing, commands, forwarding) :done, e6, 2026-11-30 18:20, 30m
+        QQ voice reselection and deployment :done, e6v, 2026-11-30 19:15, 4h
+        QQ paired                          :milestone, n2, 2026-11-30 23:27, 0m
+    section Stabilization
+        SMS and QQ visibility fixes        :done, est, 2026-12-01 00:00, 210m
+    section I7 Orchestration and system tests (planned)
+        Recover QQ account and sign in     :crit, b1, 2026-12-01 09:00, 1d
+        Configure Telegram account         :b2, 2026-12-01 09:00, 1d
+        Confirm a real SMS send            :crit, b3, after b1, 4h
+        S1-S7 approval and execution       :crit, b4, after b3, 1d
+        I7 acceptance                      :milestone, n3, after b4, 0m
+```
+
+**Critical path**: recover the QQ account → sign in again → confirm a real SMS send → approve the dial list → S1–S7 system tests.
+
+**Risks**: QQ risk control blocks the critical path directly (configuring Telegram as a fallback voice platform is recommended); uplink injection may be inaudible or mixed with the phone microphone; relaying through Cloudflare may add call latency. Full list: [progress, change control and risks](docs/20261130迭代/08-进度变更控制与风险.md).
+
+### Repository layout
 
 | Directory | Purpose |
 | --- | --- |
-| [Android app](android/) | Kotlin foreground service, binding, SIM/SMS observation and local SQLite queue. |
-| [Core](core/) · [Migrations](core/migrations/) | Fastify admin API, device sessions, dispatch, media and persistence; migration and reconciliation before listening. |
-| [Web](web/) | React admin console, served by a separate static entry with same-origin forwarding of `/api` and `/ws`. |
-| [Protocol](packages/protocol/) | TypeScript envelopes, admin DTOs, local IPC and media formats; Android has corresponding Kotlin code. |
-| [QQ](adapters/qq/) · [Telegram](adapters/telegram/) | Separate adapter processes using local IPC. Platform features are not started by default. |
-| [Tools](tools/) | Synthetic demo, software protocol simulator, audio probe primitives, Shizuku autostart and isolated packaging. |
+| [android/](android/) | Kotlin gateway app: foreground service, binding, SIM and SMS observation, companion InCallService, Shizuku user service (permission upkeep and call audio), local SQLite queue |
+| [core/](core/) · [core/migrations/](core/migrations/) | Fastify admin API, device sessions, SMS dispatch, call orchestration, media and retention cleanup; migrations run before listening |
+| [web/](web/) | React admin console |
+| [packages/protocol/](packages/protocol/) | Shared protocol: device envelopes, admin DTOs, adapter IPC and media frames |
+| [adapters/qq/](adapters/qq/) | QQ adapter (Node): NapCat login and messages, KoishiRTC voice |
+| [adapters/telegram/](adapters/telegram/) | Telegram adapter (Python): Telethon messages and NTgCalls voice |
+| [deploy/](deploy/) | Release and install scripts, NapCat build and QQ component setup, unit templates |
+| [tools/](tools/) | Synthetic demo, device simulator, audio probe, offline checks and packaging |
+| [docs/](docs/) | Requirements, design, iteration plans, manuals and diagrams ([docs/diagrams/](docs/diagrams/)) |
 
-### Setup and startup
+### Development and testing
 
-Use native tooling. Node.js 22 is recommended (server range: 20.19 through 22), Python 3.10+ for adapters and tools, and JDK 17 / Android SDK Platform 35 / compatible Gradle 8.x for Android. Core uses a dedicated direct PostgreSQL connection: one Core per database and no transaction-pooling proxy. Offline installs require pre-provisioned locked dependencies; no emulator or virtualized environment is needed.
-
-1. To view the console, use the [quick demo](#quick-demo) without any database or device configuration.
-2. For an isolated service, use the individual package lockfiles and follow [native build commands](docs/USAGE.md#native-builds-and-checks). Build protocol before Core and Web.
-3. Create a private TOML from the [configuration schema](docs/USAGE.md#shared-configuration-example). Start with loopback binding, disabled adapters, probes and SMS custody, and a dedicated database and role.
-4. Set the config and migration paths from the [CLI startup steps](docs/USAGE.md#shared-cli-commands), use `migrate` and interactive `admin:create` on the isolated database, and start a single Core. Confirm the original process and lock have stopped before replacing it.
-5. Serve Web assets and SPA fallback at the separate static entry. Forward `/api` and `/ws` to the same Core, with WebSocket upgrades. Current Android binding uses plain HTTP and is limited to a controlled, isolated environment; do not expose it to untrusted networks.
-
-### Acknowledgement and recovery
-
-Android local retirement and Core revocation are separate operations. Retiring an eligible binding preserves its old queues without transferring them; a new code and explicit confirmation are still required. See [local retirement](docs/USAGE.md#android-local-retirement).
-
-Telegram text pairing is off by default. Issuance requires explicit adapter and `text_enabled` opt-in, private same-user IPC on Linux, an existing persistent session matching the configured account, and `scopedText: 1` from the adapter. IPC reachability or a logged-in label alone grants no text authority. Only non-forwarded private pairing commands received by that account are handled; pairing alone does not enable general messaging, notifications or voice. See [isolated setup and operation](docs/USAGE.md#telegram-text-pairing--telegram-文本配对).
-
-**Telegram private SMS commands** are separately gated by `sms_commands_enabled` and off by default. Only the current paired user can submit one task with `sms destination message` or `sms sending-number/destination message`, limited to supported full mainland China and Hong Kong destinations. The console reads back the original task by request ID; localized replies distinguish queueing, sending, carrier delivery, and unknown outcomes. This does not forward incoming SMS. See [setup and usage](docs/USAGE.md#telegram-private-sms-commands).
-
-**Telegram notifications** have two independent default-off switches: `sms_forward_enabled` forwards eligible new incoming texts in full, and `alert_push_enabled` delivers selected alerts and later reminders. SMS also requires a fresh admin enable; historical and quarantined messages are not forwarded. Notifications are bound to the original pairing and unknown outcomes are not replayed. See [configuration and status](docs/USAGE.md#telegram-notifications).
-
-| State | Meaning and action |
-| --- | --- |
-| Binding pending | Recover the original attempt and record ID. A timeout, empty read or expired code does not prove the original write failed. |
-| Device connected / command ACK | Socket open is not handshake completion. A command ACK must match the current link and original command and arrive before the local cutoff. Acceptance is not business completion. |
-| SMS outcome unknown | Keep and read back the original task and attempt. Do not resend. A persistent inbound ACK is not a later console notification. |
-| Platform account timeout | A matching late positive ACK on the same live link is evidence for the original operation only. Read recorded terminal evidence before explicit release; reconnection, account changes or resubmission cannot unlock it. |
-| Alert acknowledged | An administrator acknowledged it. That does not establish resolution or delivery to QQ / Telegram. |
-
-For reconciliation use [Usage and operations](docs/USAGE.md) and [Platform login recovery](docs/platform-login-recovery.md). Keep live credentials, session files, message content, binding codes, QR payloads, numbers and business records out of logs, demos and the repository.
-
-### Development and release
-
-[Offline WAV comparison](tools/audio-probe/README.md) measures level and estimates relative offset between existing files. It does not contact the gateway or device and is not voice acceptance.
-
-`npm run check:offline` prints the plan; actual checks require an explicitly selected component. `npm run license:check` inventories direct npm declarations, not release obligations. See the [offline tools guide](tools/README-offline-checks.md).
-
-Use the project tool versions and package lockfiles from the repository root. These are entry points, not commands run for this development pass:
+Native toolchain: Node.js 22 (server supports 20.19–22), Python 3.10+, JDK 17 + Android SDK 35 + Gradle 8.x. No Docker, WSL or Android emulator.
 
 ```sh
 npm --prefix packages/protocol run build --workspaces=false
 npm --prefix core run build --workspaces=false
 npm --prefix web run build --workspaces=false
 gradle --offline -p android :app:assembleDebug
+
+npm --prefix core test          # Core (vitest)
+npm --prefix web test           # Web (vitest)
+node --test adapters/qq/test/   # QQ adapter
 ```
 
-The new [native release entry](deploy/README.md), `npm run release:pack -- --version 0.1.0`, packages already-built Core/Web/protocol outputs with allowlisted source and emits an archive and SHA-256; it does not build or install. The loopback config and Core/TG units are isolated templates. The older [staging package](docs/partial-core-web-deployment.md) is separate. Android needs a native SDK and cache; [local release signing](docs/USAGE.md#android-release-signing) is opt-in and signed APKs are not included. See [native commands](docs/USAGE.md#native-builds-and-checks) and the [release checklist](docs/RELEASE-CHECKLIST.md). Live resources, deployment and pushing require separate authorization.
+Known pre-existing test failures and their causes are listed in [testing and acceptance](docs/20261130迭代/06-测试与验收.md#3-既有失败清单2026-11-30). Real SMS, calls and deployment follow the task's authorization; per D12 every outbound dial needs separate approval. Update both languages of the [changelog](CHANGELOG.md) with each change.
 
 ### Documentation map
 
 | Purpose | Entry |
 | --- | --- |
-| Usage, configuration and recovery | [Usage and operations](docs/USAGE.md) · [Platform login recovery](docs/platform-login-recovery.md) |
-| Development and current implementation | [Repository intake](AGENTS.md) · [Contributing](CONTRIBUTING.md) · [Implementation](docs/IMPLEMENTATION.md) · [Project board](docs/开发约束文档/15-推进看板.md) |
-| Original requirements and scope | [Numbered development status](docs/DEVELOPMENT-STATUS.md) · [Requirements](docs/01-需求规格说明.md) · [Historical task index](docs/开发约束文档/14-TODO总表.md); old TODO labels are not current feature status. |
-| Changes, historical evidence and release | [Changelog](CHANGELOG.md) · [Historical verification](docs/VERIFICATION.md) · [Release checklist](docs/RELEASE-CHECKLIST.md) |
+| Decisions and this iteration | [Resolution charter](docs/20261130冲突解决文档.md) · [Iteration index](docs/20261130迭代/00-索引.md) · [Development path](docs/20261130迭代/04-开发路径.md) · [Progress ledger](docs/20261130迭代/08-进度变更控制与风险.md) |
+| Usage and operations | [Usage and operations](docs/USAGE.md) · [Deployment and operations](docs/20261130迭代/07-部署与运维.md) · [Platform login recovery](docs/platform-login-recovery.md) |
+| Development | [Repository intake](AGENTS.md) · [Contributing](CONTRIBUTING.md) · [Implementation](docs/IMPLEMENTATION.md) · [Interface and data changes](docs/20261130迭代/05-接口与数据变更.md) |
+| Testing and release | [Testing and acceptance](docs/20261130迭代/06-测试与验收.md) · [Release checklist](docs/RELEASE-CHECKLIST.md) · [Changelog](CHANGELOG.md) |
+| Diagrams | [docs/diagrams/](docs/diagrams/): overview, deployment topology (draw.io), inbound call sequence, SMS states |
 
 [MIT 许可证 / MIT license](LICENSE) · [第三方声明 / Third-party notices](THIRD_PARTY_NOTICES.md)
