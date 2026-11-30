@@ -25,6 +25,13 @@ export const retentionStatements: readonly string[] = [
   // A revoked pair still referenced by a command (part of the sent-SMS/outgoing-call record) stays.
   `DELETE FROM paired_user p WHERE p.revoked_at IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM outbound_request r WHERE r.paired_user_id=p.id)`,
+  // Device events older than the two-hour replay window can no longer be accepted, so their
+  // dedupe rows are no longer needed; their effects live in the SMS and call records.
+  `DELETE FROM device_event e WHERE e.received_at < clock_timestamp() - interval '3 hours'
+    AND NOT EXISTS (SELECT 1 FROM sms_received_quarantine q WHERE q.event_id=e.id)`,
+  // Call events are kept only while a call can still be reconciled; the session and legs stay.
+  `DELETE FROM call_event e USING call_session s WHERE s.id=e.session_id
+    AND s.ended_at IS NOT NULL AND s.ended_at < clock_timestamp() - interval '1 hour' AND s.state <> 'unknown'`,
 ];
 
 export async function sweepRetention(pool: Pick<pg.Pool, 'query'>, assertAdmission: () => void = () => {}): Promise<void> {

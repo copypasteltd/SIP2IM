@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 事件只在可对账期间保留（D08 第四步）
+
+- 保留期清理删除超过 3 小时的设备事件，以及已结束 1 小时以上且结果明确的通话事件；通话会话与腿摘要保留。
+
 ### 未发布 · 配对只保留当前状态（D08 第三步）
 
 - 删除配对历史接口与渠道页的配对历史；保留期清理删除 1 小时前的配对尝试、已用或过期配对码，以及未被指令记录引用的已撤销配对。
@@ -238,6 +242,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Events kept only while reconcilable (D08 step 4)
+
+- The retention sweep deletes device events older than three hours and call events of calls that ended over an hour ago with a definite outcome; call sessions and leg summaries remain.
 
 ### Unreleased · Pairing keeps current state only (D08 step 3)
 

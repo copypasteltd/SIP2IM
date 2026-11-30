@@ -12,6 +12,8 @@ it('deletes only non-current rows and never touches the five record kinds', asyn
   }
   expect(sql[0]).toContain("a.type='call_failed' AND a.state='acked'");
   expect(sql[1]).toContain("kind='sms'");
+  expect(sql.find(statement => statement.includes('FROM call_event'))).toContain("s.state <> 'unknown'");
+  expect(sql.find(statement => statement.includes('FROM device_event'))).toContain("interval '3 hours'");
 });
 
 it('stops when writer admission is lost', async () => {
