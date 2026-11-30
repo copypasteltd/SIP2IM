@@ -203,6 +203,28 @@ StandardError=null
 [Install]
 WantedBy=default.target
 EOF
+# QQ keeps writing its own (encrypted) xlog/mmap diagnostics while running; remove them every
+# five minutes so nothing accumulates (D03). Open mmap files are unlinked and released on restart.
+cat > "$U/sip2im-qq-logclean.service" <<EOF
+[Unit]
+Description=SIP2IM remove QQ diagnostic logs
+[Service]
+Type=oneshot
+LogLevelMax=emerg
+ExecStart=/bin/sh -c 'for p in "*/log/*" "*/log-cache/*" "*/Log/*"; do find $BASE/qq-home -type f -path "\$\$p" -delete; done 2>/dev/null; find $NCDIR/logs -type f -delete 2>/dev/null; true'
+StandardOutput=null
+StandardError=null
+EOF
+cat > "$U/sip2im-qq-logclean.timer" <<EOF
+[Unit]
+Description=SIP2IM remove QQ diagnostic logs every five minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+EOF
 systemctl --user daemon-reload
 systemctl --user enable sip2im-qq-pulse sip2im-qq-avhost sip2im-napcat sip2im-adapter-qq >/dev/null 2>&1
+systemctl --user enable --now sip2im-qq-logclean.timer >/dev/null 2>&1
 echo ok
