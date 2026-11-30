@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 配对码显示修复
+
+- 后台“生成配对码”此前因有效期时间戳带小数被页面判为“签发结果未知”而不显示；现改为整毫秒。新增 `deploy/napcat-build.sh`（NapCat 源码构建，加入语音桥插件白名单）。
+
 ### 未发布 · QQ 私聊语音（I6 语音，重新选型）
 
 - QQ 适配器新增私聊语音：经服务器上单独安装的 KoishiRTC QQ 桥（NapCat 插件 + 官方 AVSDK 宿主）按 QQ 号外呼，只有桥报告原生房间已连通才上报接通；通话音频经私有 PulseAudio 的两个虚拟设备以 48 kHz/20 ms 与 Core 交换。服务器改用官方 QQ 3.2.35-54395 与源码构建的 NapCat，安装脚本改为 `deploy/qq-setup.sh`。真实通话尚未验证。
@@ -274,6 +278,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Pairing code display fix
+
+- The console’s Generate pairing code showed “issuance result unknown” because the expiry timestamp had a fractional millisecond; it is now whole milliseconds. Adds `deploy/napcat-build.sh` (source-built NapCat with the voice bridge plugin allowed).
 
 ### Unreleased · QQ private voice (I6 voice, re-sourced)
 
