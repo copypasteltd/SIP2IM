@@ -37,7 +37,10 @@ export class NapCatBackend {
     try { const info = await this.onebot('get_login_info'); return info?.user_id ? String(info.user_id) : null; } catch { return null; }
   }
 
-  capabilities() { return { login: true, sendMessage: true, receiveMessage: true, dial: false, receiveAudio: false, sendAudio: false, maxConcurrentCalls: 0 }; }
+  capabilities() {
+    const voice = this.voice != null;
+    return { login: true, sendMessage: true, receiveMessage: true, dial: voice, receiveAudio: voice, sendAudio: voice, maxConcurrentCalls: voice ? 1 : 0 };
+  }
 
   async accountState() {
     this.selfId = await this.#loggedInId();
@@ -64,6 +67,12 @@ export class NapCatBackend {
       if (type === 'account.login') return (await this.startLogin()) ? [true, null] : [false, 'CHANNEL_UNAVAILABLE'];
       if (type === 'account.login.submit') return [false, 'BAD_MESSAGE'];
       if (type === 'account.logout') return [false, 'CAPABILITY_UNSUPPORTED'];
+      if (type === 'call.dial') {
+        if (!this.voice) return [false, 'CAPABILITY_UNSUPPORTED'];
+        if (!this.selfId || !(await this.voice.ready())) return [false, 'CHANNEL_UNAVAILABLE'];
+        return await this.voice.dial(payload.callId, payload.userId, payload.audioChannel);
+      }
+      if (type === 'call.hangup') return this.voice ? await this.voice.hangup(payload.callId) : [true, null];
       if (type === 'message.send') {
         if (!/^[1-9][0-9]{4,12}$/.test(payload.userId) || !payload.text) return [false, 'BAD_MESSAGE'];
         await this.onebot('send_private_msg', { user_id: Number(payload.userId), message: [{ type: 'text', data: { text: payload.text } }] });

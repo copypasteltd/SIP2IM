@@ -125,6 +125,13 @@ export class Client {
           if (!length || length > 1048576) { socket.destroy(); return; }
           if (buffer.length < length + 4) return;
           const frame = buffer.subarray(4, length + 4); buffer = buffer.subarray(length + 4);
+          if (frame[0] === 2) {
+            // [channel][v=1][format=3][flags][0][seq u32][captureTs u32][pcm]; silence (flag 4) carries no PCM.
+            if (frame.length < 14 || frame[2] !== 1 || frame[3] !== 3) { socket.destroy(); return; }
+            const pcm = (frame[4] & 4) !== 0 ? Buffer.alloc(1920) : Buffer.from(frame.subarray(14));
+            if (pcm.length === 1920) { try { this.audioHandler?.(frame[1], pcm); } catch { /* best effort */ } }
+            continue;
+          }
           if (frame[0] !== 1) { socket.destroy(); return; }
           let message; try { message = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(frame.subarray(1))); } catch { socket.destroy(); return; }
           if (message?.type === 'ack') void this.receive(message, socket);
@@ -159,6 +166,16 @@ export class Client {
   /** Report an adapter event on the current connection; the outcome of a lost ACK stays unknown. */
   publish(type, payload) { if (this.socket && !this.socket.destroyed) void this.send(envelope(type, payload)).catch(() => {}); }
   isReady() { return !!this.socket && !this.socket.destroyed; }
+  /** Best-effort 48 kHz mono 20 ms audio frame to Core; never retried. */
+  sendAudio(channel, pcm) {
+    const socket = this.socket;
+    if (!socket || socket.destroyed || pcm.length !== 1920) return;
+    this.audioSeq = ((this.audioSeq ?? 0) + 1) >>> 0;
+    const b = Buffer.alloc(4 + 1 + 1 + 12 + 1920);
+    b.writeUInt32BE(1 + 1 + 12 + 1920); b[4] = 2; b[5] = channel; b[6] = 1; b[7] = 3; b[8] = 0; b[9] = 0;
+    b.writeUInt32LE(this.audioSeq, 10); b.writeUInt32LE(Math.floor(performance.now()) >>> 0, 14); pcm.copy(b, 18);
+    try { socket.write(b); } catch { /* best effort */ }
+  }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { readFileSync } = await import('node:fs');
@@ -174,6 +191,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     backend.publish = (type, payload) => client.publish(type, payload);
     backend.current = () => client.isReady();
     backend.listen(message => client.publish('message.received', message));
+    if (env.KOISHI_RTC_QQ_BRIDGE_URL) {
+      const { KoishiVoice } = await import('./koishi-voice.mjs');
+      const lib = env.QQ_PULSE_LIBRARY_PATH ?? '';
+      backend.voice = new KoishiVoice({ bridgeUrl: env.KOISHI_RTC_QQ_BRIDGE_URL, token: secret('KOISHI_RTC_QQ_BRIDGE_TOKEN'),
+        pulse: { server: env.QQ_PULSE_SERVER, libraryPath: lib, parec: env.QQ_PAREC ?? 'parec', pacat: env.QQ_PACAT ?? 'pacat' },
+        publish: (type, payload) => client.publish(type, payload), sendAudio: (channel, pcm) => client.sendAudio(channel, pcm) });
+      client.audioHandler = (channel, pcm) => backend.voice.audioFromCore(channel, pcm);
+    }
   } else {
     client = new Client(process.argv[2] || '/run/voip-gateway/adapter-qq.sock');
   }

@@ -268,11 +268,21 @@ test('real QQ stream enforces the shared timestamp range before dispatch', async
   });
 });
 
-test('real QQ stream rejects shared malformed frames, malformed UTF-8, and unsupported audio', async () => {
+test('real QQ stream accepts shared audio frames without dispatching them as commands', async () => {
+  const calls = [];
+  await withIngress(async (...args) => { calls.push(args); return [true, null]; }, async (socket, writes) => {
+    socket.emit('data', fromHex(ipcFrames.audio.wireHex));
+    await flush();
+    assert.equal(socket.destroyed, false);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(writes, []);
+  });
+});
+
+test('real QQ stream rejects shared malformed frames and malformed UTF-8', async () => {
   const cases = {
     ...ipcFrames.invalidFraming,
     malformedUtf8: ipcFrames.malformedUtf8Hex,
-    unsupportedAudio: ipcFrames.audio.wireHex,
   };
   for (const [name, hex] of Object.entries(cases)) {
     const calls = [];
