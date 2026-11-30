@@ -6,7 +6,7 @@
 
 ### 未发布 · MIUI 隐藏 SIM 修复
 
-- MIUI 的“读取 SIM 卡信息”开关（app-op 10032）为“忽略”时，系统向网关返回空的 SIM 列表，网关因此上报无 SIM、无法发短信。Shizuku 端的定期检查现在发现该开关被关闭时把它打开。短信能力探测改为接受 `FEATURE_TELEPHONY`（MIUI 14 未声明 Android 13 新增的短信特性，但短信可用）。
+- MIUI 的“读取 SIM 卡信息”开关（app-op 10032）为“忽略”时，系统向网关返回空的 SIM 列表，网关因此上报无 SIM、无法发短信。Shizuku 端的定期检查现在发现该开关被关闭时把它打开。短信能力探测和发送前检查都改为接受 `FEATURE_TELEPHONY`（MIUI 14 未声明 Android 13 新增的短信特性，但短信可用；此前发送被设备以 `CAPABILITY_UNSUPPORTED` 拒绝）。QQ 短信指令排队后，会再把设备的最终结果（已发出、已送达、失败或结果未知）回复给发送人，不重发。
 
 ### 未发布 · 短信权限自动修复
 
@@ -289,7 +289,7 @@
 
 ### Unreleased · MIUI hidden SIM fix
 
-- When MIUI’s “read SIM info” switch (app-op 10032) is set to ignore, the system returns an empty SIM list to the gateway, so it reported no SIM and could not send SMS. The periodic Shizuku check now turns that switch back on when it finds it off. The SMS capability probe now also accepts `FEATURE_TELEPHONY` (MIUI 14 omits the Android 13 messaging feature although SMS works).
+- When MIUI’s “read SIM info” switch (app-op 10032) is set to ignore, the system returns an empty SIM list to the gateway, so it reported no SIM and could not send SMS. The periodic Shizuku check now turns that switch back on when it finds it off. The SMS capability probe and the pre-send check now also accept `FEATURE_TELEPHONY` (MIUI 14 omits the Android 13 messaging feature although SMS works; sends were previously refused with `CAPABILITY_UNSUPPORTED`). After queueing a QQ SMS command, the device’s final result (sent, delivered, failed or unknown) is now replied to the sender, without resending.
 
 ### Unreleased · SMS permission self-repair
 
