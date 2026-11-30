@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { IpcDecoder, decodeAdapterJson, encodeAdapterJson, encodeIpcFrame } from '@voipgw/protocol';
+import type { MediaFrame } from '@voipgw/protocol';
 import { ulid } from 'ulid';
 
 export type AdapterPlatform = 'qq' | 'telegram';
@@ -21,7 +22,7 @@ export interface AdapterLoginTransport {
 type Message = ReturnType<typeof decodeAdapterJson>;
 type AccountState = { state: string; selfId: string | null };
 export type AdapterAccountReadback = 'unsupported' | 'logged_out' | 'login_pending' | 'logged_in' | 'offline' | 'banned' | 'error' | 'unknown';
-type ReportedCapabilities = { login: boolean; scopedText?: 1; scopedSmsCommands?: 1; scopedNotifications?: 1; scopedSmsForward?: 1; scopedAlertPush?: 1; sendMessage?: boolean; receiveMessage?: boolean };
+type ReportedCapabilities = { login: boolean; scopedText?: 1; scopedSmsCommands?: 1; scopedNotifications?: 1; scopedSmsForward?: 1; scopedAlertPush?: 1; sendMessage?: boolean; receiveMessage?: boolean; dial?: boolean; receiveAudio?: boolean; sendAudio?: boolean };
 export type TelegramNotificationKind='sms'|'alert';
 export interface AdapterTextAttachment {
   readonly accountId: string;
@@ -36,6 +37,8 @@ export interface AdapterManagerDeps {
   onDisconnect(platform: AdapterPlatform, generation: number): Promise<void>;
   onAttach?(platform: AdapterPlatform, generation: number): void;
   onLoginStep?(platform: AdapterPlatform, step: AdapterLoginStep, generation: number, isCurrent: () => boolean): void | Promise<void>;
+  /** Voice (I5): an IPC audio frame from the adapter (48 kHz, 20 ms). */
+  onAudio?(platform: AdapterPlatform, channel: number, frame: MediaFrame): void;
 }
 
 export class UnsupportedAdapterEvent extends Error {}
@@ -107,6 +110,18 @@ export class AdapterManager implements AdapterLoginTransport {
   accountReadback(platform: AdapterPlatform): AdapterAccountReadback {
     return this.accepting ? this.sessions.get(platform)?.accountReadback() ?? 'unknown' : 'unknown';
   }
+  /** The adapter reported dial and both audio directions on its current session. */
+  voiceReady(platform: AdapterPlatform): boolean {
+    return this.accepting && (this.sessions.get(platform)?.voiceReady() ?? false);
+  }
+  async call(platform: AdapterPlatform, type: 'call.dial' | 'call.hangup', payload: unknown): Promise<AdapterAck> {
+    const session = this.sessions.get(platform);
+    if (!this.accepting || !session) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+    return session.call(type, payload);
+  }
+  sendAudio(platform: AdapterPlatform, channel: number, frame: MediaFrame): void {
+    if (this.accepting) this.sessions.get(platform)?.sendAudio(channel, frame);
+  }
   stopAdmission(): void { this.accepting = false; }
   /** Call after closing sessions: late evidence already admitted must settle before closing the pool. */
   async drainEvidence(): Promise<void> { await Promise.all([...this.evidenceWrites]); }
@@ -130,6 +145,7 @@ class Session {
   private scopedSmsCommands = false;
   private scopedSmsForward = false;
   private scopedAlertPush = false;
+  private voice = false;
   private textPaused = false;
   private account: AccountState | undefined;
   private step: AdapterLoginStep | null = null;
@@ -159,7 +175,10 @@ class Session {
     if (!this.active) return;
     try {
       for (const frame of this.decoder.push(bytes)) {
-        if (frame.type !== 1) throw new Error('audio unsupported');
+        if (frame.type === 2) {
+          if (this.isReady() && this.voice) { try { this.deps.onAudio?.(this.platform, frame.audioChannel, frame.media); } catch { /* best effort */ } }
+          continue;
+        }
         const message = decodeAdapterJson(frame.data);
         // ACKs bypass callbacks and remain scoped to this socket's pending command IDs.
         if (message.type === 'ack') { this.ack(message.payload as AdapterAck); continue; }
@@ -198,6 +217,7 @@ class Session {
         const notifications=this.scopedText && capabilities.scopedNotifications===1;
         this.scopedSmsForward=notifications && capabilities.scopedSmsForward===1;
         this.scopedAlertPush=notifications && capabilities.scopedAlertPush===1;
+        this.voice = capabilities.dial === true && capabilities.receiveAudio === true && capabilities.sendAudio === true;
         if (!this.loginSupported) this.step = null;
       } else if (message.type === 'account.state') {
         const next = message.payload as AccountState;
@@ -230,6 +250,19 @@ class Session {
         void Promise.resolve(enqueue).catch(() => {});
       } catch { /* Notification is optional and cannot undo the ACK. */ }
     }
+  }
+  voiceReady(): boolean { return this.isReady() && this.voice && this.account?.state === 'logged_in'; }
+  call(type: 'call.dial' | 'call.hangup', payload: unknown): Promise<AdapterAck> {
+    if (!this.isReady() || !this.voice) return Promise.reject(new AdapterAdmissionRejected('CAPABILITY_UNSUPPORTED'));
+    const id = 'ipc_' + ulid();
+    let bytes: Uint8Array;
+    try { bytes = encodeIpcFrame({type:1,data:encodeAdapterJson({v:1,type,id,ts:Date.now(),payload})}); }
+    catch { return Promise.reject(new AdapterAdmissionRejected('BAD_MESSAGE')); }
+    return this.writeAndWait(id, bytes, this.socket.write);
+  }
+  sendAudio(channel: number, frame: MediaFrame): void {
+    if (!this.isReady() || !this.voice) return;
+    try { this.socket.write(encodeIpcFrame({type:2,audioChannel:channel,media:frame})); } catch { /* best effort */ }
   }
   private textReady(accountId: string): boolean {
     return this.admitsLogin() && this.isReady() && this.controlReports === 0 && !this.textPaused && this.scopedText &&

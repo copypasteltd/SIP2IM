@@ -1,9 +1,11 @@
 import { AdapterIpcListener, type AdapterTransportSocket, type AdapterTransportHandlers } from '../adapters/ipc-listener.js';
 import { AdapterManager, UnsupportedAdapterEvent, type AdapterTextAttachment, type TelegramNotificationKind } from './adapter-manager.js';
 import type { AlertEvent } from '../alerts/episodes.js';
+import type { MediaFrame } from '@voipgw/protocol';
 import type { ChannelAccountOptions, ChannelObservationOptions, ChannelWriteFence } from './repo.js';
 
 type Platform = 'qq' | 'telegram';
+export type AdapterCallState = { callId: string; state: 'dialing' | 'ringing' | 'connected' | 'ended' | 'failed'; cause: string | null };
 type State = { state: string; selfId: string | null; alias: string | null };
 type Current = () => boolean;
 export interface AdapterRuntimeRepository {
@@ -24,6 +26,11 @@ export interface AdapterRuntimeOptions {
     accountId: string;
     accept(accountId: string, input: unknown, admit: () => void): Promise<boolean>;
     acceptSms?(accountId: string, input: unknown, admit: () => void): Promise<boolean>;
+  };
+  /** Voice (I5/I7): adapter call states and audio frames go to the call bridge. */
+  voice?: {
+    onCallState(platform: Platform, state: AdapterCallState): void;
+    onAudio(platform: Platform, channel: number, frame: MediaFrame): void;
   };
   listenerFactory?: (options: { path: string; onConnection(socket: AdapterTransportSocket): AdapterTransportHandlers }) => Listener;
 }
@@ -121,9 +128,14 @@ export class AdapterRuntime {
           case 'login.step':
             // The manager accepts the live challenge before it is readable or published.
             return;
+          case 'call.state':
+            if (!options.voice) throw new UnsupportedAdapterEvent();
+            options.voice.onCallState(platform, message.payload as AdapterCallState);
+            return;
           default: throw new UnsupportedAdapterEvent();
         }
       }),
+      onAudio: (platform, channel, frame) => { options.voice?.onAudio(platform, channel, frame); },
       onLoginStep: (platform, step, generation, stepIsCurrent) => {
         this.notify(platform, generation, 'step', current => options.publish('channel.login.step', { platform, ...step }, current), stepIsCurrent);
       },
@@ -151,6 +163,16 @@ export class AdapterRuntime {
     }
     options.stopping?.addEventListener('abort', this.freeze, { once: true });
     if (options.stopping?.aborted) this.freeze();
+  }
+
+  /** Voice transport for the call bridge (I5/I7). */
+  voice(platform: Platform) {
+    const manager = this.manager;
+    return {
+      ready: () => !this.isStopping() && this.hasOwnership() && manager.voiceReady(platform),
+      call: (type: 'call.dial' | 'call.hangup', payload: unknown) => manager.call(platform, type, payload),
+      sendAudio: (channel: number, frame: MediaFrame) => manager.sendAudio(platform, channel, frame),
+    };
   }
 
   observeAdapter(platform: Platform) {

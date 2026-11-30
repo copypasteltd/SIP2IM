@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · Telegram 语音与来电桥接（I5、T7.1）
+
+- Telegram 适配器新增基于 NTgCalls 的私聊语音呼叫：只有媒体真正连通后才报告已接通，音频以 48 kHz/20 ms 帧经 IPC 与 Core 双向交换。Core 新增来电桥接：蜂窝来电时先呼叫语音平台的配对用户，对方真实接通后才接听蜂窝并桥接音频；拒接或 30 秒未接则拒接蜂窝来电，主叫先挂则取消平台呼叫，平台未就绪时不干预来电。真实通话尚未验证。
+
 ### 未发布 · Android 通话控制与通话音频（I4）
 
 - Android 13+ 以 Telecom 伴侣 InCallService 上报来电、通话状态，并执行接听、拒接、挂断、拨号与 DTMF，不替换系统拨号器；Shizuku shell 进程截取通话下行、注入上行，经 `/ws/media` 设备腿与 Core 交换 16 kHz 音频，桥接期间本机静音。shell 进程自动完成通话权限、伴侣覆盖与 MIUI 短信权限修复。真实通话尚未验证。
@@ -258,6 +262,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Telegram voice and inbound call bridge (I5, T7.1)
+
+- The Telegram adapter gains NTgCalls private voice calls: connected is reported only once media is up, and audio is exchanged with Core as 48 kHz/20 ms IPC frames. Core gains the inbound bridge: a cellular call first rings the voice platform’s paired user and is answered only after a real connection, then audio is bridged; a decline or 30-second timeout rejects the cellular call, an early caller hangup cancels the platform call, and calls are left alone while the platform is not ready. Real calls are not yet verified.
 
 ### Unreleased · Android call control and call audio (I4)
 

@@ -5,12 +5,13 @@ import os
 import re
 import socket
 import struct
+import time
 from collections import OrderedDict
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 from .adapter import envelope, startup
-from .ipc import MAX_FRAME, encode_control
+from .ipc import MAX_FRAME, encode_control, encode_frame
 
 Handler = Callable[[str, dict[str, Any]], Awaitable[tuple[bool, str | None]]]
 _ID = re.compile(r"^ipc_[0-7][0-9A-HJKMNP-TV-Z]{25}$")
@@ -95,6 +96,9 @@ class AdapterClient:
         self.inflight: dict[str, asyncio.Task[dict[str, Any]]] = {}
         self.dispatches: set[asyncio.Task[None]] = set()
         self.ready_at: float | None = None
+        # Voice (I5): receive and send 48 kHz mono 20 ms PCM on IPC audio frames.
+        self.audio_handler: Callable[[int, bytes], None] | None = None
+        self._audio_seq: dict[int, int] = {}
 
     def _now(self) -> float:
         return self._clock() if self._clock is not None else asyncio.get_running_loop().time()
@@ -196,7 +200,16 @@ class AdapterClient:
             if length < 1 or length > MAX_FRAME: raise ValueError('invalid frame length')
             frame = await reader.readexactly(length)
             if writer is not self.writer: raise ConnectionError('connection replaced')
-            if frame[0] != 1: raise ValueError('audio unsupported')
+            if frame[0] == 2:
+                # [channel][v=1][format][flags][0][seq u32 LE][captureTs u32 LE][pcm]
+                if len(frame) < 14 or frame[2] != 1 or frame[3] != 3 or frame[5] != 0: raise ValueError('invalid audio frame')
+                silent = frame[4] & 4 != 0
+                pcm = bytes(1920) if silent else bytes(frame[14:])
+                if len(pcm) == 1920 and self.audio_handler is not None:
+                    try: self.audio_handler(frame[1], pcm)
+                    except Exception: pass
+                continue
+            if frame[0] != 1: raise ValueError('invalid frame type')
             # Match the shared fatal UTF-8 decoder (including its leading BOM handling).
             try: message = json.loads(frame[1:].decode('utf-8-sig'), parse_constant=_reject_json_constant)
             except ValueError: raise ValueError('invalid control JSON') from None
@@ -245,6 +258,18 @@ class AdapterClient:
             ack = await asyncio.shield(task)
         try: await self._write(ack, writer)
         except (OSError, ConnectionError): pass
+
+    def send_audio(self, channel: int, pcm: bytes) -> None:
+        """Best-effort audio write; frames are never retried."""
+        writer = self.writer
+        if writer is None or writer.is_closing() or not 0 <= channel <= 255 or len(pcm) != 1920:
+            return
+        seq = self._audio_seq.get(channel, 0)
+        self._audio_seq[channel] = (seq + 1) & 0xffffffff
+        ts = int(time.monotonic() * 1000) & 0xffffffff
+        body = bytes([channel, 1, 3, 0, 0]) + struct.pack('<II', seq, ts) + pcm
+        try: writer.write(encode_frame(2, body))
+        except Exception: pass
 
     async def _write(self, message: dict[str, Any], writer: Any = None) -> None:
         writer = writer or self.writer

@@ -1,4 +1,4 @@
-import { decodeMediaFrame, MEDIA_FLAGS } from '@voipgw/protocol';
+import { decodeMediaFrame, encodeMediaFrame, MEDIA_FLAGS } from '@voipgw/protocol';
 import type { MediaFormat, MediaFrame } from '@voipgw/protocol';
 import { JitterBuffer, withinPlayoutWindow } from './jitter.js';
 import { PcmResampler, SAMPLE_RATES } from './resample.js';
@@ -40,6 +40,8 @@ export class MediaLeg {
     this.lastFrame = now; this.acceptedFrame = true; this.stalled = false;
     return true;
   }
+  /** For already-decoded frames (adapter IPC). */
+  receiveFrame(frame: MediaFrame, now: number): boolean { return this.receive(encodeMediaFrame(frame), now); }
   ready(now: number): boolean {
     return !this.closed && this.acceptedFrame && now >= this.lastFrame && now - this.lastFrame < MEDIA_STALL_MS;
   }

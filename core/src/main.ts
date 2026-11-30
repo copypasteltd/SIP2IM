@@ -1,3 +1,4 @@
+import { CallBridge } from './calls/call-bridge.js';
 import { registerPlatformConfig } from './channels/platform-config-routes.js';
 import { sweepRetention } from './records/retention.js';
 import { WebSocketServer } from 'ws';
@@ -320,7 +321,9 @@ const telegramNotifications=new TelegramNotifications(pool,{
 });
 await telegramNotifications.recoverInterrupted();
 if(stopping.aborted)return;
+let callBridge: CallBridge | undefined;
 const textRuntime=new AdapterRuntime({
+  voice: { onCallState: (platform, state) => callBridge?.onPlatformState(platform, state), onAudio: (platform, channel, frame) => callBridge?.onPlatformAudio(platform, channel, frame) },
   repository: channels, adapters: config.adapters, stopping,
   telegramText:telegramPairing && telegramTextAccount!==null ? {
     accountId:telegramTextAccount,
@@ -425,6 +428,7 @@ registerChannelControlRoutes(app, loginOperations, token => auth.authenticate(to
 const rejectWorker=new RejectIntentWorker(pool);
 transportLifecycle.defer(()=>rejectWorker.stop(),{critical:true});
 const sessions=new DeviceSessions({protocolAlerts:new DeviceProtocolAlerts(pool, assertAdmission, publishOperationalAlert),authenticate:t=>binding.authenticate(t),heartbeatSec:30,locale:'zh-CN',currentConfig:async()=>{const s=await settings.get();return {heartbeatSec:s.heartbeatSec,locale:s.botLocale};},commands,heartbeat:async(id,payload,ts)=>{const result=await status.heartbeat(id,payload as Record<string,unknown>,ts);if(!result.accepted || stopping.aborted)return;smsRateRuntime?.request(id);await notifyDevice(id);},onEvent:(id,event,context)=>stopping.aborted ? Promise.resolve(false) : makeDeviceEventProducer({handle:async(device,e)=>{const {outcome,snapshotProjected}=await events.handleWithProjection(device,e,context);if (snapshotProjected) invalidateDevice(device);if (outcome === 'inserted' && (e.type === 'call.incoming' || e.type === 'call.state')) {
+    void callBridge?.onDeviceEvent(device, e).catch(() => {});
     void hub.publishLatest('call.updated', () => calls.summaryForEvent(e.id)).catch(() => {});
   }
   if (e.type === 'sms.received' && outcome === 'rejected') void notifyAlert(e.id).catch(() => {});return outcome;},incomingSms:flushIncoming,taskUpdated:async()=>flushSmsTasks(),
@@ -444,6 +448,15 @@ const wsCloser=websocketServerCloser(ws);
 transportLifecycle.defer(()=>wsCloser.wait(),{critical:true});
 const media=new MediaTransport(t=>binding.authenticate(t),
  (_sessionId, _legId, event) => app.log.warn({ event }, 'Media leg diagnostic'));
+callBridge = new CallBridge({
+  voicePlatform: async () => (await settings.get()).inboundPlatform,
+  pairedUserId: async platform => (await pool.query<{id:string}>("SELECT platform_user_id AS id FROM paired_user WHERE platform=$1 AND revoked_at IS NULL LIMIT 1", [platform])).rows[0]?.id ?? null,
+  voice: platform => textRuntime.voice(platform),
+  capture: deviceId => commands.captureCallAttachment(deviceId),
+  provisionDeviceLeg: (sessionId, legId, deviceId, current) => media.provision(sessionId, legId, { kind: 'device', deviceId, current }).leg,
+  releaseLeg: (sessionId, legId) => { try { media.revoke(sessionId, legId); } catch { /* best effort */ } },
+});
+transportLifecycle.defer(()=>callBridge?.close(),{critical:true});
 transportLifecycle.defer(async()=>{
   const errors:unknown[]=[];
   try { media.close(); } catch(error) { errors.push(error); }

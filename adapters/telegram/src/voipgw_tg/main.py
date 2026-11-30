@@ -29,6 +29,7 @@ async def run_adapter(settings: Settings) -> None:
             pass  # The IPC-only startup advertises no platform capabilities.
         if backend is not None:
             ipc.handler, ipc.startup_provider = backend.handle, backend.startup
+            backend.send_audio, ipc.audio_handler = ipc.send_audio, backend.audio_from_core
     try:
         await ipc.run()
     finally:

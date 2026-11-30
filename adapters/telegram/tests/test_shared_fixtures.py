@@ -278,10 +278,20 @@ class SharedIpcFixtureTests(unittest.IsolatedAsyncioTestCase):
             for message, (_, valid) in zip(messages, cases)
         })
 
-    async def test_client_ingress_rejects_malformed_utf8_and_unsupported_audio(self):
+    async def test_client_ingress_rejects_malformed_utf8_and_delivers_audio(self):
         frames = fixture('ipc/frames.json')
-        for wire_hex, error in [(frames['malformedUtf8Hex'], 'invalid control JSON'),
-                                (frames['audio']['wireHex'], 'audio unsupported')]:
+        client = AdapterClient('unused')
+        client.writer = MemoryWriter()
+        received = []
+        client.audio_handler = lambda channel, pcm: received.append((channel, len(pcm)))
+        reader = asyncio.StreamReader()
+        reader.feed_data(bytes.fromhex(frames['audio']['wireHex']))
+        reader.feed_eof()
+        with self.assertRaises(asyncio.IncompleteReadError):
+            await client._receive(reader)
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0][1], 1920)
+        for wire_hex, error in [(frames['malformedUtf8Hex'], 'invalid control JSON')]:
             with self.subTest(error=error):
                 client = AdapterClient('unused')
                 writer = MemoryWriter()

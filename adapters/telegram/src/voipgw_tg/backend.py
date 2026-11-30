@@ -48,8 +48,12 @@ class TelegramBackend:
                  text_enabled: bool | None = None, text_scope: Callable[[], object | None] | None = None,
                  peer_user_type: type | None = None, input_peer_user_type: type | None = None,
                  sms_commands_enabled: bool = False, sms_forward_enabled: bool = False,
-                 alert_push_enabled: bool = False) -> None:
+                 alert_push_enabled: bool = False, raw_calls: Any = None,
+                 voice_factory: Callable[..., Any] | None = None) -> None:
         self.emit, self.new_message, self.client_factory = emit, new_message, client_factory
+        self.raw_calls, self.voice_factory = raw_calls, voice_factory
+        self.voice: Any = None
+        self.send_audio: Callable[[int, bytes], None] | None = None
         self.persistent, self.user_type = persistent, user_type
         # Only direct standalone fixtures can omit the switch; create_backend always sets it.
         self._legacy_text = text_enabled is None
@@ -76,6 +80,12 @@ class TelegramBackend:
             async def receive(event: Any) -> None:
                 await self.on_message(event, source=client)
             client.add_event_handler(receive, self.new_message)
+        if client is not None and self.raw_calls is not None:
+            async def calls(update: Any) -> None:
+                voice = self.voice
+                if voice is not None and getattr(voice, '_client', None) is client:
+                    await voice.on_update(update)
+            client.add_event_handler(calls, self.raw_calls)
 
     def _unavailable(self) -> bool:
         return self._blocked or self._closing or (self.persistent is not None and self.persistent.fenced)
@@ -203,6 +213,8 @@ class TelegramBackend:
                             messages[1]['payload']['scopedSmsForward'] = 1
                         if self.alert_push_enabled:
                             messages[1]['payload']['scopedAlertPush'] = 1
+                    if self.voice_factory is not None and self.raw_calls is not None:
+                        messages[1]['payload'].update(dial=True, receiveAudio=True, sendAudio=True, maxConcurrentCalls=1)
             messages[2]['payload'] = self.state.copy()
             if self.state['state'] == 'login_pending' and self.step:
                 messages.append(envelope('login.step', {'step': self.step, 'qrPngBase64': None, 'hint': None}))
@@ -267,7 +279,7 @@ class TelegramBackend:
 
     async def handle(self, kind: str, payload: dict[str, Any]) -> tuple[bool, str | None]:
         if kind.startswith('call.'):
-            return False, 'CAPABILITY_UNSUPPORTED'
+            return await self._call(kind, payload)
         try:
             async with self.lock:
                 if self._unavailable():
@@ -316,6 +328,27 @@ class TelegramBackend:
         except Exception:
             return False, 'INTERNAL'
         return False, 'CAPABILITY_UNSUPPORTED'
+
+    async def _call(self, kind: str, payload: dict[str, Any]) -> tuple[bool, str | None]:
+        """Private voice calls (I5). Requires the same verified logged-in session as text."""
+        if self.voice_factory is None or self.raw_calls is None or self.send_audio is None:
+            return False, 'CAPABILITY_UNSUPPORTED'
+        if kind == 'call.hangup':
+            return (True, None) if self.voice is None else await self.voice.hangup(payload['callId'])
+        if kind != 'call.dial':
+            return False, 'BAD_MESSAGE'
+        if self._unavailable() or not self._text_session_current(self.client):
+            return False, 'CHANNEL_UNAVAILABLE'
+        if self.voice is None or getattr(self.voice, '_client', None) is not self.client:
+            try:
+                self.voice = self.voice_factory(self.client, self.publish, self.send_audio)
+            except Exception:
+                return False, 'CAPABILITY_UNSUPPORTED'
+        return await self.voice.dial(payload['callId'], payload['userId'], payload['audioChannel'])
+
+    def audio_from_core(self, channel: int, pcm: bytes) -> None:
+        if self.voice is not None:
+            self.voice.audio_from_core(channel, pcm)
 
     async def _send_text(self, payload: dict[str, Any]) -> tuple[bool, str | None]:
         if not (self.text_enabled or self._legacy_text):
@@ -466,7 +499,7 @@ def create_backend(api_id: int, api_hash: str, emit: Emit, *, persistent: Persis
     try:
         from telethon import TelegramClient, events
         from telethon.sessions import MemorySession, StringSession
-        from telethon.tl.types import InputPeerUser, PeerUser, User
+        from telethon.tl.types import InputPeerUser, PeerUser, UpdatePhoneCall, UpdatePhoneCallSignalingData, User
     except ImportError:
         raise BackendUnavailable('optional Telegram backend unavailable') from None
 
@@ -475,6 +508,8 @@ def create_backend(api_id: int, api_hash: str, emit: Emit, *, persistent: Persis
     logger.handlers = [logging.NullHandler()]
     logger.propagate = False
     store = PersistentSession(persistent, api_id) if persistent is not None else None
+    from .voice import TelegramVoice
+    voice_ok = TelegramVoice.available()
 
     def new_client(token: str | None = None) -> Any:
         session = MemorySession() if store is None else StringSession(token)
@@ -492,7 +527,9 @@ def create_backend(api_id: int, api_hash: str, emit: Emit, *, persistent: Persis
                                user_type=User, text_enabled=text_enabled, text_scope=text_scope,
                                peer_user_type=PeerUser, input_peer_user_type=InputPeerUser,
                                sms_commands_enabled=sms_commands_enabled,
-                               sms_forward_enabled=sms_forward_enabled, alert_push_enabled=alert_push_enabled)
+                               sms_forward_enabled=sms_forward_enabled, alert_push_enabled=alert_push_enabled,
+                               raw_calls=events.Raw((UpdatePhoneCall, UpdatePhoneCallSignalingData)) if text_enabled and voice_ok else None,
+                               voice_factory=(lambda client, publish, send: TelegramVoice(client, publish, send)) if text_enabled and voice_ok else None)
     except BaseException:
         if store is not None:
             store.close()
