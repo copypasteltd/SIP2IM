@@ -14,8 +14,7 @@ UMask=0077
 Environment=NODE_ENV=production
 Environment=VOIPGW_CONFIG=/etc/voip-gateway/config.toml
 Environment=VOIPGW_MIGRATIONS=/opt/voip-gateway/core/migrations
-Environment=VOIPGW_SMS_CUSTODY_MODE=disabled
-UnsetEnvironment=NODE_OPTIONS NODE_PATH VOIPGW_SMS_CUSTODY_ADMIN_ID VOIPGW_SHIZUKU_DEVICE_MAP VOIPGW_SHIZUKU_REPORT_TOKEN VOIPGW_VERIFIED_WEB_CALL_DEVICE_IDS
+UnsetEnvironment=NODE_OPTIONS NODE_PATH VOIPGW_SHIZUKU_DEVICE_MAP VOIPGW_SHIZUKU_REPORT_TOKEN VOIPGW_VERIFIED_WEB_CALL_DEVICE_IDS
 ExecStart=/usr/bin/node /opt/voip-gateway/core/dist/main.js
 Restart=no
 # No logs are kept (D03/D08).

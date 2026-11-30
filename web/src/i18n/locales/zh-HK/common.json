@@ -46,24 +46,6 @@
       "unknown": "結果未知"
     }
   },
-  "smsQuarantine": {
-    "title": "短訊隔離清單",
-    "notice": "操作員清單。匯出的紀錄含敏感的已剖析 JSON 位元組。請按資料保留政策處理檔案。",
-    "load": "載入隔離清單",
-    "created": "建立時間",
-    "device": "裝置",
-    "event": "事件",
-    "reason": "原因",
-    "encoding": "編碼",
-    "bytes": "位元組數",
-    "retained": "已保留",
-    "needs_attention": "需要處理",
-    "export": "匯出紀錄",
-    "next": "下一頁",
-    "unavailable": "目前的部署或帳戶無法使用短訊隔離清單。",
-    "loadFailed": "無法載入短訊隔離清單。請重新讀取。",
-    "exportFailed": "無法匯出這筆隔離紀錄。"
-  },
   "channelReadback": {
     "localOnly": "通用平台訊息功能已停用。下方狀態僅反映 Core 本機檢查，不代表訊息已傳送、接收或送達。",
     "snapshot": "管理即時更新連線已中斷。暫不顯示目前渠道就緒狀態；下方配對紀錄來自上次讀取。",

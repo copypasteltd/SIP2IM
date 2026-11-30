@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { hasPostgresInvalidString } from '../devices/sms-quarantine-codec.js';
+import { hasPostgresInvalidString } from '../devices/sms-envelope.js';
 
 /** Call only after inserting the normal inbound SMS, on the same transaction client. */
 export async function enqueueTelegramSmsForward(client: pg.PoolClient, accountId: string, smsId: string): Promise<void> {

@@ -2,7 +2,7 @@ import type pg from 'pg';
 import {ulid} from 'ulid';
 import {transaction} from '../db/pool.js';
 import {replaySmsResults, SMS_CALLBACK_CONFLICT, SMS_RESULT_CONFLICT} from '../sms/results.js';
-import {persistInboundSms, type InboundSmsCustodyMode, type InboundSmsOutcome} from './inbound-sms.js';
+import {persistInboundSms, type InboundSmsOutcome} from './inbound-sms.js';
 import {confirmedSimChange} from './sim-identity.js';
 import {normalizeNumber} from '../sms/create.js';
 import {persistCallDeviceEvent} from '../calls/device-events.js';
@@ -13,10 +13,8 @@ type Event={v?:1;id:string;type:string;ts:number;payload:unknown};
 // Future-at-receipt legacy rows are untrusted and may be replaced by valid evidence.
 const validTimestamp=(value:number)=>Number.isSafeInteger(value)&&value>=0&&value<=8_640_000_000_000_000;
 export class DeviceEvents {
- private readonly smsCustody: InboundSmsCustodyMode;
  private readonly telegramForwardAccount: string | undefined;
- constructor(private readonly pool:pg.Pool, options: {smsCustody?: InboundSmsCustodyMode; telegramForwardAccount?: string} = {}) {
-  this.smsCustody = options.smsCustody ?? 'disabled';
+ constructor(private readonly pool:pg.Pool, options: {telegramForwardAccount?: string} = {}) {
   this.telegramForwardAccount = options.telegramForwardAccount;
  }
  async handle(deviceId:string,event:Event,callContext?:CallEventContext):Promise<InboundSmsOutcome>{
@@ -32,7 +30,7 @@ export class DeviceEvents {
    }
  const authorized=await c.query('SELECT id FROM device WHERE id=$1 AND enabled=true AND revoked_at IS NULL FOR UPDATE',[deviceId]);
  if(!authorized.rowCount)return 'rejected';
- if(event.type==='sms.received')return persistInboundSms(c,deviceId,event,this.smsCustody,this.telegramForwardAccount);
+ if(event.type==='sms.received')return persistInboundSms(c,deviceId,event,this.telegramForwardAccount);
  let smsResultTaskId: string | undefined;
  if (event.type === 'sms.result') {
   const result = event.payload as {taskId:string;state:string;errorCode?:string|null};

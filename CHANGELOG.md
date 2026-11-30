@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 取消异常短信隔离（D08 第五步）
+
+- 入站短信不再进入隔离：PostgreSQL 无法存储的字符替换为 U+FFFD、分段数截到 255、超长发件人截短，按普通收信记录保存并确认，避免一条异常短信阻塞设备队列。删除隔离表（迁移 0031）、托管模式、导出接口与短信页面板；设备事件清理后的精确重放仍判定为重复。
+
 ### 未发布 · 事件只在可对账期间保留（D08 第四步）
 
 - 保留期清理删除超过 3 小时的设备事件，以及已结束 1 小时以上且结果明确的通话事件；通话会话与腿摘要保留。
@@ -242,6 +246,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Inbound SMS quarantine removed (D08 step 5)
+
+- Inbound SMS is no longer quarantined: characters PostgreSQL cannot store become U+FFFD, part counts are capped at 255 and oversized senders are shortened, and the message is stored and acknowledged as an ordinary received record, so one unusual SMS cannot block the device queue. Migration 0031 drops the custody tables; custody modes, export endpoints and the SMS-page panel are removed. Exact replays after device-event cleanup are still duplicates.
 
 ### Unreleased · Events kept only while reconcilable (D08 step 4)
 

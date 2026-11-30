@@ -12,8 +12,7 @@ export const retentionStatements: readonly string[] = [
   // Acknowledged call failures are one-shot; their call record keeps failure_alerted.
   `DELETE FROM alert a
     WHERE ((a.resolved_at IS NOT NULL AND a.resolved_at < clock_timestamp() - ${RESOLVED_ALERT_GRACE})
-        OR (a.type='call_failed' AND a.state='acked'))
-      AND NOT EXISTS (SELECT 1 FROM sms_received_quarantine q WHERE q.alert_id=a.id)`,
+        OR (a.type='call_failed' AND a.state='acked'))`,
   // Settled SMS notifications are not kept. Alert notifications stay while their alert exists,
   // because the next reminder is ordered after the previous accepted one.
   `DELETE FROM telegram_notification WHERE kind='sms' AND state IN ('accepted','failed','unknown','suppressed')`,
@@ -27,8 +26,7 @@ export const retentionStatements: readonly string[] = [
     AND NOT EXISTS (SELECT 1 FROM outbound_request r WHERE r.paired_user_id=p.id)`,
   // Device events older than the two-hour replay window can no longer be accepted, so their
   // dedupe rows are no longer needed; their effects live in the SMS and call records.
-  `DELETE FROM device_event e WHERE e.received_at < clock_timestamp() - interval '3 hours'
-    AND NOT EXISTS (SELECT 1 FROM sms_received_quarantine q WHERE q.event_id=e.id)`,
+  `DELETE FROM device_event e WHERE e.received_at < clock_timestamp() - interval '3 hours'`,
   // Call events are kept only while a call can still be reconciled; the session and legs stay.
   `DELETE FROM call_event e USING call_session s WHERE s.id=e.session_id
     AND s.ended_at IS NOT NULL AND s.ended_at < clock_timestamp() - interval '1 hour' AND s.state <> 'unknown'`,

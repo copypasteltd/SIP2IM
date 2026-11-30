@@ -51,7 +51,7 @@ it('requests a recheck after commit even for a history-only snapshot', async () 
   expect(snapshotCommitted.mock.calls).toEqual([['dev']]);
 });
 
-it.each([['duplicate', true], ['rejected', false], ['quarantined', false]] as const)(
+it.each([['duplicate', true], ['rejected', false]] as const)(
   'preserves the ACK decision and skips the wake for a %s snapshot', async (outcome, accepted) => {
     const snapshotCommitted = vi.fn();
     const producer = makeDeviceEventProducer({handle: async () => outcome, snapshotCommitted});

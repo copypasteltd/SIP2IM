@@ -11,7 +11,6 @@ import { PendingSms } from './pending-sms';
 import { ComposeSms } from './compose-sms';
 import { SearchSms } from './search-sms';
 import { UnassignedReply } from './unassigned-reply';
-import { SmsQuarantineInventory } from './quarantine-inventory';
 import { TelegramNotificationStatus } from './telegram-notification-status';
 import { useConnection } from '../../realtime/use-admin-socket';
 
@@ -118,7 +117,6 @@ export function SmsPage() {
   const { t } = useTranslation();
   const [composing,setComposing] = useState(false);
   const [searching,setSearching] = useState(false);
-  const [quarantine,setQuarantine] = useState(false);
   const { threadKey: matchedThread } = useParams();
   const { pathname } = useLocation();
   const threadKey = matchedThread === undefined ? undefined : decodeThreadSegment(pathname);
@@ -131,8 +129,6 @@ export function SmsPage() {
     {composing&&<ComposeSms/>}
     <button className="secondary" onClick={()=>setSearching(!searching)}>{t(searching?'action.close':'smsSearch.title')}</button>
     {searching&&<SearchSms/>}
-    <div className="action-row"><button type="button" className="secondary" aria-expanded={quarantine} aria-controls="sms-quarantine-panel" onClick={()=>setQuarantine(open=>!open)}>{t('smsQuarantine.title')}</button></div>
-    <div id="sms-quarantine-panel">{quarantine&&<SmsQuarantineInventory/>}</div>
     <div className="dashboard-grid sms-conversations">
       <section className="panel">
         <h2>{t('smsPage.threads')}</h2>

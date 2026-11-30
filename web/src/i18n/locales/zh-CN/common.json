@@ -46,24 +46,6 @@
       "unknown": "结果未知"
     }
   },
-  "smsQuarantine": {
-    "title": "短信隔离清单",
-    "notice": "操作员清单。导出记录包含敏感的已解析 JSON 字节。请按照数据保留规定处理文件。",
-    "load": "加载隔离清单",
-    "created": "创建时间",
-    "device": "设备",
-    "event": "事件",
-    "reason": "原因",
-    "encoding": "编码",
-    "bytes": "字节数",
-    "retained": "已保留",
-    "needs_attention": "需要处理",
-    "export": "导出记录",
-    "next": "下一页",
-    "unavailable": "当前部署或账户无法使用短信隔离清单。",
-    "loadFailed": "无法加载短信隔离清单，请重新读取。",
-    "exportFailed": "该隔离记录无法导出。"
-  },
   "channelReadback": {
     "localOnly": "通用平台消息功能已禁用。下方状态仅反映 Core 本地检查，不代表消息已经发送、接收或送达。",
     "snapshot": "管理实时更新连接已断开。暂不显示当前通道就绪状态；下方配对记录来自上次读取。",

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { enqueueTelegramSmsForward, formatTelegramSmsForward } from '../src/channels/telegram-notification-sms.js';
 import { makeDeviceEventProducer } from '../src/devices/event-producer.js';
 import { DeviceEvents } from '../src/devices/events.js';
-import type { ParsedSmsEnvelope } from '../src/devices/sms-quarantine-envelope.js';
+import type { ParsedSmsEnvelope } from '../src/devices/sms-envelope.js';
 
 const accountId = '12345';
 const deviceId = 'dev_00000000000000000000000001';
@@ -29,9 +29,10 @@ function fixture(options: Fixture = {}) {
     if (sql.startsWith('SELECT id FROM device')) return result(1, [{ id: deviceId }]);
     if (sql.startsWith('SELECT NOT pg_is_in_recovery()')) return result(1, [{ ready: true }]);
     if (sql.startsWith('INSERT INTO device_event')) return result(options.prior ? 0 : 1);
-    if (sql.includes('JOIN sms_message m')) return result(1, [{ matches: options.prior === 'duplicate' }]);
+    if (sql.includes('FROM device_event e WHERE e.id=$1')) return result(1, [{ matches: options.prior === 'duplicate' }]);
+    if (sql.includes('FROM sms_message m WHERE m.event_id=$1')) return result(1, [{ matches: options.prior === 'duplicate' }]);
     if (sql.startsWith('INSERT INTO sms_message') && options.historyError) throw options.historyError;
-    if (/^INSERT INTO (sms_message|sms_incoming_admin_outbox|alert|sms_received_quarantine)\b/.test(sql)) return result(1);
+    if (/^INSERT INTO (sms_message|sms_incoming_admin_outbox|alert)\b/.test(sql)) return result(1);
     if (sql.startsWith('INSERT INTO telegram_notification')) {
       if (options.noticeError) throw options.noticeError;
       return result(options.noticeRows ?? 1);
@@ -106,12 +107,14 @@ it.each(['duplicate', 'conflict'] as const)('does not enqueue on a device-event 
   expect(f.query.mock.calls.some(([sql]) => noticeSql(sql))).toBe(false);
 });
 
-it('does not enqueue custody or a conflicting history insert', async () => {
-  const custody = fixture();
-  const events = new DeviceEvents(custody.pool, { smsCustody: 'acknowledge', telegramForwardAccount: accountId });
+it('stores unstorable text normalised instead of quarantining it, and skips a conflicting history insert', async () => {
+  const normalised = fixture();
+  const events = new DeviceEvents(normalised.pool, { telegramForwardAccount: accountId });
   const invalid = { ...smsEvent, payload: { ...smsEvent.payload, body: 'bad\0' } };
-  expect(await events.handle(deviceId, invalid)).toBe('quarantined');
-  expect(custody.query.mock.calls.some(([sql]) => noticeSql(sql))).toBe(false);
+  expect(await events.handle(deviceId, invalid)).toBe('inserted');
+  const history = normalised.query.mock.calls.find(([sql]) => sql.startsWith('INSERT INTO sms_message'));
+  expect(history?.[1]?.[6]).toBe('bad\uFFFD');
+  expect(normalised.query.mock.calls.some(([sql]) => noticeSql(sql))).toBe(true);
 
   const historyError = Object.assign(new Error('history conflict fixture'), {
     code: '23505', constraint: 'sms_message_event_id_key',
@@ -122,15 +125,15 @@ it('does not enqueue custody or a conflicting history insert', async () => {
   expect(collision.query.mock.calls.some(([sql]) => noticeSql(sql))).toBe(false);
 });
 
-it('rolls back an enqueue fault without converting it into SMS custody or a positive ACK', async () => {
+it('rolls back an enqueue fault without a positive ACK', async () => {
   const noticeError = Object.assign(new Error('notice fault fixture'), { code: '54000', routine: '_bt_check_third_page' });
   const f = fixture({ noticeError });
-  const events = new DeviceEvents(f.pool, { smsCustody: 'acknowledge', telegramForwardAccount: accountId });
+  const events = new DeviceEvents(f.pool, { telegramForwardAccount: accountId });
   const incomingSms = vi.fn();
   const receive = makeDeviceEventProducer({ handle: (id, event) => events.handle(id, event), incomingSms });
   await expect(receive(deviceId, smsEvent)).rejects.toBe(noticeError);
   expect(f.query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');
-  expect(f.query.mock.calls.some(([sql]) => sql === 'COMMIT' || sql.includes('sms_received_quarantine'))).toBe(false);
+  expect(f.query.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(false);
   expect(f.release).toHaveBeenCalledWith(true);
   expect(incomingSms).not.toHaveBeenCalled();
 });

@@ -46,24 +46,6 @@
       "unknown": "Outcome unknown"
     }
   },
-  "smsQuarantine": {
-    "title": "SMS quarantine inventory",
-    "notice": "Operator inventory. Exports contain sensitive parsed JSON bytes. Handle the files according to your retention policy.",
-    "load": "Load inventory",
-    "created": "Created",
-    "device": "Device",
-    "event": "Event",
-    "reason": "Reason",
-    "encoding": "Encoding",
-    "bytes": "Bytes",
-    "retained": "Retained",
-    "needs_attention": "Needs attention",
-    "export": "Export record",
-    "next": "Next page",
-    "unavailable": "Quarantine inventory is unavailable for this deployment or account.",
-    "loadFailed": "Could not load the quarantine inventory. Retry the read.",
-    "exportFailed": "Quarantine export is unavailable for this record."
-  },
   "channelReadback": {
     "localOnly": "General platform messaging is disabled. The statuses below describe Core’s local checks, not successful sending, receipt, or delivery.",
     "snapshot": "Live admin updates are disconnected. Current channel readiness is not shown; pairing records below are from the last read.",

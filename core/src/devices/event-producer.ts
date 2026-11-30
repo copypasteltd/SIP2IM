@@ -12,7 +12,6 @@ export function makeDeviceEventProducer(ports: {
 }) {
   return async (id: string, event: DeviceEventEnvelope): Promise<boolean> => {
     const outcome = await ports.handle(id, event);
-    if (outcome === 'quarantined') return event.type === 'sms.received';
     if (outcome !== 'inserted' && outcome !== 'duplicate') return false;
     if (event.type === 'sms.result') await ports.taskUpdated?.((event.payload as {taskId: string}).taskId);
     if (event.type === 'sms.received') ports.incomingSms?.();

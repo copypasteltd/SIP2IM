@@ -69,9 +69,6 @@ import { WebCalls } from './calls/web-calls.js';
 import { DashboardRepository } from './dashboard/repo.js';
 import { DashboardService } from './dashboard/service.js';
 import { registerDashboardRoute } from './dashboard/routes.js';
-import { assertSmsCustodyReady } from './db/sms-quarantine-custody.js';
-import { createRecoverableSmsQuarantineReader } from './db/sms-quarantine-reader.js';
-import { registerRecoverableSmsQuarantineInventory } from './http/sms-quarantine-inventory.js';
 const lifecycle = new Lifecycle();
 const transportLifecycle = new Lifecycle();
 let closeApp: (() => Promise<void>) | undefined;
@@ -107,23 +104,13 @@ const pool = createPool(config.database);
 lifecycle.defer(()=>pool.end(),{critical:true,requiresCriticalSuccess:true});
 await migrate(pool, process.env.VOIPGW_MIGRATIONS ?? 'core/migrations', assertAdmission);
 if (stopping.aborted) return;
-const custodyMode = process.env.VOIPGW_SMS_CUSTODY_MODE ?? 'disabled';
-if (custodyMode !== 'disabled' && custodyMode !== 'retain' && custodyMode !== 'acknowledge') throw new Error('Invalid SMS custody mode');
-const custodyAdmin = process.env.VOIPGW_SMS_CUSTODY_ADMIN_ID;
-if (custodyMode !== 'disabled' || custodyAdmin !== undefined) {
-  if (!custodyAdmin || !/^adm_[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(custodyAdmin)) throw new Error('An SMS custody operator is required');
-  await assertSmsCustodyReady(pool);
-  const owner = await pool.query('SELECT id FROM admin WHERE id=$1', [custodyAdmin]);
-  if (owner.rowCount !== 1) throw new Error('SMS custody operator was not found');
-  if (stopping.aborted) return;
-}
 const shizuku = readShizukuConfig(process.env.VOIPGW_SHIZUKU_DEVICE_MAP, process.env.VOIPGW_SHIZUKU_REPORT_TOKEN);
 const telegramConfig=config.adapters.telegram;
 const telegramTextAccount=telegramConfig.enabled && telegramConfig.text_enabled===true &&
   telegramConfig.session_mode==='persistent' && telegramConfig.account_id!==undefined ? String(telegramConfig.account_id) : null;
 const telegramForward=telegramTextAccount!==null && telegramConfig.sms_forward_enabled===true;
 const telegramAlertPush=telegramTextAccount!==null && telegramConfig.alert_push_enabled===true;
-const auth=new AuthService(new PgAuthRepository(pool));const binding=new BindingRepository(pool);const status=new DeviceStatusRepository(pool);const events=new DeviceEvents(pool,{smsCustody:custodyMode,telegramForwardAccount:telegramForward?telegramTextAccount??undefined:undefined});const deviceAdmin=new DeviceAdminRepository(pool);const smsCreate=new SmsCreateRepository(pool);const simRepo=new SimRepository(pool);const smsHistory=new SmsHistory(pool);const smsHistoryOptions=new SmsHistoryOptions(pool);const settingsRepo=new SettingsRepository(pool);const channels=new ChannelRepository(pool);const calls=new CallReadRepository(pool);const deviceDetail=new DeviceDetailRepository(pool, deviceAdmin, shizuku?.devices);
+const auth=new AuthService(new PgAuthRepository(pool));const binding=new BindingRepository(pool);const status=new DeviceStatusRepository(pool);const events=new DeviceEvents(pool,{telegramForwardAccount:telegramForward?telegramTextAccount??undefined:undefined});const deviceAdmin=new DeviceAdminRepository(pool);const smsCreate=new SmsCreateRepository(pool);const simRepo=new SimRepository(pool);const smsHistory=new SmsHistory(pool);const smsHistoryOptions=new SmsHistoryOptions(pool);const settingsRepo=new SettingsRepository(pool);const channels=new ChannelRepository(pool);const calls=new CallReadRepository(pool);const deviceDetail=new DeviceDetailRepository(pool, deviceAdmin, shizuku?.devices);
 let adapterRuntime: AdapterRuntime | undefined;
 const telegramPairing=telegramTextAccount===null ? null : new TelegramPairingStore(pool);
 const telegramSms=telegramPairing && telegramConfig.sms_commands_enabled===true ? new TelegramSmsCommandStore(pool) : null;
@@ -182,13 +169,6 @@ const app=createServer({inspectSmsIdempotency:key=>new SmsIdempotencyRepository(
   },
   probeDevice:async id=>{const r=await pool.query('SELECT online,enabled,paused FROM device WHERE id=$1 AND revoked_at IS NULL',[id]);const d=r.rows[0] as {online:boolean;enabled:boolean;paused:boolean}|undefined;if(!d)return 'DEVICE_OFFLINE';if(!d.enabled||d.paused)return 'DEVICE_DISABLED';if(!d.online)return 'DEVICE_OFFLINE';try{assertAdmission();const ack=await commands.send(id,'probe.run',{items:['smsSend','smsReceive','dial','answer','hangup','dtmf','downlink','uplink','earlyMedia']});if(ack.ok)return 'ok';switch(ack.error){case 'CAPABILITY_UNSUPPORTED':case 'CONFLICT':case 'BAD_MESSAGE':case 'DEVICE_OFFLINE':case 'DEVICE_DISABLED':case 'SMS_PERMISSION_MISSING':case 'TIMEOUT_UNKNOWN':return ack.error;default:return 'INTERNAL';}}catch{return 'TIMEOUT_UNKNOWN';}},listDevices:f=>deviceAdmin.page(f),deviceDetail:id=>deviceDetail.get(id),revokeDevice:(id,authority)=>deviceOperations.revokeDevice(id,authority),updateDevice:async(id,patch,authority)=>{const result=await deviceOperations.updateDevice(id,patch,authority);if(result&&!(typeof result==='object'&&'error' in result))invalidateDevice(id);return result;},publicHost:config.server.public_host,port:config.server.port});
 closeApp=()=>app.close();
-if (custodyAdmin !== undefined) {
-  registerRecoverableSmsQuarantineInventory(app, {
-    authenticate: token => auth.authenticate(token),
-    authorize: actor => !stopping.aborted && actor === custodyAdmin,
-    auditAndRead: createRecoverableSmsQuarantineReader(pool),
-  });
-}
 // An upgraded socket can keep the HTTP server open. Close the transports
 // in preClose, then let Fastify await the remaining HTTP requests.
 app.addHook('preClose', () => transportLifecycle.close());
@@ -221,7 +201,7 @@ const notifyAlert = (id: string) => hub.publishLatest('alert.raised', async () =
     floor(extract(epoch from last_at)*1000)::double precision AS "lastAt",
     floor(extract(epoch from pushed_at)*1000)::double precision AS "pushedAt",
     floor(extract(epoch from resolved_at)*1000)::double precision AS "resolvedAt"
-    FROM alert WHERE state='open' AND (type,subject_type) IN (('sms_ingestion_blocked','device'),('sms_receive_quarantined','sms_quarantine'))
+    FROM alert WHERE state='open' AND (type,subject_type) IN (('sms_ingestion_blocked','device')))
     AND detail->>'eventId' = $1 ORDER BY last_at DESC LIMIT 1`, [id]);
   return result.rows[0] ?? null;
 });
@@ -440,7 +420,7 @@ transportLifecycle.defer(()=>rejectWorker.stop(),{critical:true});
 const sessions=new DeviceSessions({protocolAlerts:new DeviceProtocolAlerts(pool, assertAdmission, publishOperationalAlert),authenticate:t=>binding.authenticate(t),heartbeatSec:30,locale:'zh-CN',currentConfig:async()=>{const s=await settings.get();return {heartbeatSec:s.heartbeatSec,locale:s.botLocale};},commands,heartbeat:async(id,payload,ts)=>{const result=await status.heartbeat(id,payload as Record<string,unknown>,ts);if(!result.accepted || stopping.aborted)return;smsRateRuntime?.request(id);await notifyDevice(id);},onEvent:(id,event,context)=>stopping.aborted ? Promise.resolve(false) : makeDeviceEventProducer({handle:async(device,e)=>{const {outcome,snapshotProjected}=await events.handleWithProjection(device,e,context);if (snapshotProjected) invalidateDevice(device);if (outcome === 'inserted' && (e.type === 'call.incoming' || e.type === 'call.state')) {
     void hub.publishLatest('call.updated', () => calls.summaryForEvent(e.id)).catch(() => {});
   }
-  if (e.type === 'sms.received' && (outcome === 'quarantined' || outcome === 'rejected')) void notifyAlert(e.id).catch(() => {});return outcome;},incomingSms:flushIncoming,taskUpdated:async()=>flushSmsTasks(),
+  if (e.type === 'sms.received' && outcome === 'rejected') void notifyAlert(e.id).catch(() => {});return outcome;},incomingSms:flushIncoming,taskUpdated:async()=>flushSmsTasks(),
   snapshotCommitted: deviceId => {
     if (!stopping.aborted && context.isCurrent()) smsRateRuntime?.request(deviceId);
   },
