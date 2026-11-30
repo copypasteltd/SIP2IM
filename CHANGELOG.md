@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 移除操作审计（D08 第一步）
+
+- 删除设置、设备改名与撤销、SIM 号码与复核、告警确认、Telegram 配对签发等写入中的审计记录，以及响应后审计钩子、`GET /api/audit-logs` 和后台审计页；管理员会话复核保留。迁移 0029 删除 `audit_log`。相关测试改为验证无审计写入。
+
 ### 未发布 · 20261130 系统更新迭代方案
 
 - 新增 22 号执行方案：记录仓库、网关设备与 Local-server 实测基线，划分 I0–I7 迭代、D08 数据表处理清单、部署与测试流程；真实通话验证合并到最后一次性申请。只改文档。
@@ -222,6 +226,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Operation audit removed (D08 step 1)
+
+- Remove audit writes from settings, device rename and revocation, SIM number and review, alert acknowledgement and Telegram pairing issuance, plus the after-response audit hook, `GET /api/audit-logs` and the admin audit page; administrator session rechecks remain. Migration 0029 drops `audit_log`. Tests now assert that no audit is written.
 
 ### Unreleased · 20261130 system iteration plan
 

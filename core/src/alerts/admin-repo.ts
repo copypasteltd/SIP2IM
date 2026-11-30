@@ -1,4 +1,3 @@
-import { ulid } from 'ulid';
 import type pg from 'pg';
 import { transaction } from '../db/pool.js';
 import { validPgTimestamp } from '../util/cursor.js';
@@ -89,7 +88,7 @@ export async function listAlerts(pool: pg.Pool, state: AlertState | null,
 
 type AckResult = { status: 'unauthorized' | 'missing' } | { status: 'acknowledged'; data: AlertRow };
 
-/** The state transition and its audit row either commit together or not at all. */
+/** Acknowledges one open alert after rechecking the exact administrator session. */
 export async function acknowledgeAlert(pool: pg.Pool, id: string, session: {
   actor: string; tokenHash: Buffer; ip: string;
 }, assertAdmission: () => void = () => {}): Promise<AckResult> {
@@ -106,11 +105,6 @@ export async function acknowledgeAlert(pool: pg.Pool, id: string, session: {
     if (changed.rowCount === 0) return { status: 'missing' };
     const row = changed.rows[0];
     if (changed.rowCount !== 1 || row?.id !== id) throw new Error('Invalid alert acknowledgement result');
-    assertAdmission();
-    const audit = await client.query(`INSERT INTO audit_log(id,action,target_type,target_id,detail,ip)
-      VALUES($1,'alert.ack','alert',$2,jsonb_build_object('actor',$3::text),$4)`,
-      ['aud_' + ulid(), id, session.actor, session.ip]);
-    if (audit.rowCount !== 1) throw new Error('Alert acknowledgement audit was not recorded');
     assertAdmission();
     return { status: 'acknowledged', data: row };
   });

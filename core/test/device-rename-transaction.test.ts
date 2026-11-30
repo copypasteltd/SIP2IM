@@ -3,7 +3,6 @@ import type pg from 'pg';
 import { expect, it, vi } from 'vitest';
 import { createDeviceAdminOperations } from '../src/devices/admin-operations.js';
 import { DeviceAdminRepository } from '../src/devices/admin-repo.js';
-import { registerAudit } from '../src/http/audit.js';
 import { createServer } from '../src/http/server.js';
 
 const id='dev_01ARZ3NDEKTSV4RRFFQ69G5FAV';
@@ -24,7 +23,7 @@ const renameCases=[
 ] as const;
 
 type Device=typeof initial;
-type Options={auditFailure?:'reject'|'empty';session?:'missing'|'expired';device?:'missing'|'revoked';simRetired?:boolean;lostCommitReply?:boolean};
+type Options={session?:'missing'|'expired';device?:'missing'|'revoked';simRetired?:boolean;lostCommitReply?:boolean};
 function fixture(options:Options={}) {
   let persisted={...initial};
   let persistedAudits:unknown[][]=[];
@@ -72,14 +71,6 @@ function fixture(options:Options={}) {
       staged.device.name=name;
       return result([{id,name}]);
     }
-    if(sql.startsWith('INSERT INTO audit_log')){
-      expect(sql).toContain("'device.update','device',$2,jsonb_build_object('actor',$3::text,'fields',to_jsonb($4::text[])),$5");
-      expect(staged.device.name).toBe(name);
-      if(options.auditFailure==='reject')throw new Error('private fixture database error: '+name);
-      if(options.auditFailure==='empty')return result();
-      staged.audits.push(args);
-      return result([],1);
-    }
     throw new Error('Unexpected fixture SQL: '+sql);
   });
   const release=vi.fn();
@@ -103,7 +94,7 @@ function fixture(options:Options={}) {
     listThreads:async()=>({data:[],nextCursor:null}),createSms:async()=>null,setSimNumber:async()=>null,reviewSim:async()=>null,
     updateDevice:operations.updateDevice});
   const postAudit=vi.fn(async (_value:unknown)=>{});
-  registerAudit(app,postAudit,vi.fn());
+  
   // Each fixture issues requests serially. Await the hook chain even when asserting no legacy audit.
   let responseHookDone=()=>{};
   app.addHook('onResponse',async()=>{responseHookDone();});
@@ -118,18 +109,18 @@ function fixture(options:Options={}) {
     read:()=>({device:persisted,audits:persistedAudits})};
 }
 
-it.each(renameCases)('commits one low-field audit with the $kind rename',async ({kind,path,body,fields})=>{
+it.each(renameCases)('commits the $kind rename without an audit record',async ({kind,path,body})=>{
   const f=fixture();
   try {
     const response=await f.patch(path,body);
     const device=kind==='mixed'?{...initial,name,enabled:false,online:false,callEnabled:true,defaultSimId:simId}:{...initial,name};
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({data:kind==='conditional'?{id,name}:device});
-    expect(f.read()).toEqual({device,audits:[[expect.stringMatching(/^aud_[0-9A-HJKMNP-TV-Z]{26}$/),id,actor,fields,ip]]});
+    expect(f.read()).toEqual({device,audits:[]});
     const sql=f.query.mock.calls.map(([statement])=>statement);
     expect(sql).toEqual(['BEGIN','SET TRANSACTION ISOLATION LEVEL READ COMMITTED',
       expect.stringContaining('FOR UPDATE'),expect.stringContaining('FOR SHARE'),expect.stringContaining('clock_timestamp()'),
-      expect.stringMatching(/^UPDATE device/),expect.stringMatching(/^INSERT INTO audit_log/),'COMMIT']);
+      expect.stringMatching(/^UPDATE device/),'COMMIT']);
     expect(f.connect).toHaveBeenCalledOnce();
     expect(f.direct).not.toHaveBeenCalled();
     expect(f.get).toHaveBeenCalledTimes(kind==='conditional'?0:1);
@@ -137,25 +128,6 @@ it.each(renameCases)('commits one low-field audit with the $kind rename',async (
     expect(f.revokeMedia.mock.calls).toEqual(kind==='mixed'?[[id]]:[]);
     expect(f.postAudit).not.toHaveBeenCalled();
   } finally {await f.app.close();}
-});
-
-it.each(renameCases)('rolls back the $kind patch when audit insertion fails or records no row',async ({path,body})=>{
-  for(const auditFailure of ['reject','empty'] as const){
-    const f=fixture({auditFailure});
-    try {
-      const response=await f.patch(path,body);
-      expect(response.statusCode).toBe(500);
-      expect(response.json()).toEqual({error:{code:'INTERNAL',message:'INTERNAL',details:null}});
-      expect(f.query.mock.calls.slice(-3).map(([sql])=>sql)).toEqual([
-        expect.stringMatching(/^UPDATE device/),expect.stringMatching(/^INSERT INTO audit_log/),'ROLLBACK']);
-      expect(f.release).toHaveBeenCalledWith(true);
-      expect(f.read()).toEqual({device:initial,audits:[]});
-      expect(f.get).not.toHaveBeenCalled();
-      expect(f.revokeSession).not.toHaveBeenCalled();
-      expect(f.revokeMedia).not.toHaveBeenCalled();
-      expect(f.postAudit).not.toHaveBeenCalled();
-    } finally {await f.app.close();}
-  }
 });
 
 it('does not retry a mixed disable after a lost COMMIT reply and still tears down connections',async()=>{
@@ -167,7 +139,7 @@ it('does not retry a mixed disable after a lost COMMIT reply and still tears dow
     expect(f.connect).toHaveBeenCalledOnce();
     expect(f.query.mock.calls.slice(-2).map(([sql])=>sql)).toEqual(['COMMIT','ROLLBACK']);
     expect(f.read().device).toEqual({...initial,name,enabled:false,online:false});
-    expect(f.read().audits).toHaveLength(1);
+    expect(f.read().audits).toEqual([]);
     expect(f.revokeSession).toHaveBeenCalledWith(id,4011);
     expect(f.revokeMedia).toHaveBeenCalledWith(id);
     expect(f.postAudit).not.toHaveBeenCalled();
@@ -203,7 +175,7 @@ it('keeps the existing early authorization, strict conditional payload and confl
   } finally {await f.app.close();}
 });
 
-it.each([{device:'missing'},{device:'revoked'},{simRetired:true}] as const)('does not audit an unmatched rename (%o)',async options=>{
+it.each([{device:'missing'},{device:'revoked'},{simRetired:true}] as const)('does not apply an unmatched rename (%o)',async options=>{
   const f=fixture(options);
   try {
     const response=await f.patch(url,{name,enabled:false,defaultSimId:simId});
@@ -216,7 +188,7 @@ it.each([{device:'missing'},{device:'revoked'},{simRetired:true}] as const)('doe
   } finally {await f.app.close();}
 });
 
-it.each([false,true])('retains legacy onResponse audit for a non-name device PATCH (DEFAULT SIM: %s)',async withDefaultSim=>{
+it.each([false,true])('applies a non-name device PATCH without any audit (DEFAULT SIM: %s)',async withDefaultSim=>{
   const f=fixture();
   try {
     const response=await f.patch(url,{enabled:false,callEnabled:true,...(withDefaultSim?{defaultSimId:simId}:{})});
@@ -224,6 +196,6 @@ it.each([false,true])('retains legacy onResponse audit for a non-name device PAT
     expect(f.read()).toEqual({device:{...initial,enabled:false,online:false,callEnabled:true,defaultSimId:withDefaultSim?simId:null},audits:[]});
     expect(f.connect).toHaveBeenCalledTimes(withDefaultSim?1:0);
     expect(f.direct).toHaveBeenCalledTimes(withDefaultSim?0:1);
-    expect(f.postAudit.mock.calls).toEqual([[{action:'device.update',targetType:'device',targetId:id,ip}]]);
+    expect(f.postAudit).not.toHaveBeenCalled();
   } finally {await f.app.close();}
 });

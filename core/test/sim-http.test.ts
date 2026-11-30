@@ -2,7 +2,6 @@ import {createHash} from 'node:crypto';
 import type pg from 'pg';
 import {expect,it,vi} from 'vitest';
 import {SimRepository} from '../src/devices/sim-repo.js';
-import {registerAudit} from '../src/http/audit.js';
 import {createServer} from '../src/http/server.js';
 
 const id='sim_01ARZ3NDEKTSV4RRFFQ69G5FAV';
@@ -103,7 +102,7 @@ function fixture(options:Options={}) {
       return {...metadata,...persisted};
     }});
   const legacyAudit=vi.fn(async (_entry:unknown)=>{});
-  registerAudit(app,legacyAudit,vi.fn());
+  
   // Await the whole response hook chain even when asserting that no legacy audit ran.
   let onResponseDone=()=>{};
   app.addHook('onResponse',async()=>{onResponseDone();});
@@ -119,33 +118,18 @@ function fixture(options:Options={}) {
 
 const errorBody=(code:string,details:unknown=null)=>({error:{code,message:code,details}});
 
-it.each(cases)('commits one parameterized audit with $label and retains the DTO',async ({request,action,fields,locks,write,projection})=>{
+it.each(cases)('commits $label without an audit record and retains the DTO',async ({request,locks,write,projection})=>{
   const f=fixture();
   try {
     const response=await f.request(request);
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({data:{...metadata,...projection}});
-    expect(f.read()).toEqual({sim:projection,audits:[[expect.stringMatching(/^aud_[0-9A-HJKMNP-TV-Z]{26}$/),action,id,actor,fields,ip]]});
+    expect(f.read()).toEqual({sim:projection,audits:[]});
     expect(f.statements()).toEqual(['BEGIN','SET TRANSACTION ISOLATION LEVEL READ COMMITTED',...locks,
-      sqlSessionLock,sqlSessionLive,write,sqlAudit,'COMMIT']);
+      sqlSessionLock,sqlSessionLive,write,'COMMIT']);
     expect(f.connect).toHaveBeenCalledOnce();
     expect(f.legacyAudit).not.toHaveBeenCalled();
   } finally {await f.app.close();}
-});
-
-it.each(cases)('rolls back $label on a failed or missing audit insert',async ({request,write})=>{
-  for(const audit of ['reject','no-row'] as const){
-    const f=fixture({audit});
-    try {
-      const response=await f.request(request);
-      expect(response.statusCode).toBe(500);
-      expect(response.json()).toEqual(errorBody('INTERNAL'));
-      expect(f.statements().slice(-3)).toEqual([write,sqlAudit,'ROLLBACK']);
-      expect(f.release).toHaveBeenCalledWith(true);
-      expect(f.read()).toEqual({sim:original,audits:[]});
-      expect(f.legacyAudit).not.toHaveBeenCalled();
-    } finally {await f.app.close();}
-  }
 });
 
 it.each(cases)('rejects $label after locking if the original admin session is lost or expired',async ({request,locks})=>{
@@ -162,7 +146,7 @@ it.each(cases)('rejects $label after locking if the original admin session is lo
   }
 });
 
-it.each(cases)('preserves missing/retired SIM errors for $label without auditing',async ({request})=>{
+it.each(cases)('preserves missing/retired SIM errors for $label',async ({request})=>{
   for(const sim of ['missing','retired'] as const){
     const f=fixture({sim});
     try {
@@ -176,7 +160,7 @@ it.each(cases)('preserves missing/retired SIM errors for $label without auditing
   }
 });
 
-it.each(cases)('never repeats $label or adds a fallback audit after a COMMIT or release failure',async ({request,projection})=>{
+it.each(cases)('never repeats $label after a COMMIT or release failure',async ({request,write,projection})=>{
   for(const commit of ['lost','rolled-back','release-error'] as const){
     const f=fixture({commit});
     try {
@@ -184,15 +168,15 @@ it.each(cases)('never repeats $label or adds a fallback audit after a COMMIT or 
       expect(response.statusCode).toBe(500);
       expect(response.json()).toEqual(errorBody('INTERNAL'));
       expect(f.connect).toHaveBeenCalledOnce();
-      expect(f.statements().slice(-2)).toEqual(commit==='release-error'?[sqlAudit,'COMMIT']:['COMMIT','ROLLBACK']);
+      expect(f.statements().slice(-2)).toEqual(commit==='release-error'?[write,'COMMIT']:['COMMIT','ROLLBACK']);
       expect(f.read().sim).toEqual(commit==='rolled-back'?original:projection);
-      expect(f.read().audits).toHaveLength(commit==='rolled-back'?0:1);
+      expect(f.read().audits).toEqual([]);
       expect(f.legacyAudit).not.toHaveBeenCalled();
     } finally {await f.app.close();}
   }
 });
 
-it('keeps early authorization, validation and exact conditional conflict without a success audit',async()=>{
+it('keeps early authorization, validation and exact conditional conflict',async()=>{
   const f=fixture();
   try {
     for(const {request} of cases){
@@ -218,7 +202,7 @@ it('keeps early authorization, validation and exact conditional conflict without
   } finally {await f.app.close();}
 });
 
-it('preserves expectedNumber null and audits review of a row already marked reviewed',async()=>{
+it('preserves expectedNumber null and reviews a row already marked reviewed',async()=>{
   const f=fixture({numberMissing:true,alreadyReviewed:true});
   try {
     const response=await f.request({...conditional,payload:{number:'2345 6789',expectedNumber:null}});
@@ -226,26 +210,26 @@ it('preserves expectedNumber null and audits review of a row already marked revi
     expect(response.json()).toEqual({data:{...metadata,needsReview:false,number:'+85223456789',numberKind:'e164',numberSource:'manual'}});
     expect((await f.request(review)).statusCode).toBe(200);
     expect(f.statements()).toContain(sqlReview);
-    expect(f.read().audits.map(args=>args[1])).toEqual(['sim.number.update','sim.review']);
+    expect(f.read().audits).toEqual([]);
     expect(f.legacyAudit).not.toHaveBeenCalled();
   } finally {await f.app.close();}
 });
 
-it.each(['missing','failed'] as const)('retains the committed review and audit when subsequent readback is %s',async reviewReadback=>{
+it.each(['missing','failed'] as const)('retains the committed review when subsequent readback is %s',async reviewReadback=>{
   const f=fixture({reviewReadback});
   try {
     const response=await f.request(review);
     expect(response.statusCode).toBe(reviewReadback==='missing'?404:500);
     expect(response.json()).toEqual(errorBody(reviewReadback==='missing'?'SIM_NOT_FOUND':'INTERNAL'));
-    expect(f.statements().slice(-2)).toEqual([sqlAudit,'COMMIT']);
+    expect(f.statements().slice(-2)).toEqual([sqlReview,'COMMIT']);
     expect(f.read().sim).toEqual({...original,needsReview:false});
-    expect(f.read().audits).toHaveLength(1);
+    expect(f.read().audits).toEqual([]);
     expect(f.connect).toHaveBeenCalledOnce();
     expect(f.legacyAudit).not.toHaveBeenCalled();
   } finally {await f.app.close();}
 });
 
-it.each(cases)('does not audit $label when its mutation reports no affected row',async ({request,action})=>{
+it.each(cases)('does not report success for $label when its mutation reports no affected row',async ({request,action})=>{
   const f=fixture({write:'no-row'});
   try {
     const response=await f.request(request);

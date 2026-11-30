@@ -1,5 +1,4 @@
 import type pg from 'pg';
-import {ulid} from 'ulid';
 import { transaction } from '../db/pool.js';
 import { settingsExpectedSchema, settingsPatchSchema, settingsSchema, type Settings, type SettingsPatch } from './schema.js';
 
@@ -61,16 +60,6 @@ export class SettingsRepository {
       );
       const after = parseRows((await client.query('SELECT key,value FROM setting')).rows);
       if (after.offlineAfterSec <= after.heartbeatSec) throw new Error('BAD_REQUEST');
-      if (audit) {
-        // Keep only authenticated actor, operation and validated field names. Never record before/after values or a token.
-        const saved=await client.query(`INSERT INTO audit_log(id,action,target_type,target_id,detail,ip)
-          VALUES($1,$2,$3,$4,jsonb_build_object('actor',$5::text,'fields',to_jsonb($6::text[])),$7)`, [
-          'aud_'+ulid(),audit.action,audit.action==='channel.inbound.update'?'channel':'settings',
-          audit.action==='channel.inbound.update'?after.inboundPlatform:null,
-          audit.actor,Object.keys(patch).sort(),audit.ip,
-        ]);
-        if(saved.rowCount!==1) throw new Error('Settings write audit was not recorded');
-      }
       return { before, after };
     }, admit);
   }

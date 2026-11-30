@@ -110,8 +110,7 @@ describe('Telegram text pairing store (synthetic database)', () => {
     const locked: Stub = ['SELECT 1 FROM admin_session', rows({})];
     const invalidated: Stub = ['UPDATE pairing_code', rows()];
     const inserted: Stub = ['INSERT INTO pairing_code', rows({ expiresAt: 300100 })];
-    const audit: Stub = ['INSERT INTO audit_log', rows({})];
-  const f = fixture([account, locked, invalidated, inserted, audit, locked]);
+  const f = fixture([account, locked, invalidated, inserted, locked]);
     const tokenHash = Buffer.alloc(32);
     const issued = await f.store.issue(accountId, () => { f.timeline.push('admit'); }, { actor: 'admin', tokenHash });
     expect(issued).toEqual({ code: expect.stringMatching(/^[0-9]{8}$/), expiresAt: 300100 });
@@ -122,8 +121,8 @@ describe('Telegram text pairing store (synthetic database)', () => {
       [expect.stringContaining('expires_at>clock_timestamp()'), [tokenHash, 'admin']],
     ]);
     expect(f.query.mock.calls.find(([sql]) => sql.startsWith('INSERT INTO pairing_code'))?.[1]).toEqual([expect.any(String), accountId, expect.any(Buffer)]);
-    expect(f.query.mock.calls.find(([sql])=>sql.startsWith('INSERT INTO audit_log'))?.[1]).toEqual([expect.stringMatching(/^aud_/),'admin']);
-  const expired = fixture([account, locked, invalidated, inserted, audit, ['SELECT 1 FROM admin_session', rows()]]);
+    expect(f.query.mock.calls.some(([sql]) => sql.includes('audit_log'))).toBe(false);
+  const expired = fixture([account, locked, invalidated, inserted, ['SELECT 1 FROM admin_session', rows()]]);
     await expect(expired.store.issue(accountId, noop, { actor: 'admin', tokenHash })).rejects.toBeInstanceOf(TelegramPairingSessionChanged);
     expect(expired.timeline.at(-1)).toBe('ROLLBACK');
     const unavailable = fixture([['SELECT 1 FROM channel', rows()]]);

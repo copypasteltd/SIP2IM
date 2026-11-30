@@ -1,5 +1,4 @@
 import type pg from 'pg';
-import { ulid } from 'ulid';
 import { transaction } from '../db/pool.js';
 import { SETTINGS_LOCK_KEY } from '../settings/repo.js';
 
@@ -63,17 +62,9 @@ async function requireRevokeSession(client: pg.PoolClient, authority: DeviceRevo
   if (live.rowCount !== 1) throw new Error('Could not confirm device revocation authority');
 }
 
-async function recordRevokeAudit(client: pg.PoolClient, id: string, authority: DeviceRevokeAuthority): Promise<void> {
-  const saved = await client.query(
-    "INSERT INTO audit_log(id,action,target_type,target_id,detail,ip) VALUES($1,'device.revoke','device',$2,jsonb_build_object('actor',$3::text),$4)",
-    ['aud_' + ulid(), id, authority.actor, authority.ip],
-  );
-  if (saved.rowCount !== 1) throw new Error('Device revocation audit was not recorded');
-}
-
 class BindingAssociationChanged extends Error {}
 
-/** Admin DELETE: revoke and audit once, under the same confirmed transaction. */
+/** Admin DELETE: revoke once, under the same confirmed transaction. */
 export async function revokeBoundDevice(pool: pg.Pool, id: string, authority: DeviceRevokeAuthority,
   assertAdmission: () => void = () => {}): Promise<DeviceRevocation> {
   for (let attempt = 0; ; attempt++) {
@@ -100,7 +91,6 @@ export async function revokeBoundDevice(pool: pg.Pool, id: string, authority: De
         if (device.revoked_at !== null) return 'already-revoked';
         if (!await updateRevokedDevice(client, id)) throw new Error('The locked device was not revoked');
         await clearDefaultDevice(client, id);
-        await recordRevokeAudit(client, id, authority);
         return 'revoked';
       }, assertAdmission);
     } catch (error) {

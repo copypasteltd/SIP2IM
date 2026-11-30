@@ -63,11 +63,6 @@ export class TelegramPairingStore {
         VALUES ($1,'telegram',$2,$3,clock_timestamp()+interval '5 minutes')
         RETURNING floor(extract(epoch from expires_at)*1000)::float8 AS "expiresAt"`, [ulid(), accountId, codeDigest(accountId, code)]);
       if (authority && session) {
-        const audit = await client.query(
-          `INSERT INTO audit_log(id,action,target_type,target_id,detail)
-           VALUES($1,'channel.pairing_code.issue','channel','telegram',jsonb_build_object('actor',$2::text))`,
-          ['aud_'+ulid(), authority.actor]);
-        if (audit.rowCount !== 1) throw new Error('Telegram pairing issuance audit was not recorded');
         const live = await client.query('SELECT 1 FROM admin_session WHERE token_hash=$1 AND admin_id=$2 AND expires_at>clock_timestamp()', session);
         if (live.rowCount !== 1) throw new TelegramPairingSessionChanged();
       }

@@ -3,7 +3,6 @@ import Fastify from 'fastify';
 import { registerChannelControlRoutes } from '../src/channels/control-routes.js';
 import type { ChannelControlOptions } from '../src/channels/control-routes.js';
 import type { PersistentLoginOperations } from '../src/channels/login-persistent.js';
-import { registerAudit } from '../src/http/audit.js';
 
 type Operations = Pick<PersistentLoginOperations,'execute'|'current'|'readIdleStep'|'release'|'recovery'>;
 const headers={authorization:'Bearer fake-admin-session'};
@@ -18,7 +17,7 @@ function setup() {
  };
  const loginStep=vi.fn<ChannelControlOptions['loginStep']>().mockReturnValue(null); const assertAdmission=vi.fn();
  const app=Fastify(), audit=vi.fn(async()=>{});
- registerAudit(app,audit,vi.fn());
+ 
  const authenticate=vi.fn(async (token:string)=>token==='fake-admin-session'?'adm_real_from_token':null);
  registerChannelControlRoutes(app,operations,authenticate,{loginStep,assertAdmission});
  return {app,operations,loginStep,assertAdmission,audit,authenticate};

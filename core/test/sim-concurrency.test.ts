@@ -16,9 +16,9 @@ it('serializes competing conditional updates and distinguishes null and exact st
   throw new Error(sql);
  }};}} as unknown as pg.Pool;
  const repo=new SimRepository(pool);const results=await Promise.all([repo.setNumber('sim','111','short',null,authority),repo.setNumber('sim','222','short',null,authority)]);
- expect(results[0]).toMatchObject({number:'111'});expect(results[1]).toEqual({conflict:true,currentNumber:'111'});expect(writes).toBe(1);expect(audits).toBe(1);
+ expect(results[0]).toMatchObject({number:'111'});expect(results[1]).toEqual({conflict:true,currentNumber:'111'});expect(writes).toBe(1);expect(audits).toBe(0);
  expect(await repo.setNumber('sim','333','short',' 111 ',authority)).toEqual({conflict:true,currentNumber:'111'});
- expect(audits).toBe(1);
+ expect(audits).toBe(0);
  expect(await repo.setNumber('sim','444','short',undefined,authority)).toMatchObject({number:'444'});
- expect(audits).toBe(2);
+ expect(audits).toBe(0);
 });

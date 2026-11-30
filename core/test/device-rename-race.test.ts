@@ -20,7 +20,7 @@ it('serializes competing conditional renames using the database row lock',async(
   const first=new DeviceAdminRepository(pool),second=new DeviceAdminRepository(pool);
   expect(await Promise.all([first.update('d',{name:'A',expectedName:'Original'},authority),second.update('d',{name:'B',expectedName:'Original'},authority)])).toEqual([{id:'d',name:'A'},'conflict']);
   expect(name).toBe('A');expect(queries.filter(q=>q.startsWith('UPDATE device SET name='))).toHaveLength(1);
-  expect(queries.filter(q=>q.startsWith('INSERT INTO audit_log'))).toHaveLength(1);
+  expect(queries.some(q=>q.includes('audit_log'))).toBe(false);
 });
 
 it('rejects invalid conditional patches before accessing the database',async()=>{

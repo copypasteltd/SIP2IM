@@ -3,7 +3,6 @@ import type pg from 'pg';
 import { tokenHash } from '../src/auth/service.js';
 import { createDeviceAdminOperations } from '../src/devices/admin-operations.js';
 import { DeviceAdminRepository } from '../src/devices/admin-repo.js';
-import { registerAudit } from '../src/http/audit.js';
 import { createServer } from '../src/http/server.js';
 
 const id = 'dev_01ARZ3NDEKTSV4RRFFQ69G5FAV';
@@ -11,13 +10,13 @@ const actor = 'fixture-admin';
 const bearer = 'fixture-session-revoke';
 const ip = '192.0.2.8';
 const initial = { device: 'active', credential: 'active', defaultDeviceId: id as string | null, audit: [] as unknown[][] };
-type Options = { device?: 'missing'; session?: 'missing' | 'expired'; audit?: 'failed' | 'empty'; commit?: 'lost'; close?: 'failed'; loseAdmission?: boolean };
+type Options = { device?: 'missing'; session?: 'missing' | 'expired'; commit?: 'lost'; close?: 'failed'; loseAdmission?: boolean };
 
 function fixture(options: Options = {}) {
   const history: string[] = [];
   let state = structuredClone(initial);
   const admission = vi.fn(() => {
-    if (options.loseAdmission && history.includes('audit')) throw new Error('fixture ownership lost');
+    if (options.loseAdmission && history.includes('clear-default')) throw new Error('fixture ownership lost');
   });
   const connect = vi.fn(async () => {
     let draft = structuredClone(state);
@@ -67,14 +66,6 @@ function fixture(options: Options = {}) {
       if (sql.startsWith('UPDATE setting SET value=')) {
         expect(args).toEqual([id]); draft.defaultDeviceId = null; return emit('clear-default', 1);
       }
-      if (sql.startsWith('INSERT INTO audit_log')) {
-        expect(sql).toContain("'device.revoke','device'");
-        expect(args).toEqual([expect.stringMatching(/^aud_[0-7][0-9A-HJKMNP-TV-Z]{25}$/), id, actor, ip]);
-        if (options.audit === 'failed') { emit('audit'); throw new Error('fixture audit write failed'); }
-        if (options.audit === 'empty') return emit('audit');
-        draft.audit.push(args);
-        return emit('audit', 1);
-      }
       throw new Error('Unexpected revocation fixture SQL');
     };
     return { query, release() {} };
@@ -99,7 +90,7 @@ function fixture(options: Options = {}) {
     reviewSim: async () => null, setSimNumber: async () => null,
   });
   const legacyAudit = vi.fn(async () => {});
-  registerAudit(app, legacyAudit, vi.fn());
+  
   let responded = () => {};
   app.addHook('onResponse', async () => { responded(); });
   async function remove(auth = true) {
@@ -113,7 +104,7 @@ function fixture(options: Options = {}) {
 }
 
 describe('transaction-bound administrative device revoke (synthetic)', () => {
-  it('requires auth and commits exactly one sanitized audit after the original locks', async () => {
+  it('requires auth and commits the revocation after the original locks without an audit record', async () => {
     const f = fixture();
     try {
       expect((await f.remove(false)).statusCode).toBe(401);
@@ -124,20 +115,20 @@ describe('transaction-bound administrative device revoke (synthetic)', () => {
       expect(response.json()).toEqual({ data: {} });
       expect(f.history).toEqual(['BEGIN','SET TRANSACTION ISOLATION LEVEL READ COMMITTED','SET LOCAL synchronous_commit = on',
         'linked-code','lock-code','lock-device','linked-code','lock-credential','lock-settings','lock-session','check-session-expiry',
-        'write-device','write-credential','clear-default','audit','COMMIT']);
+        'write-device','write-credential','clear-default','COMMIT']);
       expect(f.admission).toHaveBeenCalledTimes(2);
       expect(f.read()).toMatchObject({ device: 'revoked', credential: 'revoked', defaultDeviceId: null });
       expect(f.session).toHaveBeenCalledWith(id, 4010);
       expect(f.media).toHaveBeenCalledWith(id);
       expect((await f.remove()).statusCode).toBe(404);
-      expect(f.read().audit).toHaveLength(1);
+      expect(f.read().audit).toHaveLength(0);
       expect(f.legacyAudit).not.toHaveBeenCalled();
     } finally { await f.app.close(); }
   });
 
-  const preCommitFailures: Options[] = [{ session: 'missing' }, { session: 'expired' }, { audit: 'failed' }, { audit: 'empty' }, { loseAdmission: true }];
+  const preCommitFailures: Options[] = [{ session: 'missing' }, { session: 'expired' }, { loseAdmission: true }];
   it.each(preCommitFailures)(
-    'does not revoke, audit or tear down on a known pre-commit failure %j', async options => {
+    'does not revoke or tear down on a known pre-commit failure %j', async options => {
       const f = fixture(options);
       try {
         const response = await f.remove();
@@ -159,7 +150,7 @@ describe('transaction-bound administrative device revoke (synthetic)', () => {
       expect(f.history.slice(-2)).toEqual(['COMMIT','ROLLBACK']);
       expect(f.connect).toHaveBeenCalledTimes(1);
       expect(f.history.filter(label => label === 'write-device')).toHaveLength(1);
-      expect(f.read().audit).toHaveLength(1);
+      expect(f.read().audit).toHaveLength(0);
       expect(f.session).toHaveBeenCalledTimes(1);
       expect(f.session).toHaveBeenCalledWith(id, 4010);
       expect(f.media).toHaveBeenCalledTimes(1);
@@ -168,7 +159,7 @@ describe('transaction-bound administrative device revoke (synthetic)', () => {
     } finally { await f.app.close(); }
   });
 
-  it('does not convert unconfirmed close into success or duplicate audit on a later read of the revoked row', async () => {
+  it('does not convert unconfirmed close into success on a later read of the revoked row', async () => {
     const f = fixture({ close: 'failed' });
     try {
       const first = await f.remove();
@@ -177,13 +168,13 @@ describe('transaction-bound administrative device revoke (synthetic)', () => {
         expect(res.statusCode).toBe(503);
         expect(res.json().error.code).toBe('TIMEOUT_UNKNOWN');
       }
-      expect(f.read().audit).toHaveLength(1);
+      expect(f.read().audit).toHaveLength(0);
       expect(f.session).toHaveBeenCalledTimes(1);
       expect(f.media).toHaveBeenCalledTimes(1);
     } finally { await f.app.close(); }
   });
 
-  it('does not disconnect or audit a missing target', async () => {
+  it('does not disconnect a missing target', async () => {
     const f = fixture({ device: 'missing' });
     try {
       expect((await f.remove()).statusCode).toBe(404);

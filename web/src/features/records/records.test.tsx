@@ -232,7 +232,7 @@ it('retains and polls the shown page after failed navigation; Retry revisits the
     vi.useRealTimers();
   }
 });
-it.each([['commands','/api/commands'],['audit','/api/audit-logs']] as const)('preserves cursor pagination for %s',async(kind,path)=>{
+it.each([['commands','/api/commands']] as const)('preserves cursor pagination for %s',async(kind,path)=>{
  await i18n.changeLanguage('en');
  const fetchMock=vi.fn().mockImplementation((url:string)=>Promise.resolve(new Response(JSON.stringify({data:[{id:url.includes('cursor=')?'second':'first',action:url.includes('cursor=')?'second page':'first page'}],nextCursor:url.includes('cursor=')?null:'next token'}),{status:200})));
  vi.stubGlobal('fetch',fetchMock);
@@ -249,7 +249,7 @@ it('keeps filters valid when navigating between record routes',async()=>{
  const fetchMock=vi.fn().mockImplementation(()=>Promise.resolve(new Response(JSON.stringify({data:[],nextCursor:null}),{status:200})));
  vi.stubGlobal('fetch',fetchMock);
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
- render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/commands']}><Link to="/alerts">Alerts route</Link><Link to="/commands">Commands route</Link><Link to="/audit">Audit route</Link><Routes><Route path="/commands" element={<RecordsPage kind="commands"/>}/><Route path="/alerts" element={<RecordsPage kind="alerts"/>}/><Route path="/audit" element={<RecordsPage kind="audit"/>}/></Routes></MemoryRouter></QueryClientProvider>);
+ render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/commands']}><Link to="/alerts">Alerts route</Link><Link to="/commands">Commands route</Link><Routes><Route path="/commands" element={<RecordsPage kind="commands"/>}/><Route path="/alerts" element={<RecordsPage kind="alerts"/>}/></Routes></MemoryRouter></QueryClientProvider>);
  await waitFor(()=>expect(fetchMock).toHaveBeenCalledWith('/api/commands?limit=50',expect.anything()));
  fireEvent.change(screen.getByRole('combobox',{name:'Filter'}),{target:{value:'qq'}});
  await waitFor(()=>expect(fetchMock).toHaveBeenCalledWith('/api/commands?limit=50&platform=qq',expect.anything()));
@@ -258,12 +258,9 @@ it('keeps filters valid when navigating between record routes',async()=>{
  expect(screen.getByRole('combobox')).toHaveValue('');
  fireEvent.change(screen.getByRole('combobox'),{target:{value:'acked'}});
  await waitFor(()=>expect(fetchMock).toHaveBeenCalledWith(alertsPath+'&state=acked',expect.anything()));
- fireEvent.click(screen.getByText('Audit route'));
- await waitFor(()=>expect(fetchMock).toHaveBeenCalledWith('/api/audit-logs?limit=50',expect.anything()));
  fireEvent.click(screen.getByText('Commands route'));
  await waitFor(()=>expect(screen.getByRole('combobox',{name:'Filter'})).toHaveValue(''));
  expect(fetchMock.mock.calls.map(call=>call[0])).not.toContain(alertsPath+'&state=qq');
- expect(fetchMock.mock.calls.map(call=>call[0])).not.toContain('/api/audit-logs?limit=50&platform=acked');
  expect(fetchMock.mock.calls.map(call=>call[0])).not.toContain('/api/commands?limit=50&platform=acked');
 });
 it('applies platform and kind filters to every command page',async()=>{
@@ -300,17 +297,17 @@ it('retains rows after a next-page failure and retries the same cursor',async()=
   return Promise.resolve(new Response(JSON.stringify({data:[{id:next?'second':'first',action:next?'second page':'first page'}],nextCursor:next?null:'next token'}),{status:200}));
  });
  vi.stubGlobal('fetch',fetchMock);const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
- render(<QueryClientProvider client={client}><RecordsPage kind="audit"/></QueryClientProvider>);
+ render(<QueryClientProvider client={client}><RecordsPage kind="commands"/></QueryClientProvider>);
  await screen.findByText('first page');fireEvent.click(screen.getByRole('button',{name:'Load more'}));
  await screen.findByText('Unable to load more records.');expect(screen.getByText('first page')).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Retry'}));await screen.findByText('second page');
- expect(screen.getByText('first page')).toBeInTheDocument();expect(fetchMock.mock.calls.map(call=>call[0])).toEqual(['/api/audit-logs?limit=50','/api/audit-logs?limit=50&cursor=next+token','/api/audit-logs?limit=50&cursor=next+token']);
+ expect(screen.getByText('first page')).toBeInTheDocument();expect(fetchMock.mock.calls.map(call=>call[0])).toEqual(['/api/commands?limit=50','/api/commands?limit=50&cursor=next+token','/api/commands?limit=50&cursor=next+token']);
 });
 it('retains loaded rows on refetch failure and retries the refresh',async()=>{
  await i18n.changeLanguage('en');let calls=0;
  vi.stubGlobal('fetch',vi.fn().mockImplementation(()=>{calls++;return Promise.resolve(new Response(JSON.stringify(calls===2?{error:{code:'FAILED'}}:{data:[{id:'one',action:calls===1?'cached row':'refreshed row'}],nextCursor:null}),{status:calls===2?500:200}));}));
- const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><RecordsPage kind="audit"/></QueryClientProvider>);
- await screen.findByText('cached row');await client.invalidateQueries({queryKey:['audit']});
+ const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><RecordsPage kind="commands"/></QueryClientProvider>);
+ await screen.findByText('cached row');await client.invalidateQueries({queryKey:['commands']});
  await screen.findByText('Unable to load data. Try again later.');expect(screen.getByText('cached row')).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Retry'}));await screen.findByText('refreshed row');
 });

@@ -2,7 +2,6 @@ import {expect,it,vi} from 'vitest';
 import type pg from 'pg';
 import {SmsIdempotencyRepository} from '../src/sms/idempotency.js';
 import {createServer,type HttpDeps} from '../src/http/server.js';
-import {registerAudit} from '../src/http/audit.js';
 
 it('uses one parameterized read and formats committed messages, or returns null',async()=>{
  const row={id:'m',deviceId:'d',simId:'s',peer:'123',peerKind:'short',body:'hello',parts:1,occurredAt:'42',taskId:'t',state:'unknown',errorCode:null,origin:'admin',updatedAt:'43'};
@@ -19,7 +18,7 @@ it('authenticates and validates before lookup without dispatch or audit',async()
  const inspectSmsIdempotency=vi.fn().mockResolvedValueOnce(message).mockResolvedValueOnce(null);
  const createSms=vi.fn();const audit=vi.fn();
  const app=createServer({authenticate:async(t:string)=>t==='valid'?'admin':null,inspectSmsIdempotency,createSms} as unknown as HttpDeps);
- registerAudit(app,audit,()=>{});
+ 
  try{
   expect((await app.inject({url:'/api/sms/idempotency'})).statusCode).toBe(401);
   const authorization='Bearer valid';

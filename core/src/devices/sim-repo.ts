@@ -1,5 +1,4 @@
 import type pg from 'pg';
-import {ulid} from 'ulid';
 import {transaction} from '../db/pool.js';
 import {normalizeNumber} from '../sms/create.js';
 
@@ -16,15 +15,6 @@ async function requireSimWriteSession(client:pg.PoolClient,authority:SimWriteAut
   const live=await client.query('SELECT 1 FROM admin_session WHERE token_hash=$1 AND admin_id=$2 AND expires_at>clock_timestamp()',identity);
   if(live.rowCount===0)throw new SimWriteSessionChanged('Administrator session expired while waiting');
   if(live.rowCount!==1)throw new Error('Could not confirm SIM write authority');
-}
-
-const auditFields={'sim.number.update':['number'],'sim.review':['needsReview']} as const;
-async function recordSimWriteAudit(client:pg.PoolClient,id:string,authority:SimWriteAuthority,action:keyof typeof auditFields):Promise<void> {
-  // Fixed field names only: no new/expected/current number, field value, or token hash.
-  const saved=await client.query(
-    "INSERT INTO audit_log(id,action,target_type,target_id,detail,ip) VALUES($1,$2,'sim',$3,jsonb_build_object('actor',$4::text,'fields',to_jsonb($5::text[])),$6)",
-    ['aud_'+ulid(),action,id,authority.actor,auditFields[action],authority.ip]);
-  if(saved.rowCount!==1)throw new Error('SIM write audit was not recorded');
 }
 
 export class SimRepository {
@@ -53,7 +43,6 @@ export class SimRepository {
       const updated=await c.query('UPDATE sim SET needs_review=false,updated_at=now() WHERE id=$1 AND retired_at IS NULL',[id]);
       if(updated.rowCount===0)return false;
       if(updated.rowCount!==1)throw new Error('SIM review update did not affect exactly one row');
-      await recordSimWriteAudit(c,id,authority,'sim.review');
       return true;
     });
   }
@@ -74,7 +63,6 @@ export class SimRepository {
       }
       const updated=await c.query(`INSERT INTO sim_number(sim_id,number,number_kind,source) VALUES($1,$2,$3,'manual') ON CONFLICT(sim_id) DO UPDATE SET number=excluded.number,number_kind=excluded.number_kind,source='manual',updated_at=now()`,[id,number,kind]);
       if(updated.rowCount!==1)throw new Error('Manual SIM number update did not affect exactly one row');
-      await recordSimWriteAudit(c,id,authority,'sim.number.update');
       return {id:row.id,deviceId:row.device_id,slot:row.slot,subId:row.sub_id,carrier:row.carrier,state:row.state,number,numberKind:kind,numberSource:'manual',needsReview:row.needs_review,lastSeenAt:row.last_seen_at.getTime()};
     });
   }
