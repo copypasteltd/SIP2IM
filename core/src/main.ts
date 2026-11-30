@@ -1,3 +1,4 @@
+import { sweepRetention } from './records/retention.js';
 import { WebSocketServer } from 'ws';
 import { websocketServerCloser } from './ws-server-close.js';
 import { wireSessionSocket } from './ws-session-wiring.js';
@@ -502,6 +503,7 @@ transportLifecycle.defer(()=>rejectWorker.stop(),{critical:true});
 transportLifecycle.defer(()=>dispatcher.stop(),{critical:true});
 const webReservations = new WebReservationMaintenance(pool);
 const presence=new TrackedInterval(10000,[
+  ()=>stopping.aborted ? undefined : sweepRetention(pool, assertAdmission),
   ()=>stopping.aborted ? undefined : incomingOutbox.flush(),
   ()=>stopping.aborted ? undefined : telegramNotifications.suppressIneligible(),
   ()=>stopping.aborted ? undefined : telegramNotifications.planAlerts(),

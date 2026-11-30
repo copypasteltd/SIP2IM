@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 告警与通知只保留当前状态（D08 第二步）
+
+- 新增每 10 秒的保留期清理：删除已恢复超过 10 分钟的告警、已确认的通话失败告警，以及已结算的 Telegram 短信通知、配对答复与短信指令答复。迁移 0030 让通话记录自带“已告警”标记，删除告警不会重复提醒；告警通知随告警级联删除。
+
 ### 未发布 · 20261130 迭代更新文档集
 
 - 新增 `docs/20261130迭代/` 文档集：决议与需求映射、基线与差距、开发细则、I0–I7 任务级开发路径、接口与数据变更、测试与验收（含既有失败清单与拨号审批清单草案）、Local-server 部署与日志清除、进度与风险。只改文档。
@@ -230,6 +234,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Alerts and notifications keep current state only (D08 step 2)
+
+- Add a 10-second retention sweep that deletes alerts resolved for more than ten minutes, acknowledged call-failure alerts, and settled Telegram SMS notifications, pairing replies and SMS-command replies. Migration 0030 stores the failure-alerted flag on the call record so deleting an alert cannot re-alert, and cascades alert notifications.
 
 ### Unreleased · 20261130 iteration documentation set
 

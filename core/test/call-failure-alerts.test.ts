@@ -27,7 +27,8 @@ function fixture(seed: Call[]) {
   const beforeLock = vi.fn<() => void>();
   const release = vi.fn();
   const query = vi.fn(async (sql: string, [limit, cursor]: [number, string?]) => {
-    expect(sql.replace(/\s+/g, ' ')).toContain('WITH page AS MATERIALIZED ( SELECT id,state,end_cause FROM call_session');
+    expect(sql.replace(/\s+/g, ' ')).toContain('WITH page AS MATERIALIZED ( SELECT id,state,end_cause,failure_alerted FROM call_session');
+    expect(sql).toContain('NOT p.failure_alerted');
     expect(sql).toContain('ORDER BY id DESC LIMIT $1');
     expect(sql.includes('WHERE id<$2')).toBe(cursor !== undefined);
     expect(sql).toContain("p.state IN ('unknown','failed')");
@@ -54,7 +55,8 @@ function fixture(seed: Call[]) {
       }
       if (sql === 'ROLLBACK') { active = false; return result([], sql); }
       if (sql.startsWith('SET ')) return result([], 'SET');
-      if (sql.startsWith('SELECT state,end_cause FROM call_session')) {
+      if (sql.startsWith('UPDATE call_session SET failure_alerted=true')) { expect(args).toEqual([held]); return { rows: [], rowCount: 1, command: 'UPDATE' }; }
+      if (sql.startsWith('SELECT state,end_cause,failure_alerted FROM call_session')) {
         expect(sql).toContain('WHERE id=$1 FOR NO KEY UPDATE SKIP LOCKED');
         const id = String(args[0]);
         lockAttempts.push(id);

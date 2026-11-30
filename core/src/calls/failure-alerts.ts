@@ -4,7 +4,7 @@ import { transaction } from '../db/pool.js';
 
 const PAGE_SIZE = 64;
 const PAGES_PER_SWEEP = 4;
-type CallOutcome = { state: string; end_cause: string | null };
+type CallOutcome = { state: string; end_cause: string | null; failure_alerted?: boolean };
 
 /** For call writers, unknown is a durable outcome, even without ended_at.
  * The canonical state machine instead stores technical failures as ended with
@@ -48,11 +48,12 @@ export class CallFailureAlerts {
       // Walk newest IDs first, then wrap to revisit missed or changed rows.
       const { rows } = await this.pool.query<{ id: string; candidate: boolean }>(
         `WITH page AS MATERIALIZED (
-          SELECT id,state,end_cause FROM call_session ${cursor === null ? '' : 'WHERE id<$2'}
+          SELECT id,state,end_cause,failure_alerted FROM call_session ${cursor === null ? '' : 'WHERE id<$2'}
           ORDER BY id DESC LIMIT $1
         ), candidates AS (
           SELECT p.id FROM page p
-          WHERE (p.state IN ('unknown','failed') OR (p.state='ended' AND p.end_cause IN ('network_error','unknown')))
+          WHERE NOT p.failure_alerted
+          AND (p.state IN ('unknown','failed') OR (p.state='ended' AND p.end_cause IN ('network_error','unknown')))
           AND NOT EXISTS (SELECT 1 FROM alert a
             WHERE a.type='call_failed' AND a.subject_type='call_session' AND a.subject_id=p.id)
         )
@@ -71,11 +72,12 @@ export class CallFailureAlerts {
             // holding the row needed by call progress and device-event ACKs.
             await client.query("SET LOCAL statement_timeout='500ms'");
             const row = (await client.query<CallOutcome>(
-              'SELECT state,end_cause FROM call_session WHERE id=$1 FOR NO KEY UPDATE SKIP LOCKED', [id],
+              'SELECT state,end_cause,failure_alerted FROM call_session WHERE id=$1 FOR NO KEY UPDATE SKIP LOCKED', [id],
             )).rows[0];
-            if (!row || !await qualifies(client, id, row)) return null;
+            if (!row || row.failure_alerted || !await qualifies(client, id, row)) return null;
             assertAdmission();
             const raised = await raiseAlert(client, { type: 'call_failed', subjectType: 'call_session', subjectId: id }, 'once');
+            if (raised) await client.query('UPDATE call_session SET failure_alerted=true WHERE id=$1', [id]);
             assertAdmission();
             return raised;
           });
