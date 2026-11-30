@@ -203,6 +203,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else {
     client = new Client(process.argv[2] || '/run/voip-gateway/adapter-qq.sock');
   }
-  process.on('SIGINT', () => client.stop()); process.on('SIGTERM', () => client.stop());
+  // The event listener and timers keep the loop alive; exit explicitly once the IPC client stops.
+  const exit = () => { client.stop(); setTimeout(() => process.exit(0), 200).unref(); };
+  process.on('SIGINT', exit); process.on('SIGTERM', exit);
   await client.run();
 }
