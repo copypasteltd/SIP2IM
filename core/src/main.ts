@@ -475,6 +475,7 @@ callBridge = new CallBridge({
     WHERE x.key='default_device_id' AND d.enabled AND d.online AND NOT d.paused AND d.revoked_at IS NULL
       AND s.retired_at IS NULL AND s.state='ready'`)).rows[0] ?? null,
   records: callRecords(pool),
+  notify: ({ kind, from }) => { void qqText?.notifyCall(kind, from).catch(() => {}); },
 });
 transportLifecycle.defer(()=>callBridge?.close(),{critical:true});
 qqText = new QqText({

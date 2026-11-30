@@ -71,6 +71,13 @@ export class QqText {
     return r.rows[0]?.id ?? null;
   }
 
+  /** Missed-call reminder to the paired QQ user (when SMS forwarding to QQ is on). */
+  async notifyCall(kind: 'incoming' | 'missed', from: string | null): Promise<void> {
+    if (kind !== 'missed' || !this.deps.features.smsForward) return;
+    const user = await this.pairedUser();
+    if (user) this.reply(user, '【未接来电】' + (from ?? '未知号码'));
+  }
+
   /** Forward one received SMS (by device event ID) to the paired QQ user when enabled. */
   async forward(eventId: string): Promise<void> {
     if (!this.deps.features.smsForward) return;
