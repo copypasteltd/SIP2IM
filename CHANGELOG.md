@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · G0 设备探针
+
+- 新增一次性 shell 探针：当前设备（Android 13）`isPstnCallAudioInterceptable()` 为真，一次真实通话中下行截取到语音电平、上行写入被接受；未验证对端听感。记录 D12：此后对外拨号须逐次批准。
+
 ### 未发布 · 关闭运行日志
 
 - 按 D03／D08 关闭 Core 请求与诊断日志，移除启动、停机失败的标准错误输出（以退出码表示）；`[log]` 配置仅兼容读取。Android 去掉短信入库失败日志，systemd 模板丢弃标准输出与错误。顺带修复 Core 类型检查错误。审计与历史记录的删除另行进行。
@@ -214,6 +218,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · G0 device probe
+
+- Add a disposable shell probe: on the current Android 13 device `isPstnCallAudioInterceptable()` is true, and during one real call downlink capture showed speech levels while uplink writes were accepted; far-end audibility is unverified. Record D12: every outbound call now needs separate approval.
 
 ### Unreleased · Runtime logging disabled
 
