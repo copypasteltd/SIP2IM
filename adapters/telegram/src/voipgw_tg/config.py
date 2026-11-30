@@ -1,4 +1,5 @@
 """Resolve only the Telegram section of an explicitly selected private TOML file."""
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -53,7 +54,7 @@ def _toml_loads(text: str) -> dict[str, Any]:
         raise ConfigError('invalid Telegram TOML configuration') from None
 
 
-def _section(path: str) -> dict[str, Any]:
+def _telegram_section(path: str) -> dict[str, Any]:
     try:
         text = read_private_path(path, _MAX_CONFIG).decode('utf-8')
     except (OSError, ValueError):
@@ -65,6 +66,21 @@ def _section(path: str) -> dict[str, Any]:
     section = adapters.get('telegram', {})
     if not isinstance(section, dict) or section.keys() - _CONFIG_KEYS:
         raise ConfigError('invalid Telegram configuration section')
+    return section
+
+
+def platform_overlay_path(config_path: str, env: Mapping[str, str]) -> str:
+    """The admin console (D10) writes account settings to a private overlay next to the main file."""
+    return env.get('VOIPGW_PLATFORM_CONFIG') or os.path.join(os.path.dirname(config_path), 'platforms.toml')
+
+
+def _section(path: str, env: Mapping[str, str] = {}) -> dict[str, Any]:
+    section = dict(_telegram_section(path))
+    overlay = platform_overlay_path(path, env)
+    if os.path.lexists(overlay):
+        extra = _telegram_section(overlay)
+        extra.pop('socket', None)  # The IPC address always comes from the main file.
+        section.update(extra)
     return section
 
 
@@ -100,7 +116,7 @@ def _credentials(env: Mapping[str, str], section: dict[str, Any]) -> tuple[int |
 
 def resolve_settings(env: Mapping[str, str], *, config: str | None = None, socket: str | None = None) -> Settings:
     config_path = config if config is not None else env.get('VOIPGW_CONFIG')
-    section = _section(config_path) if config_path is not None else {}
+    section = _section(config_path, env) if config_path is not None else {}
     enabled = section.get('enabled', config_path is None)
     if type(enabled) is not bool:
         raise ConfigError('Telegram enabled flag must be a boolean')

@@ -31,13 +31,24 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual((legacy.api_id, legacy.api_hash), (8, 'fixture'))
             self.assertIsNone(legacy.persistent)
 
+    def test_console_overlay_overrides_account_fields_but_not_the_socket(self):
+        main = {'enabled': False, 'socket': '/main.sock', 'api_id': 0, 'api_hash': ''}
+        overlay = {'enabled': True, 'socket': '/evil.sock', 'api_id': 7, 'api_hash': 'fixture-o'}
+        def read(path):
+            return dict(main if path == '/etc/x/config.toml' else overlay)
+        with patch('voipgw_tg.config._telegram_section', side_effect=read), \
+                patch('voipgw_tg.config.os.path.lexists', return_value=True):
+            settings = resolve_settings({}, config='/etc/x/config.toml')
+        self.assertTrue(settings.run)
+        self.assertEqual((settings.socket, settings.api_id, settings.api_hash), ('/main.sock', 7, 'fixture-o'))
+
     def test_precedence_and_same_source_pairing(self):
         toml = {'enabled': True, 'socket': '/toml.sock', 'api_id': 8, 'api_hash': 'fixture-a'}
         env = {'VOIPGW_CONFIG': '/env.toml', 'VOIPGW_TELEGRAM_SOCKET': '/env.sock',
                'TELEGRAM_API_ID': '9', 'TELEGRAM_API_HASH': 'fixture-b'}
         with patch('voipgw_tg.config._section', return_value=toml) as read:
             settings = resolve_settings(env, config='/cli.toml', socket='/cli.sock')
-            read.assert_called_once_with('/cli.toml')
+            read.assert_called_once_with('/cli.toml', env)
             self.assertEqual((settings.socket, settings.api_id, settings.api_hash), ('/cli.sock', 9, 'fixture-b'))
             self.assertEqual(resolve_settings(env).socket, '/env.sock')
             self.assertEqual(resolve_settings({'VOIPGW_CONFIG': '/env.toml'}).socket, '/toml.sock')

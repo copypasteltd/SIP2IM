@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { parse } from 'smol-toml';
 import { z } from 'zod';
+import { mergePlatformOverlay, platformConfigPath, readPlatformOverlay } from './platforms.js';
 const port = z.number().int().min(1).max(65535);
 const adapter = z.object({ enabled: z.boolean(), socket: z.string().min(1) });
 const telegram = adapter.extend({
@@ -52,6 +53,7 @@ export async function loadConfig(path: string): Promise<Config> {
   try { text=await readFile(path,'utf8'); } catch { throw new ConfigLoadError('read'); }
   let input: unknown;
   try { input=parse(text); } catch { throw new ConfigLoadError('toml'); }
+  try { input=mergePlatformOverlay(input, await readPlatformOverlay(platformConfigPath(path))); } catch { throw new ConfigLoadError('toml'); }
   const result=configSchema.safeParse(input);
   if (result.success) return result.data;
   const fields=[...new Set(result.error.issues.map(issue=>issue.path.join('.')).filter(path=>safePaths.has(path)))].sort();

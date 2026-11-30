@@ -1,3 +1,4 @@
+import { registerPlatformConfig } from './channels/platform-config-routes.js';
 import { sweepRetention } from './records/retention.js';
 import { WebSocketServer } from 'ws';
 import { websocketServerCloser } from './ws-server-close.js';
@@ -169,6 +170,12 @@ const app=createServer({inspectSmsIdempotency:key=>new SmsIdempotencyRepository(
   },
   probeDevice:async id=>{const r=await pool.query('SELECT online,enabled,paused FROM device WHERE id=$1 AND revoked_at IS NULL',[id]);const d=r.rows[0] as {online:boolean;enabled:boolean;paused:boolean}|undefined;if(!d)return 'DEVICE_OFFLINE';if(!d.enabled||d.paused)return 'DEVICE_DISABLED';if(!d.online)return 'DEVICE_OFFLINE';try{assertAdmission();const ack=await commands.send(id,'probe.run',{items:['smsSend','smsReceive','dial','answer','hangup','dtmf','downlink','uplink','earlyMedia']});if(ack.ok)return 'ok';switch(ack.error){case 'CAPABILITY_UNSUPPORTED':case 'CONFLICT':case 'BAD_MESSAGE':case 'DEVICE_OFFLINE':case 'DEVICE_DISABLED':case 'SMS_PERMISSION_MISSING':case 'TIMEOUT_UNKNOWN':return ack.error;default:return 'INTERNAL';}}catch{return 'TIMEOUT_UNKNOWN';}},listDevices:f=>deviceAdmin.page(f),deviceDetail:id=>deviceDetail.get(id),revokeDevice:(id,authority)=>deviceOperations.revokeDevice(id,authority),updateDevice:async(id,patch,authority)=>{const result=await deviceOperations.updateDevice(id,patch,authority);if(result&&!(typeof result==='object'&&'error' in result))invalidateDevice(id);return result;},publicHost:config.server.public_host,port:config.server.port});
 closeApp=()=>app.close();
+registerPlatformConfig(app, {
+  authenticate: token => auth.authenticate(token),
+  mainConfigPath: process.env.VOIPGW_CONFIG ?? '/etc/voip-gateway/config.toml',
+  // Restart to apply: a graceful stop exits 0 and the service manager starts the Core again.
+  onSaved: () => { setTimeout(() => process.kill(process.pid, 'SIGTERM'), 300).unref(); },
+});
 // An upgraded socket can keep the HTTP server open. Close the transports
 // in preClose, then let Fastify await the remaining HTTP requests.
 app.addHook('preClose', () => transportLifecycle.close());

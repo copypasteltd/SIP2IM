@@ -5,7 +5,7 @@ import os
 
 from .backend import BackendUnavailable, create_backend
 from .client import AdapterClient
-from .config import ConfigError, Settings, resolve_settings
+from .config import ConfigError, Settings, platform_overlay_path, resolve_settings
 
 
 class _ArgumentParser(argparse.ArgumentParser):
@@ -36,12 +36,38 @@ async def run_adapter(settings: Settings) -> None:
             await backend.close()
 
 
-async def _run_redacted(settings: Settings) -> None:
+def _signature(path: str | None) -> tuple[int, int] | None:
+    if path is None:
+        return None
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    return info.st_mtime_ns, info.st_size
+
+
+async def wait_for_change(path: str | None, interval: float = 3.0) -> None:
+    """Return once the console-written overlay changes; the service manager then restarts us."""
+    initial = _signature(path)
+    while True:
+        await asyncio.sleep(interval)
+        if _signature(path) != initial:
+            return
+
+
+async def _run_redacted(settings: Settings, overlay: str | None) -> None:
     def report_background_failure(loop: asyncio.AbstractEventLoop, _context: dict) -> None:
-        loop.default_exception_handler({'message': 'Telegram adapter background task failed'})
+        pass  # No logs are kept (D03/D08).
 
     asyncio.get_running_loop().set_exception_handler(report_background_failure)
-    await run_adapter(settings)
+    adapter = asyncio.ensure_future(run_adapter(settings))
+    watcher = asyncio.ensure_future(wait_for_change(overlay))
+    done, pending = await asyncio.wait({adapter, watcher}, return_when=asyncio.FIRST_COMPLETED)
+    for task in pending:
+        task.cancel()
+    await asyncio.gather(*pending, return_exceptions=True)
+    for task in done:
+        task.result()
 
 
 def main() -> None:
@@ -55,10 +81,14 @@ def main() -> None:
         parser.exit(2, f'Telegram adapter: {exc}\n')
     except Exception:
         parser.exit(2, 'Telegram adapter configuration could not be read\n')
-    if not settings.run:
-        return
+    config_path = args.config if args.config is not None else os.environ.get('VOIPGW_CONFIG')
+    overlay = platform_overlay_path(config_path, os.environ) if config_path is not None else None
     try:
-        asyncio.run(_run_redacted(settings))
+        if not settings.run:
+            # Not configured yet: stay idle until the console writes account settings.
+            asyncio.run(wait_for_change(overlay))
+            return
+        asyncio.run(_run_redacted(settings, overlay))
     except KeyboardInterrupt:
         pass
     except Exception:

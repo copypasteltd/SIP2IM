@@ -8,6 +8,7 @@ import { Status } from '../../components/ui/status';
 import { useConnection } from '../../realtime/use-admin-socket';
 import { ChannelActions } from './channel-actions';
 import { PairingCode } from './pairing-code';
+import { PlatformAccounts } from './platform-accounts';
 import './channel-readback.css';
 
 export function ChannelFeatureStatuses({ channel, stale }: { channel: Channel; stale: boolean }) {
@@ -47,5 +48,6 @@ export function Channels() {
       <ChannelActions channel={channel} reading={query.isFetching}/>
       <PairingCode platform={channel.platform}/>
     </section>)}</div>
+    <PlatformAccounts/>
   </>;
 }
