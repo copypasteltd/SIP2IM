@@ -6,7 +6,7 @@
 
 ### 未发布 · 短信权限自动修复
 
-- 网关手机的接收短信权限曾被系统（MIUI）撤销，导致入站短信未被网关收到、未转发。Shizuku 端现在每 5 分钟重新授予短信、电话、通知权限并恢复短信 app-ops 与伴侣通话设置。
+- 网关手机的接收短信权限曾被系统（MIUI）撤销，导致入站短信未被网关收到、未转发。Shizuku 端现在每 5 分钟检查一次短信、电话、通知权限，短信 app-ops 和伴侣通话设置；只有发现缺失时才补上，正常状态不做任何改动（通话中也不会重设伴侣通话）。
 
 ### 未发布 · 配对码显示修复
 
@@ -285,7 +285,7 @@
 
 ### Unreleased · SMS permission self-repair
 
-- The gateway phone’s RECEIVE_SMS permission had been revoked by the system (MIUI), so inbound SMS never reached the gateway or got forwarded. The Shizuku side now re-grants SMS, phone and notification permissions and restores SMS app-ops and the call companion setting every five minutes.
+- The gateway phone’s RECEIVE_SMS permission had been revoked by the system (MIUI), so inbound SMS never reached the gateway or got forwarded. Every five minutes the Shizuku side now checks the SMS, phone and notification permissions, SMS app-ops and the call companion setting, and repairs only what is missing; a healthy state is left untouched (the companion setting is never cycled during a call).
 
 ### Unreleased · Pairing code display fix
 

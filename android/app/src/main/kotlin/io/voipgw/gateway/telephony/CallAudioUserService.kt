@@ -74,7 +74,7 @@ class CallAudioUserService(private val base: Context?) : Binder() {
     @Volatile private var watched = 0
     @Volatile private var repairing = false
 
-    /** Re-apply permissions, app-ops and the companion override every five minutes while the app runs. */
+    /** Check every five minutes while the app runs; repair only what is actually missing. */
     private fun keepSetUp(pkg: String) {
         if (repairing) return
         repairing = true
@@ -109,29 +109,53 @@ class CallAudioUserService(private val base: Context?) : Binder() {
         process.waitFor(10, TimeUnit.SECONDS) && process.exitValue() == 0
     } catch (_: Exception) { false }
 
-    /** Companion InCallService prerequisites and runtime permissions (all shell-grantable). */
+    private fun output(vararg command: String): String? = try {
+        val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+        val text = process.inputStream.use { String(it.readBytes()) }
+        if (process.waitFor(10, TimeUnit.SECONDS) && process.exitValue() == 0) text else null
+    } catch (_: Exception) { null }
+
+    /**
+     * Companion InCallService prerequisites and runtime permissions (all shell-grantable).
+     * Each item is read first and changed only when it is missing, so a healthy state is never
+     * touched (in particular the companion override is not cycled during an active call).
+     * Returns true when every item is in place after this pass.
+     */
     private fun setup(pkg: String): Boolean {
         if (!pkg.matches(Regex("[a-zA-Z0-9_.]{1,100}"))) return false
+        var ok = true
         // MIUI can silently revoke SMS permissions (seen 2026-11-30: RECEIVE_SMS dropped, inbound SMS lost).
-        for (permission in listOf("CALL_PHONE", "ANSWER_PHONE_CALLS", "READ_PHONE_STATE", "READ_PHONE_NUMBERS",
-                "RECEIVE_SMS", "SEND_SMS", "POST_NOTIFICATIONS"))
-            run("pm", "grant", pkg, "android.permission.$permission")
-        // MIUI resets SMS app-ops to "ignore" on install even when the runtime permission is granted.
-        for (op in listOf("RECEIVE_SMS", "RECEIVE_MMS", "SEND_SMS")) {
-            run("appops", "set", "--uid", pkg, op, "allow"); run("appops", "set", pkg, op, "allow")
+        val packageState = output("dumpsys", "package", pkg)
+        for (permission in RUNTIME_PERMISSIONS) {
+            val name = "android.permission.$permission"
+            if (packageState?.contains("$name: granted=true") == true) continue
+            ok = run("pm", "grant", pkg, name) && ok
         }
-        run("cmd", "deviceidle", "whitelist", "+$pkg")
-        val appops = run("appops", "set", pkg, "MANAGE_ONGOING_CALLS", "allow")
-        // The override is an in-memory list in Telecom: remove one entry, then add one, so it is never duplicated.
-        // Android 13 ships the legacy "telecom" command; newer releases use "cmd telecom".
-        val tool = if (run("telecom", "add-or-remove-call-companion-app", pkg, "0")) arrayOf("telecom") else arrayOf("cmd", "telecom")
-        if (tool.size == 2) run(*tool, "add-or-remove-call-companion-app", pkg, "0")
-        val companion = run(*tool, "add-or-remove-call-companion-app", pkg, "1")
-        return appops && companion
+        // MIUI resets SMS app-ops to "ignore" on install even when the runtime permission is granted.
+        for (op in APP_OPS) {
+            val modes = (output("appops", "get", pkg, op) ?: "") + (output("appops", "get", "--uid", pkg, op) ?: "")
+            // SMS ops only need fixing when explicitly blocked; MANAGE_ONGOING_CALLS must be explicitly allowed.
+            val missing = if (op == "MANAGE_ONGOING_CALLS") !modes.contains("$op: allow")
+                else Regex("$op: (ignore|deny|errored)").containsMatchIn(modes)
+            if (!missing) continue
+            ok = run("appops", "set", "--uid", pkg, op, "allow") && run("appops", "set", pkg, op, "allow") && ok
+        }
+        if (output("cmd", "deviceidle", "whitelist")?.contains(",$pkg,") != true) run("cmd", "deviceidle", "whitelist", "+$pkg")
+        // The companion override is an in-memory Telecom list (lost when Telecom restarts); add it only when absent.
+        val telecom = output("dumpsys", "telecom") ?: ""
+        if (!Regex("DefaultCallCompanionApps: \\(override[^)]*\\b" + Regex.escape(pkg) + "\\b").containsMatchIn(telecom)) {
+            // Android 13 ships the legacy "telecom" command; newer releases use "cmd telecom".
+            ok = (run("telecom", "add-or-remove-call-companion-app", pkg, "1") ||
+                run("cmd", "telecom", "add-or-remove-call-companion-app", pkg, "1")) && ok
+        }
+        return ok
     }
 
     companion object {
         const val DESCRIPTOR = "io.voipgw.gateway.ICallAudio"
+        private val RUNTIME_PERMISSIONS = listOf("CALL_PHONE", "ANSWER_PHONE_CALLS", "READ_PHONE_STATE",
+            "READ_PHONE_NUMBERS", "RECEIVE_SMS", "SEND_SMS", "POST_NOTIFICATIONS")
+        private val APP_OPS = listOf("RECEIVE_SMS", "RECEIVE_MMS", "SEND_SMS", "MANAGE_ONGOING_CALLS")
         const val SETUP = 1
         const val START = 2
         const val STOP = 3
