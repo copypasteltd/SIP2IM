@@ -252,3 +252,25 @@ it('cannot revive an unknown submission from a terminal account hint or a standa
   expect(useLoginSteps.getState().progress.telegram?.phase).toBe('uncertain');
   expect(fetcher.mock.calls.map(([url])=>url)).toEqual(['/api/channels/telegram/login','/api/channels/telegram/login/submit']);
 });
+
+it('replaces a shown QR code with a fresh one and allows a new login after expiry', async () => {
+  const f = vi.fn(async () => response({ data: {} }));
+  vi.stubGlobal('fetch', f);
+  const qq: Channel = { ...channel, platform: 'qq', state: 'logged_out' };
+  const view = show(qq);
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  await waitFor(() => expect(useLoginSteps.getState().progress.qq).toMatchObject({ phase: 'waiting', accepted: true }));
+  act(() => useLoginSteps.getState().observeStep('qq', { challengeId: firstId, step: 'qr', qrPngBase64: 'cG5n', hint: null }));
+  view.rerender(<AppProviders><ChannelActions channel={{ ...qq, state: 'login_pending' }}/></AppProviders>);
+  expect(screen.getByRole('img', { name: 'Sign-in QR code' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh QR code' }));
+  await waitFor(() => expect(f).toHaveBeenCalledTimes(2));
+  expect(f.mock.calls.map(c => (c as unknown as [string])[0])).toEqual(['/api/channels/qq/login', '/api/channels/qq/login']);
+  expect(screen.queryByRole('img', { name: 'Sign-in QR code' })).not.toBeInTheDocument();
+  act(() => useLoginSteps.getState().observeStep('qq', { challengeId: secondId, step: 'qr', qrPngBase64: 'cG5n', hint: null }));
+  expect(await screen.findByRole('img', { name: 'Sign-in QR code' })).toBeInTheDocument();
+  // An expired code leaves the account logged out; a plain login starts again.
+  act(() => useLoginSteps.getState().clearAll());
+  view.rerender(<AppProviders><ChannelActions channel={{ ...qq, state: 'error' }}/></AppProviders>);
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+});

@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · QQ 二维码刷新
+
+- QQ 登录二维码旁新增“刷新二维码”按钮；每次登录或刷新都向 NapCat 申请一张新二维码。二维码过期后账号回到“未登录”并说明原因，可直接再次登录（此前过期后状态停在“错误”，登录按钮无法再点）。
+
 ### 未发布 · QQ 在线状态可见与掉线原因
 
 - QQ 适配器每 10 秒用 NapCat 的 `get_status`（QQ 内核在线标志）做心跳；OneBot 未开启时改问 NapCat WebUI，区分“未登录”和“NapCat 无响应”。收到 NapCat 的 `bot_offline`（QQ 强制下线通知）时，把 QQ 给出的标题和说明作为原因上报。
@@ -292,6 +296,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · QQ QR refresh
+
+- A Refresh QR code button now sits next to the QQ sign-in code, and every sign-in or refresh asks NapCat for a new code. An expired code returns the account to logged out with a reason, so sign-in can start again (previously the state stuck at error and the button stayed disabled).
 
 ### Unreleased · QQ online state and offline reason
 

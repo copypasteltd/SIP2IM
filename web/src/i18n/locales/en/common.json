@@ -493,6 +493,8 @@
     "error": "Error"
   },
   "channelAction": {
+    "refreshQr": "Refresh QR code",
+    "qrHint": "The QR code expires after about 2 minutes. After scanning, confirm the login on your phone; if it expired or will not scan, click Refresh QR code.",
     "socketRequired": "Sign-in requires the live admin connection.",
     "waitingStep": "Waiting for a new login prompt or account update.",
     "submitUnknown": "Submission outcome is unknown. Nothing was resent. Check the reported account state before taking further action.",

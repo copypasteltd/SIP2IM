@@ -38,7 +38,10 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
   const phase = progress?.phase;
   const missedPrompt = phase === 'missed' || (!step && !phase && channel.state === 'login_pending');
   const canRecover = !!session && connected && login && canReadLoginStep(progress) && (Boolean(step) || missedPrompt || phase === 'waiting');
-  const startDisabled = pending || reading || readingStep || !session || !login || !connected || Boolean(step) || phase === 'waiting' || phase === 'uncertain' || Boolean(progress?.operation) || channel.state !== 'logged_out';
+  const startDisabled = pending || reading || readingStep || !session || !login || !connected || Boolean(step) || phase === 'waiting' || phase === 'uncertain' || Boolean(progress?.operation) || !['logged_out', 'error', 'offline'].includes(channel.state);
+  // A shown QR code (or a pending login whose code was missed) can always be replaced by a new one.
+  const canRefreshQr = login && (step?.step === 'qr' || channel.state === 'login_pending') && !!session && connected &&
+    !pending && !readingStep && !progress?.operation && phase !== 'uncertain';
   useEffect(() => {
     setInput(undefined);
     if (step) { setReadFailed(false); setError(undefined); }
@@ -90,7 +93,7 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
     }
   }
 
-  async function run(kind: 'start' | 'submit' | 'logout' | 'unpair', submitted?: { step: LoginStep; value: string }) {
+  async function run(kind: 'start' | 'refresh' | 'submit' | 'logout' | 'unpair', submitted?: { step: LoginStep; value: string }) {
     const owner = activeSession();
     if (!owner || owner !== session || inFlight.current || readRef.current) return;
     const store = useLoginSteps.getState();
@@ -98,17 +101,20 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
     const currentProgress = store.progress[platform];
     if (kind !== 'unpair' && (!login || useConnection.getState().state !== 'connected')) return;
     if (kind === 'start' && (startDisabled || currentStep || currentProgress?.operation || currentProgress?.phase === 'uncertain')) return;
+    if (kind === 'refresh' && (!canRefreshQr || currentProgress?.operation || currentProgress?.phase === 'uncertain')) return;
+    // Refreshing drops the displayed code first; the new one arrives through the normal start handoff.
+    if (kind === 'refresh') store.finished(platform);
     if (kind === 'logout' && (currentProgress?.operation || currentProgress?.phase === 'uncertain')) return;
     if (kind === 'submit' && (!submitted || currentStep !== submitted.step || currentProgress !== undefined)) return;
     const version = useSession.getState().version;
     const ownsSession = () => useSession.getState().version === version && activeSession() === owner;
-    const operation: LoginOperation | undefined = kind === 'unpair' ? undefined : { kind };
+    const operation: LoginOperation | undefined = kind === 'unpair' ? undefined : { kind: kind === 'refresh' ? 'start' : kind };
     if (operation) store.begin(platform, operation);
     inFlight.current = true;
     setPending(true);
     setError(undefined); setReadFailed(false);
     try {
-      if (kind === 'start') await request(path + '/login', { method: 'POST' });
+      if (kind === 'start' || kind === 'refresh') await request(path + '/login', { method: 'POST' });
       else if (kind === 'submit' && submitted) await request(path + '/login/submit', { method: 'POST', body: { step: submitted.step.step, challengeId: submitted.step.challengeId, value: submitted.value } });
       else if (kind === 'logout') await request(path + '/logout', { method: 'POST' });
       else if (kind === 'unpair') await request(path + '/paired-user', { method: 'DELETE' });
@@ -136,6 +142,7 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
   return <>
     <div className="action-row">
       <button type="button" className="secondary" disabled={startDisabled} onClick={() => { void run('start'); }}>{t('channelAction.login')}</button>
+      {(step?.step === 'qr' || channel.state === 'login_pending') && <button type="button" className="secondary" disabled={!canRefreshQr} onClick={() => { void run('refresh'); }}>{t('channelAction.refreshQr')}</button>}
       <button type="button" className="secondary danger" disabled={!session || pending || readingStep || !login || !connected || Boolean(progress?.operation) || phase === 'uncertain'} onClick={() => { if (window.confirm(t('channelAction.confirmLogout'))) void run('logout'); }}>{t('channelAction.logout')}</button>
       {channel.pairedUser && <button type="button" className="secondary danger" disabled={pending} onClick={() => { if (window.confirm(t('channelAction.confirmUnpair'))) void run('unpair'); }}>{t('channelAction.unpair')}</button>}
       <button type="button" className="secondary danger" disabled>{t(channel.voiceVerified ? 'channelAction.unverify' : 'channelAction.verify')}</button>
@@ -152,7 +159,7 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
     {login && connected && step && <section>
       <h3>{t('channelAction.step.' + step.step)}</h3>
       {step.hint && <p>{step.hint}</p>}
-      {step.step === 'qr' && !phase && step.qrPngBase64 && /^[A-Za-z0-9+/=]+$/.test(step.qrPngBase64) && <img alt={t('channelAction.qr')} src={'data:image/png;base64,' + step.qrPngBase64}/>}
+      {step.step === 'qr' && !phase && step.qrPngBase64 && /^[A-Za-z0-9+/=]+$/.test(step.qrPngBase64) && <><img alt={t('channelAction.qr')} src={'data:image/png;base64,' + step.qrPngBase64}/><p>{t('channelAction.qrHint')}</p></>}
       {step.step !== 'qr' && <form onSubmit={submit}>
         <label className="field">{t('channelAction.step.' + step.step)}<input required type={step.step === 'password' ? 'password' : 'text'} value={value} maxLength={4096} disabled={pending || readingStep || !!phase} onChange={event => setInput({ step, value: event.target.value })} autoComplete="off"/></label>
         <button className="secondary" disabled={pending || readingStep || !!phase}>{t('channelAction.submit')}</button>

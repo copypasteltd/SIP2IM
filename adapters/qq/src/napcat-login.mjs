@@ -5,7 +5,7 @@ import { qrChallengeToPngBase64 } from './qr-challenge.mjs';
 
 export const MAX_LOGIN_TTL_MS = 5 * 60 * 1000;
 const validIdentity = s => typeof s === 'string' && s.length > 0 && s.length <= 256 && s.trim() === s && s !== '0' && !/[\u0000-\u001f\u007f]/.test(s);
-const state = (name, selfId = null) => ({ state:name, selfId, alias:null, detail:null });
+const state = (name, selfId = null, detail = null) => ({ state:name, selfId, alias:null, detail });
 
 export class NapCatLoginController {
   #client; #encode; #identity; #publish; #current; #now; #setTimer; #clearTimer; #ttlMs;
@@ -21,19 +21,21 @@ export class NapCatLoginController {
   }
   #live(a) { return this.#attempt === a && this.#current(); }
   #emit(a, type, payload) { if (this.#live(a)) this.#publish(type, payload); }
-  #end(a, name) {
+  #end(a, name, detail = null) {
     if (this.#attempt !== a) return;
     this.#clearTimer(a.timer); this.#attempt = null;
-    if (this.#current()) this.#publish('account.state', state(name));
+    if (this.#current()) this.#publish('account.state', state(name, null, detail));
   }
+  // An unscanned code simply expires: the account is back to logged out and a new login may start at once.
+  #expire(a) { this.#end(a, 'logged_out', '二维码已过期，请点击“刷新二维码”或“登录”重新获取'); }
   #valid(a) {
     if (!this.#live(a)) return false;
-    if (this.#now() >= a.deadline) { this.#end(a, 'error'); return false; }
+    if (this.#now() >= a.deadline) { this.#expire(a); return false; }
     return true;
   }
   #schedule(a) {
     const remaining = a.deadline - this.#now();
-    if (remaining <= 0) { this.#end(a, 'error'); return; }
+    if (remaining <= 0) { this.#expire(a); return; }
     a.timer = this.#setTimer(() => { if (this.#live(a)) this.#schedule(a); }, Math.ceil(remaining));
   }
   // Returns immediately; QR acquisition/encoding happens once, without retries.
@@ -51,7 +53,13 @@ export class NapCatLoginController {
   }
   async #prepare(a) {
     try {
-      const qr = await this.#client.getQRCode();
+      // Each login click asks NapCat for a new code; a stale one would already be expired on the phone.
+      let fresh = '';
+      if (typeof this.#client.refreshQRCode === 'function') {
+        try { fresh = (await this.#client.refreshQRCode()).qrcode; } catch { fresh = ''; }
+        if (!this.#valid(a)) return;
+      }
+      const qr = fresh ? { qrcode: fresh } : await this.#client.getQRCode();
       if (!this.#valid(a)) return;
       const png = await this.#encode(qr.qrcode);
       if (!this.#valid(a)) return;

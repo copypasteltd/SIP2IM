@@ -41,6 +41,12 @@ export class NapCatWebUIClient {
     return { qrcode: data.qrcode };
   }
 
+  /** Ask NapCat for a brand-new QR code (QQ codes expire after about two minutes). */
+  async refreshQRCode() {
+    const data = await this.#read('/api/QQLogin/RefreshQRcode');
+    return { qrcode: typeof data.qrcodeurl === 'string' ? data.qrcodeurl : '' };
+  }
+
   async getLoginStatus() {
     const data = await this.#read('/api/QQLogin/CheckLoginStatus');
     if (typeof data.isLogin !== 'boolean' || typeof data.isOffline !== 'boolean' ||

@@ -28,7 +28,7 @@ test('unknown, offline, contradictory and absent identity never report logged in
   for(const id of [null,'','0',' 1','1\n',{},123,'x'.repeat(257)]) {const f=fixture({identityProvider:async()=>id}); f.controller.start(); await flush(); assert.equal(await f.controller.poll(),false); assert.equal(f.events.some(x=>x[1].state==='logged_in'),false); f.controller.cancel();}
 });
 test('deadline is enforced even when timer runs early or late',async()=>{
-  const d=deferred(), f=fixture({encodeQr:()=>d.promise}); f.controller.start(); await flush(); f.advance(50); f.runTimer(); assert.equal([...f.timers.values()][0].ms,50); f.advance(50); d.resolve('stale'); await flush(); assert.equal(f.events.at(-1)[1].state,'error'); assert.equal(f.events.some(x=>x[0]==='login.step'),false); assert.equal(f.timers.size,0);
+  const d=deferred(), f=fixture({encodeQr:()=>d.promise}); f.controller.start(); await flush(); f.advance(50); f.runTimer(); assert.equal([...f.timers.values()][0].ms,50); f.advance(50); d.resolve('stale'); await flush(); assert.equal(f.events.at(-1)[1].state,'logged_out'); assert.match(f.events.at(-1)[1].detail,/二维码已过期/); assert.equal(f.events.some(x=>x[0]==='login.step'),false); assert.equal(f.timers.size,0);
 });
 test('replacement revokes prior challenge and ignores late QR and status',async()=>{
   const first=deferred(), status=deferred(); let n=0;
@@ -48,4 +48,12 @@ test('coalesces concurrent polling and does not replay failed operations',async(
 test('cancel and failures revoke pending without leaking exception text',async()=>{
   for(const options of [{client:{getQRCode:async()=>{throw Error('secret')},getLoginStatus:async()=>({})}},{encodeQr:async()=>{throw Error('secret')}}]) {const f=fixture(options); f.controller.start(); await flush(); assert.equal(f.events.at(-1)[1].state,'error'); assert.equal(JSON.stringify(f.events).includes('secret'),false);}
   const f=fixture(); f.controller.start(); await flush(); f.controller.cancel(); assert.equal(f.events.at(-1)[1].state,'error'); assert.equal(await f.controller.poll(),false);
+});
+
+test('each login asks NapCat for a fresh QR code and falls back to the current one',async()=>{
+  const seen=[];
+  const f=fixture({client:{refreshQRCode:async()=>({qrcode:'fresh-url'}),getQRCode:async()=>({qrcode:'old-url'}),getLoginStatus:async()=>({})},encodeQr:async u=>{seen.push(u);return 'cG5n';}});
+  f.controller.start(); await flush(); assert.deepEqual(seen,['fresh-url']); f.controller.cancel();
+  const g=fixture({client:{refreshQRCode:async()=>{throw Error('logged in');},getQRCode:async()=>({qrcode:'old-url'}),getLoginStatus:async()=>({})},encodeQr:async u=>{seen.push(u);return 'cG5n';}});
+  g.controller.start(); await flush(); assert.equal(seen.at(-1),'old-url'); assert.equal(g.events.some(x=>x[0]==='login.step'),true); g.controller.cancel();
 });
