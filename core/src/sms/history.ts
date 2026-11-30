@@ -29,7 +29,7 @@ const threadAttributionJoins=`
   LEFT JOIN device d ON d.id=page."deviceId"
   LEFT JOIN sim s ON s.id=page."simId" AND s.device_id=page."deviceId"
   LEFT JOIN sim_number n ON n.sim_id=s.id`;
-const threadOrder='"cursorTime"::timestamptz DESC,"deviceId" DESC,COALESCE("simId",'') DESC,peer DESC';
+const threadOrder=`"cursorTime"::timestamptz DESC,"deviceId" DESC,COALESCE("simId",'') DESC,peer DESC`;
 const threadPreview=`device_id AS "deviceId",sim_id AS "simId",peer,peer_kind AS "peerKind",body AS "lastBody",direction AS "lastDirection",
   floor(extract(epoch from occurred_at)*1000) AS "lastAt"`;
 

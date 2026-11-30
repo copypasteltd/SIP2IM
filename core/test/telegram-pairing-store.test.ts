@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { TelegramPairingAccountUnavailable, TelegramPairingSessionChanged, TelegramPairingStore } from '../src/channels/telegram-pairing-store.js';
@@ -7,7 +8,7 @@ const senderId = '67890';
 const code = '10203040';
 const input = {
   identity: { version: 1, accountId, peer: { type: 'user', id: senderId }, namespace: 'server', messageId: '88' },
-  platformMessageId: '88', senderId, senderName: null, chatType: 'private', forwarded: false, isContact: null, text: `绑定 ${code}`, ts: 1000,
+  platformMessageId: '88', senderId, senderName: null, chatType: 'private', forwarded: false, isContact: true, text: `绑定 ${code}`, ts: 1000,
 };
 const noop = () => {};
 type Row = Record<string, unknown>;
@@ -44,6 +45,65 @@ describe('Telegram text pairing store (synthetic database)', () => {
       await expect(f.store.accept(accountId, { ...input, ...changed }, noop)).resolves.toBe(false);
     }
     expect(f.connect).not.toHaveBeenCalled();
+  });
+
+  it('does not consume a code or replace a pair without affirmative contact evidence', async () => {
+    for (const isContact of [false, null]) {
+      const f = fixture([account, ['SELECT 1 FROM platform_inbox_v1', rows()]]);
+      await expect(f.store.accept(accountId, { ...input, isContact }, noop)).resolves.toBe(false);
+      expect(f.timeline.some(sql => /^(INSERT|UPDATE)/.test(sql))).toBe(false);
+    }
+    const invalid = fixture();
+    for (const isContact of [undefined, 'true', 1]) {
+      await expect(invalid.store.accept(accountId, { ...input, isContact }, noop)).resolves.toBe(false);
+    }
+    expect(invalid.connect).not.toHaveBeenCalled();
+  });
+
+  it.each([false, null])('acknowledges only the exact previously completed non-contact receipt: %s', async isContact => {
+    for (const found of [true, false]) {
+      const f = fixture([account, ['SELECT 1 FROM platform_inbox_v1', found ? rows({}) : rows()]]);
+      expect(await f.store.accept(accountId, { ...input, isContact }, noop)).toBe(found);
+      const lookup = f.query.mock.calls.find(([sql]) => sql.startsWith('SELECT 1 FROM platform_inbox_v1'));
+      expect(lookup?.[0]).toContain("AND state='completed' AND NOT collision_detected AND telegram_pairing_result IS NOT NULL");
+      expect(lookup?.[0]).toContain("payload=jsonb_build_object('telegramPairingReceipt',$4::text)");
+      expect(lookup?.[1]).toEqual([accountId, senderId, '88', expect.stringMatching(/^[a-f0-9]{64}$/)]);
+      expect(f.timeline.some(sql => /^(INSERT|UPDATE)/.test(sql))).toBe(false);
+    }
+  });
+
+  it('binds every replay field into the exact receipt for non-contact and conflict lookups', async () => {
+    for (const isContact of [true, false, null]) {
+      const base = { ...input, isContact };
+      const variants = [base, { ...base, text: '绑定 10203041' }, { ...base, senderName: 'Synthetic' },
+        { ...base, isContact: isContact === true ? false : true }, { ...base, ts: 1001 },
+        { ...base, platformMessageId: '89', identity: { ...base.identity, messageId: '89' } },
+        { ...base, senderId: '67891', identity: { ...base.identity, peer: { type: 'user', id: '67891' } } }];
+      const hashes: string[] = [];
+      for (const value of variants) {
+        const stubs: Stub[] = value.isContact === true
+          ? [account, legacyMiss, ['INSERT INTO platform_inbox_v1', rows()], ['SELECT 1 FROM platform_inbox_v1', rows()]]
+          : [account, ['SELECT 1 FROM platform_inbox_v1', rows()]];
+        const f = fixture(stubs);
+        expect(await f.store.accept(accountId, value, noop)).toBe(false);
+        const lookup = f.query.mock.calls.find(([sql]) => sql.startsWith('SELECT 1 FROM platform_inbox_v1'))!;
+        const expected = createHash('sha256').update(JSON.stringify([accountId, value.senderId, value.platformMessageId,
+          value.text, value.senderName, value.isContact, value.ts])).digest('hex');
+        expect(lookup[1]).toEqual([accountId, value.senderId, value.platformMessageId, expected]);
+        hashes.push(expected);
+        expect(f.timeline.some(sql => sql.startsWith('UPDATE pairing_code') || sql.startsWith('INSERT INTO telegram_pairing_reply'))).toBe(false);
+      }
+      expect(new Set(hashes).size).toBe(variants.length);
+    }
+  });
+
+  it('checks both unscoped legacy sources before inserting a contact receipt', async () => {
+    const f = fixture([account, ['SELECT 1 FROM platform_inbox WHERE', rows({})]]);
+    expect(await f.store.accept(accountId, input, noop)).toBe(false);
+    const legacy = f.query.mock.calls.find(([sql]) => sql.startsWith('SELECT 1 FROM platform_inbox WHERE'))!;
+    expect(legacy[0]).toContain("UNION ALL SELECT 1 FROM platform_message WHERE platform='telegram' AND direction='in'");
+    expect(legacy[1]).toEqual(['88']);
+    expect(f.timeline.some(sql => /^(INSERT|UPDATE)/.test(sql))).toBe(false);
   });
 
   it('issues only under a logged-in channel and optional exact live admin session; fences COMMIT', async () => {

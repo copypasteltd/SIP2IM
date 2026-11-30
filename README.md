@@ -4,6 +4,8 @@
 
 ## 简体中文
 
+> 最新项目决议见 [20261130 冲突解决文档](docs/20261130冲突解决文档.md)；它记录目标与用户决定，不代表功能已实现或已验收。
+
 把 Android 设备接到一个由自己管理的后台，用于查看设备与 SIM 状态、收发短信及管理操作记录。仓库还包含电话控制、媒体和 QQ / Telegram 接入的基础代码；**目前不是可用的蜂窝语音桥，也不是通用平台消息网关**。项目不使用 SIP。
 
 [当前能力](#当前能力) · [快速演示](#快速演示) · [架构与目录](#架构与目录) · [准备与启动](#准备与启动) · [确认与恢复](#确认与恢复) · [开发与发布](#开发与发布) · [文档导航](#文档导航)
@@ -108,6 +110,8 @@ gradle --offline -p android :app:assembleDebug
 | 变更、历史证据与交付 | [双语变更记录](CHANGELOG.md) · [历史验证记录](docs/VERIFICATION.md) · [发布检查清单](docs/RELEASE-CHECKLIST.md) |
 
 ## English
+
+> The latest project decisions are recorded in [the 20261130 resolution charter](docs/20261130冲突解决文档.md). Decisions describe goals, not implemented or verified capabilities.
 
 Connect Android devices to a self-managed console for device and SIM status, SMS, and operation records. The repository also has foundations for call control, media, and QQ / Telegram integration. **It is not yet a working cellular voice bridge or general-purpose platform messaging gateway.** The project does not use SIP.
 

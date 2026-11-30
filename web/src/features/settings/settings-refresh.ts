@@ -79,7 +79,7 @@ export function useSettingsWriter() {
   // One lock for both groups, retained across settings route remounts in this session.
   const { data: status = idle } = useQuery<WriteStatus>({ queryKey: writeKey, queryFn: skipToken, enabled: false, initialData: idle, gcTime: Infinity });
   const current = () => client.getQueryData<WriteStatus>(writeKey) ?? idle;
-  const set = (next: WriteStatus) => client.setQueryData(writeKey, next);
+  const set = (next: WriteStatus) => client.setQueryData<WriteStatus>(writeKey, next);
   const owns = (attempt: WriteStatus | undefined) => sessionIsCurrent() && current() === attempt;
 
   async function check(recovery: Recovery) {

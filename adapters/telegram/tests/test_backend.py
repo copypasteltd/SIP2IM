@@ -318,9 +318,16 @@ class ScopedTextTests(unittest.IsolatedAsyncioTestCase):
         self.client.connected = False
         unrecovered = self.backend(FakeStore(recovered=None), sms_forward_enabled=True)
         self.assertNotIn('scopedNotifications', (await unrecovered.startup())[1]['payload'])
+        # Startup advertises configured capability before the IPC handshake is ready.
+        # A current scope is still mandatory for each actual inbound or outbound operation.
         self.scope = None
         unscoped = self.backend(FakeStore(), sms_forward_enabled=True)
-        self.assertNotIn('scopedNotifications', (await unscoped.startup())[1]['payload'])
+        self.assertEqual((await unscoped.startup())[1]['payload']['scopedNotifications'], 1)
+        payload = {'userId': '9', 'text': 'fixture text', 'accountId': '42', 'notificationKind': 'sms'}
+        self.assertEqual(await unscoped.handle('message.send', payload), (False, 'CHANNEL_UNAVAILABLE'))
+        await self.client.callback(self.event())
+        self.assertFalse(self.events)
+        self.assertFalse(self.client.sent)
 
     async def test_receive_emits_only_verified_private_server_identity(self):
         backend = self.backend(FakeStore())
@@ -346,6 +353,18 @@ class ScopedTextTests(unittest.IsolatedAsyncioTestCase):
                                               'namespace': 'server', 'messageId': '33'})
         self.assertEqual((payload['senderId'], payload['platformMessageId'], payload['forwarded']), ('9', '33', False))
         self.assertNotIn('saved_fixture', str(self.events))
+
+    async def test_contact_observation_is_forwarded_without_guessing(self):
+        backend = self.backend(FakeStore())
+        await backend.startup()
+        for sender, expected in ((FixtureUser(id=9, contact=True), True),
+                                 (FixtureUser(id=9, contact=False), False),
+                                 (FixtureUser(id=9), None), (None, None)):
+            with self.subTest(expected=expected):
+                event = self.event()
+                event.sender = sender
+                await self.client.callback(event)
+                self.assertIs(self.events.pop()['payload']['isContact'], expected)
 
     async def test_sms_opt_in_admits_only_bounded_command_shapes_as_original_text(self):
         backend = self.backend(FakeStore(), sms_commands_enabled=True)

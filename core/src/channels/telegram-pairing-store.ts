@@ -91,6 +91,16 @@ export class TelegramPairingStore {
     const receipt = createHash('sha256')
       .update(JSON.stringify([accountId, senderId, platformMessageId, text, senderName, isContact, ts])).digest('hex');
     return this.withAccount(accountId, admit, async client => {
+      // Before this contact gate existed, a completed receipt could carry false or null.
+      // Acknowledge only the exact prior durable decision; never create a new one.
+      if (isContact !== true) {
+        const previous = await client.query(`SELECT 1 FROM platform_inbox_v1
+          WHERE platform='telegram' AND account_id=$1 AND peer_type='user' AND peer_id=$2 AND namespace='server' AND message_id=$3
+            AND state='completed' AND NOT collision_detected AND telegram_pairing_result IS NOT NULL
+            AND payload=jsonb_build_object('telegramPairingReceipt',$4::text)`,
+        [accountId, senderId, platformMessageId, receipt]);
+        return previous.rowCount === 1;
+      }
       // Unscoped legacy messages cannot safely be attributed to this account or peer.
       const legacy = await client.query(`SELECT 1 FROM platform_inbox WHERE platform='telegram' AND platform_message_id=$1
         UNION ALL SELECT 1 FROM platform_message WHERE platform='telegram' AND direction='in' AND platform_message_id=$1 LIMIT 1`,

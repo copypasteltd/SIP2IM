@@ -3,6 +3,7 @@ import type { TelegramNotificationState } from '../../api/endpoints';
 
 function statusKey(state: unknown): TelegramNotificationState | 'noRecord' {
   if (state == null) return 'noRecord';
+  if (typeof state !== 'string') return 'unknown';
   switch (state) {
     case 'pending':
     case 'sending':

@@ -4,6 +4,26 @@
 
 ## 简体中文
 
+### 未发布 · NapCat 登录观察基础
+
+- 新增仅使用注入传输的 NapCat WebUI 二维码和登录状态观察客户端、qrcode PNG 工具及独立登录控制器；尚未接入适配器、验证扫码或访问真实账号。
+
+### 未发布 · Telegram PCM 离线分帧
+
+- 新增独立的 48 kHz 单声道 S16LE 字节流分帧工具，处理 10 / 20 毫秒分帧与截断；未接入平台音频，也未开启语音能力。
+
+### 未发布 · Telegram 联系人前提
+
+- Telegram 新配对仅在入站消息附带明确联系人观测时处理；非联系人或观测未知不消耗配对码，旧版已完成事件可按精确回执确认重放。启动能力声明与实际 IPC 作用域权限分开验证；未做真实账号验收。
+
+### 未发布 · 20261130 冲突解决纲领
+
+- 记录用户对 QQ/TG、群聊、服务器、设备、来电和日志的最新决议及适用指令边界；区分目标、现状与验收。
+
+### 未发布 · 构建修复
+
+- 修复短信历史 SQL 字符串和设置页面 JSX 语法，以及设置写入和 Telegram 通知状态的类型检查错误。已在隔离 Linux 环境构建协议、Core 和 Web，并运行相关聚焦测试。
+
 ### 未发布 · 设备撤销审计、窄屏导航与退出记录
 
 - 设备撤销与原管理员审计同事务提交；提交或连接清理未确认时提示核对，不重发撤销。窄屏可折叠导航，保留同一组链接和告警徽标。Android 状态页可按需读取有限的本应用异常退出记录；不捕获、上传或显示堆栈。本轮只做源码回读和差异审查。
@@ -186,6 +206,26 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · NapCat login observation foundation
+
+- Add a transport-injected NapCat WebUI QR and login-status observer, standalone qrcode PNG encoder and login controller; none is wired into the adapter, and scanning or actual accounts have not been verified.
+
+### Unreleased · Offline Telegram PCM framing
+
+- Add a standalone 48 kHz mono S16LE byte-stream framing utility for 10 / 20 ms frames and truncation detection; no platform audio wiring or voice capability is enabled.
+
+### Unreleased · Telegram contact prerequisite
+
+- Process new Telegram pairing only when inbound contact evidence is explicitly true; non-contacts and unknown observations do not consume a pairing code, while exact previously completed receipts remain replayable. Test startup capability negotiation separately from live IPC scope authority; no real-account acceptance was performed.
+
+### Unreleased · 20261130 resolution charter
+
+- Record current user decisions on QQ/TG, groups, hosting, devices, incoming calls, and logging, alongside applicable instruction boundaries; distinguish objectives from implementation and verification.
+
+### Unreleased · Build fixes
+
+- Fix SMS history SQL string and settings JSX syntax, plus settings write and Telegram notification state type errors. Built protocol, Core and Web in an isolated Linux environment and ran focused tests.
 
 ### Unreleased · Revocation audit, compact navigation and Android exits
 

@@ -63,7 +63,7 @@ export function MoreSettings({ settings }: { settings: More }) {
         const cadence = field === 'alertPushIntervalSec';
         return <div key={field}>
           <label className="field">{t('moreSettings.' + field)}<input type="number" step={threshold ? 'any' : undefined} min={threshold ? undefined : cadence ? 60 : 1} max={cadence ? 86400 : undefined} required disabled={blocked} value={draft.value} onChange={event => draft.set(event.target.value)}/></label>
-          {cadence&&<p>{t('moreSettings.alertCadenceHelp')}</p>
+          {cadence&&<p>{t('moreSettings.alertCadenceHelp')}</p>}
           {draft.conflict && <div role="alert"><p>{t('moreSettings.conflict', { value: settings[field] })}</p><button type="button" className="secondary" disabled={blocked} onClick={draft.latest}>{t('moreSettings.useLatest')}</button><button type="button" className="secondary" disabled={blocked} onClick={draft.keep}>{t('moreSettings.keepMine')}</button></div>}
         </div>;
       })}
