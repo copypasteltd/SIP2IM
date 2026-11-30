@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · Android 通话控制与通话音频（I4）
+
+- Android 13+ 以 Telecom 伴侣 InCallService 上报来电、通话状态，并执行接听、拒接、挂断、拨号与 DTMF，不替换系统拨号器；Shizuku shell 进程截取通话下行、注入上行，经 `/ws/media` 设备腿与 Core 交换 16 kHz 音频，桥接期间本机静音。shell 进程自动完成通话权限、伴侣覆盖与 MIUI 短信权限修复。真实通话尚未验证。
+
 ### 未发布 · 后台配置平台账号（D10）
 
 - 渠道页新增“平台账号配置”：填写 Telegram 的 API ID、API Hash（只写）、桥接账号数字 ID 与各项功能开关，以及 QQ 启用开关。设置保存在与主配置同目录的私有 `platforms.toml`，保存后 Core 与适配器自动重启生效。服务器新增 Telegram 适配器用户级服务。
@@ -254,6 +258,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Android call control and call audio (I4)
+
+- On Android 13+, a Telecom companion InCallService reports incoming calls and call state and answers, rejects, hangs up, dials and sends DTMF without replacing the default dialer. A Shizuku shell process captures call downlink and injects uplink, exchanging 16 kHz audio with Core over the `/ws/media` device leg, with the handset muted while bridged. The shell process grants call permissions, sets the companion override and repairs MIUI SMS app-ops. Real calls are not yet verified.
 
 ### Unreleased · Platform accounts configured in the console (D10)
 

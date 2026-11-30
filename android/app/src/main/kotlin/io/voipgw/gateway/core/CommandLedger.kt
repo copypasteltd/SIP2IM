@@ -51,6 +51,16 @@ class CommandLedger(context: Context) : SQLiteOpenHelper(context.applicationCont
     @Synchronized internal fun rememberConfig(bindingId: String, id: String, payload: String, error: String, values: Map<String, String>): String =
         storeTyped(id, "config.update", payload, error, bindingId) { db -> writeConfig(db, bindingId, values) }
 
+    /** Runs a call command at most once per command ID; replays return the stored outcome. */
+    @Synchronized internal fun rememberCall(bindingId: String, id: String, type: String, payload: String, execute: () -> String): String {
+        val prior = readableDatabase.query("acknowledgments", arrayOf("error", "command_type", "payload", "binding_id"), "id = ?", arrayOf(id), null, null, null).use {
+            if (!it.moveToFirst()) null
+            else if (it.getString(1) != type || it.getString(2) != payload || it.getString(3) != bindingId) "CONFLICT" else it.getString(0)
+        }
+        if (prior != null) return prior
+        return storeTyped(id, type, payload, execute(), bindingId) { }
+    }
+
     @Synchronized internal fun rememberTyped(bindingId: String, id: String, type: String, payload: String, error: String): String =
         storeTyped(id, type, payload, error, bindingId) { }
 

@@ -251,7 +251,8 @@ class GatewayService : Service() {
                 check(sendOn(webSocket, "hello", JSONObject().put("token", active.connection.identity.token)
                     .put("apkVersion", info.versionName ?: "unknown").put("apkCode", info.versionCode)
                     .put("protocol", 1).put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL)
-                    .put("apiLevel", Build.VERSION.SDK_INT).put("locale", Locale.getDefault().toString().replace('_', '-'))))
+                    .put("apiLevel", Build.VERSION.SDK_INT).put("locale", Locale.getDefault().toString().replace('_', '-'))
+                    .also { if (Build.VERSION.SDK_INT >= 33) it.put("capabilities", JSONObject().put("callGeneration", true)) }))
                 updateConnectionObservation { awaitingHello(observationToken, active.connection) }
             } catch (_: Exception) { retireConnection(active, webSocket) }
         }
@@ -301,6 +302,7 @@ class GatewayService : Service() {
         when (hello) {
             GatewayExecution.Hello.ACCEPTED -> {
                 deadline.accepted()
+                if (Build.VERSION.SDK_INT >= 33) attachCalls(active)
                 updateConnectionObservation { helloAccepted(observationToken, active.connection) }
                 if (frame.config?.locale != null) notifyLocaleCommitted(active)
                 reconnectBackoff.helloAccepted()
@@ -358,6 +360,13 @@ class GatewayService : Service() {
             }
             is DeviceCommandDecoder.Probe -> handleProbe(active, ws, action, canonical)
             is DeviceCommandDecoder.UnsupportedCall -> {
+                if (Build.VERSION.SDK_INT >= 33 && !locallyPaused()) {
+                    val error = commandLedger.rememberCall(active.bindingId, action.id, action.kind.wire, canonical) {
+                        io.voipgw.gateway.telephony.CallCommands.execute(action)
+                    }
+                    sendCommandAck(ws, action.id, error.ifEmpty { null })
+                    return
+                }
                 // The decoder only establishes syntax, never call or media authority.
                 val error = if (locallyPaused() && (action.kind == DeviceCommandDecoder.Kind.DIAL ||
                     action.kind == DeviceCommandDecoder.Kind.ANSWER)) "DEVICE_DISABLED" else "CAPABILITY_UNSUPPORTED"
@@ -414,6 +423,24 @@ class GatewayService : Service() {
         val outcome = if (sms == null && ack.error == null) "CONFLICT" else ack.error
         check(sendCommandAck(ws, action.id, outcome))
         if (sms != null && ack.newlyReserved) handler.post { lifecycle.run { active.drain.wake() } }
+    }
+
+    /** Telecom/Shizuku call handling for API 33+ (I4). Events go through the durable outbox. */
+    private fun attachCalls(active: Session) {
+        val app = applicationContext
+        io.voipgw.gateway.telephony.GatewayCalls.host = object : io.voipgw.gateway.telephony.GatewayCalls.Host {
+            override fun emit(type: String, payload: JSONObject) {
+                try { outbox.enqueue(type, payload.toString()); OutboxWake.notifyCommitted() } catch (_: RuntimeException) { }
+            }
+            override fun mediaUrl(path: String): Pair<String, String>? {
+                if (!path.startsWith("/ws/media?")) return null
+                val identity = active.connection.identity
+                return ("ws://" + identity.origin.removePrefix("http://") + path) to identity.token
+            }
+            override fun context() = app
+        }
+        io.voipgw.gateway.telephony.CallAudioClient.ensure(app)
+        io.voipgw.gateway.telephony.CallAudioClient.setup(packageName)
     }
 
     private fun locallyPaused() = getSharedPreferences("gateway", MODE_PRIVATE).getBoolean("paused", false)

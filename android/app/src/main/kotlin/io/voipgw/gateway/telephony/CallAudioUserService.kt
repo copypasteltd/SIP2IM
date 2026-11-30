@@ -1,0 +1,254 @@
+package io.voipgw.gateway.telephony
+
+import android.annotation.SuppressLint
+import android.annotation.TargetApi
+import android.content.AttributionSource
+import android.content.Context
+import android.content.ContextWrapper
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.os.Binder
+import android.os.Parcel
+import android.os.Process
+import android.os.SystemClock
+import java.util.ArrayDeque
+import java.util.concurrent.TimeUnit
+import kotlin.system.exitProcess
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+
+/**
+ * Runs inside the Shizuku shell process (uid 2000). Holds only the privileged pieces:
+ * one-time Telecom/appops setup and the call audio tap that streams PCM to Core's
+ * /ws/media device leg. Nothing is logged or stored (D08).
+ */
+@TargetApi(33)
+class CallAudioUserService(private val base: Context?) : Binder() {
+    constructor() : this(null)
+
+    private var bridge: AudioBridge? = null
+
+    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+        when (code) {
+            SETUP -> {
+                data.enforceInterface(DESCRIPTOR)
+                val pkg = data.readString().orEmpty()
+                watch(data.readInt())
+                val ok = setup(pkg)
+                reply?.writeNoException(); reply?.writeInt(if (ok) 1 else 0)
+                return true
+            }
+            START -> {
+                data.enforceInterface(DESCRIPTOR)
+                val url = data.readString().orEmpty(); val token = data.readString().orEmpty()
+                val ok = synchronized(this) {
+                    bridge?.stop()
+                    bridge = AudioBridge(base, url, token).takeIf { it.start() }
+                    bridge != null
+                }
+                reply?.writeNoException(); reply?.writeInt(if (ok) 1 else 0)
+                return true
+            }
+            STOP -> {
+                data.enforceInterface(DESCRIPTOR)
+                synchronized(this) { bridge?.stop(); bridge = null }
+                reply?.writeNoException()
+                return true
+            }
+            DESTROY -> {
+                synchronized(this) { bridge?.stop(); bridge = null }
+                exitProcess(0)
+            }
+        }
+        return super.onTransact(code, data, reply, flags)
+    }
+
+    @Volatile private var watched = 0
+
+    /** Exit when the gateway app process is gone, so replaced app versions leave no shell process behind. */
+    private fun watch(pid: Int) {
+        if (pid <= 0 || watched == pid) return
+        val start = watched == 0
+        watched = pid
+        if (!start) return
+        Thread({
+            while (true) {
+                Thread.sleep(5000)
+                if (!java.io.File("/proc/" + watched).exists()) {
+                    synchronized(this) { bridge?.stop(); bridge = null }
+                    exitProcess(0)
+                }
+            }
+        }, "client-watch").apply { isDaemon = true; start() }
+    }
+
+    private fun run(vararg command: String): Boolean = try {
+        val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+        process.inputStream.use { it.readBytes() }
+        process.waitFor(10, TimeUnit.SECONDS) && process.exitValue() == 0
+    } catch (_: Exception) { false }
+
+    /** Companion InCallService prerequisites and runtime permissions (all shell-grantable). */
+    private fun setup(pkg: String): Boolean {
+        if (!pkg.matches(Regex("[a-zA-Z0-9_.]{1,100}"))) return false
+        for (permission in listOf("CALL_PHONE", "ANSWER_PHONE_CALLS", "READ_PHONE_STATE"))
+            run("pm", "grant", pkg, "android.permission.$permission")
+        // MIUI resets SMS app-ops to "ignore" on install even when the runtime permission is granted.
+        for (op in listOf("RECEIVE_SMS", "RECEIVE_MMS", "SEND_SMS")) {
+            run("appops", "set", "--uid", pkg, op, "allow"); run("appops", "set", pkg, op, "allow")
+        }
+        run("cmd", "deviceidle", "whitelist", "+$pkg")
+        val appops = run("appops", "set", pkg, "MANAGE_ONGOING_CALLS", "allow")
+        // The override is an in-memory list in Telecom: remove one entry, then add one, so it is never duplicated.
+        // Android 13 ships the legacy "telecom" command; newer releases use "cmd telecom".
+        val tool = if (run("telecom", "add-or-remove-call-companion-app", pkg, "0")) arrayOf("telecom") else arrayOf("cmd", "telecom")
+        if (tool.size == 2) run(*tool, "add-or-remove-call-companion-app", pkg, "0")
+        val companion = run(*tool, "add-or-remove-call-companion-app", pkg, "1")
+        return appops && companion
+    }
+
+    companion object {
+        const val DESCRIPTOR = "io.voipgw.gateway.ICallAudio"
+        const val SETUP = 1
+        const val START = 2
+        const val STOP = 3
+        /** Shizuku's reserved destroy transaction. */
+        const val DESTROY = 16777114
+    }
+}
+
+/** A context attributed to com.android.shell so AudioFlinger accepts uid 2000 (see Voice SIP Agent notes). */
+@TargetApi(33)
+private class ShellContext(base: Context) : ContextWrapper(base) {
+    override fun getPackageName() = "com.android.shell"
+    override fun getOpPackageName() = "com.android.shell"
+    override fun getAttributionSource(): AttributionSource = AttributionSource.Builder(Process.SHELL_UID).setPackageName("com.android.shell").build()
+}
+
+/**
+ * Single clock: every downlink frame read from the baseband moves one frame in each direction.
+ * Media frames match packages/protocol MediaFrame: 12-byte header, format 2 = 16 kHz / 1 = 8 kHz, 20 ms.
+ */
+@TargetApi(33)
+@SuppressLint("MissingPermission", "WrongConstant")
+private class AudioBridge(base: Context?, private val url: String, private val token: String) {
+    private val context = base?.let(::ShellContext)
+    private var record: AudioRecord? = null
+    private var track: AudioTrack? = null
+    private var socket: WebSocket? = null
+    private var thread: Thread? = null
+    @Volatile private var running = false
+    private val inbound = ArrayDeque<ByteArray>()
+    private var rate = 16000
+    private var previousMode = AudioManager.MODE_NORMAL
+
+    fun start(): Boolean {
+        if (!url.startsWith("ws://") && !url.startsWith("wss://")) return false
+        for (candidate in intArrayOf(16000, 8000)) {
+            rate = candidate
+            if (open()) break
+            close()
+        }
+        if (record == null || track == null) return false
+        val audio = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        try {
+            previousMode = audio?.mode ?: AudioManager.MODE_NORMAL
+            audio?.mode = AudioManager.MODE_CALL_REDIRECT
+        } catch (_: Exception) { }
+        val client = OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).build()
+        socket = client.newWebSocket(Request.Builder().url(url).header("Authorization", "Bearer " + token).build(), object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                val frame = bytes.toByteArray()
+                if (frame.size < 12 || frame[0].toInt() != 1 || frame[3].toInt() != 0) return
+                val format = frame[1].toInt(); val silent = frame[2].toInt() and 4 != 0
+                val expected = if (format == 2) 640 else if (format == 1) 320 else return
+                val pcm = if (silent) ByteArray(expected) else frame.copyOfRange(12, frame.size)
+                if (pcm.size != expected || expected != frameBytes()) return
+                synchronized(inbound) { if (inbound.size >= 10) inbound.removeFirst(); inbound.addLast(pcm) }
+            }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { stop() }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { stop() }
+        })
+        running = true
+        record?.startRecording(); track?.play()
+        thread = Thread({ pump() }, "call-audio").apply { start() }
+        return true
+    }
+
+    private fun frameBytes() = rate / 50 * 2
+
+    private fun open(): Boolean = try {
+        val inFormat = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate)
+            .setChannelMask(AudioFormat.CHANNEL_IN_MONO).build()
+        val outFormat = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
+        val recordAttributes = AudioAttributes.Builder().also {
+            AudioAttributes.Builder::class.java.getMethod("setInternalCapturePreset", Int::class.javaPrimitiveType).invoke(it, 3) // VOICE_DOWNLINK
+        }.build()
+        val recordBuilder = AudioRecord.Builder().setAudioFormat(inFormat)
+        AudioRecord.Builder::class.java.getMethod("setAudioAttributes", AudioAttributes::class.java).invoke(recordBuilder, recordAttributes)
+        AudioRecord.Builder::class.java.getMethod("setCallRedirectionMode", Int::class.javaPrimitiveType).invoke(recordBuilder, 1) // CALL_REDIRECT_PSTN
+        context?.let { recordBuilder.setContext(it) }
+        record = recordBuilder.build().takeIf { it.state == AudioRecord.STATE_INITIALIZED }
+
+        val trackAttributes = AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).also {
+            AudioAttributes.Builder::class.java.getMethod("setSystemUsage", Int::class.javaPrimitiveType).invoke(it, 17) // USAGE_CALL_ASSISTANT
+        }.build()
+        val trackBuilder = AudioTrack.Builder().setAudioAttributes(trackAttributes).setAudioFormat(outFormat)
+            .setBufferSizeInBytes(frameBytes() * 8)
+        AudioTrack.Builder::class.java.getMethod("setCallRedirectionMode", Int::class.javaPrimitiveType).invoke(trackBuilder, 1)
+        if (context != null) try {
+            AudioTrack.Builder::class.java.getMethod("setContext", Context::class.java).invoke(trackBuilder, context)
+        } catch (_: NoSuchMethodException) { }
+        track = trackBuilder.build().takeIf { it.state == AudioTrack.STATE_INITIALIZED }
+        record != null && track != null
+    } catch (_: Exception) { false }
+
+    private fun pump() {
+        val size = frameBytes()
+        val buffer = ByteArray(size)
+        val silence = ByteArray(size)
+        var seq = 0L
+        val origin = SystemClock.elapsedRealtime()
+        while (running) {
+            val read = record?.read(buffer, 0, size) ?: -1
+            if (read != size) { if (read < 0) break else continue }
+            val frame = ByteArray(12 + size)
+            frame[0] = 1; frame[1] = if (rate == 16000) 2 else 1; frame[2] = 0; frame[3] = 0
+            writeUInt32(frame, 4, seq++)
+            writeUInt32(frame, 8, SystemClock.elapsedRealtime() - origin)
+            System.arraycopy(buffer, 0, frame, 12, size)
+            socket?.send(ByteString.of(*frame))
+            val up = synchronized(inbound) { if (inbound.isEmpty()) null else inbound.removeFirst() } ?: silence
+            track?.write(up, 0, size)
+        }
+        stop()
+    }
+
+    private fun writeUInt32(target: ByteArray, offset: Int, value: Long) {
+        val v = value and 0xffffffffL
+        for (i in 0..3) target[offset + i] = (v ushr (8 * i)).toByte()
+    }
+
+    @Synchronized fun stop() {
+        running = false
+        socket?.close(1000, null); socket = null
+        close()
+        try { (context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode = previousMode } catch (_: Exception) { }
+    }
+
+    private fun close() {
+        try { record?.stop() } catch (_: Exception) { }
+        try { record?.release() } catch (_: Exception) { }
+        try { track?.stop() } catch (_: Exception) { }
+        try { track?.release() } catch (_: Exception) { }
+        record = null; track = null
+    }
+}
