@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · QQ 指令更宽容
+
+- QQ 短信指令除“短信”外也接受“发送”“发短信”；配对用户发来无法识别的内容时回复可用指令，短信指令被关闭时也会说明，不再静默忽略。
+
 ### 未发布 · QQ 二维码刷新
 
 - QQ 登录二维码旁新增“刷新二维码”按钮；每次登录或刷新都向 NapCat 申请一张新二维码。二维码过期后账号回到“未登录”并说明原因，可直接再次登录（此前过期后状态停在“错误”，登录按钮无法再点）。
@@ -296,6 +300,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Friendlier QQ commands
+
+- QQ SMS commands also accept “发送” and “发短信” besides “短信”; the paired user now gets the list of commands for unrecognized text, and an explanation when SMS commands are disabled, instead of silence.
 
 ### Unreleased · QQ QR refresh
 
