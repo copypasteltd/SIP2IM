@@ -6,7 +6,7 @@ import { useSession } from '../../stores/session';
 import { PlatformAccounts } from './platform-accounts';
 
 const empty = { telegram: { enabled: false, apiId: null, apiHashSet: false, accountId: null, textEnabled: false,
-  smsCommandsEnabled: false, smsForwardEnabled: false, alertPushEnabled: false }, qq: { enabled: false } };
+  smsCommandsEnabled: false, smsForwardEnabled: false, alertPushEnabled: false }, qq: { enabled: false, smsCommandsEnabled: false, smsForwardEnabled: false } };
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -25,7 +25,7 @@ it('saves Telegram and QQ account settings and never sends an empty secret', asy
   await screen.findByText('Saved. The services are restarting to apply the settings.');
   const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
   expect(JSON.parse(String(put?.[1]?.body))).toEqual({ telegram: { enabled: true, apiId: 5, apiHash: 'fixture-hash', accountId: 9,
-    textEnabled: false, smsCommandsEnabled: false, smsForwardEnabled: false, alertPushEnabled: false }, qq: { enabled: false } });
+    textEnabled: false, smsCommandsEnabled: false, smsForwardEnabled: false, alertPushEnabled: false }, qq: { enabled: false, smsCommandsEnabled: false, smsForwardEnabled: false } });
   await waitFor(() => expect((screen.getByLabelText('API hash') as HTMLInputElement).value).toBe(''));
 });
 

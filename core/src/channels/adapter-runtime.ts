@@ -34,6 +34,8 @@ export interface AdapterRuntimeOptions {
     /** A verified private text message; true when it was an accepted call request. */
     onCommand?(platform: Platform, payload: unknown): boolean;
   };
+  /** QQ private text (simple path): pairing, SMS commands, call requests. */
+  qqText?: { accept(payload: unknown): Promise<boolean> };
   listenerFactory?: (options: { path: string; onConnection(socket: AdapterTransportSocket): AdapterTransportHandlers }) => Listener;
 }
 
@@ -111,6 +113,10 @@ export class AdapterRuntime {
             return;
           }
           case 'message.received': {
+            if (platform === 'qq') {
+              if (options.qqText && await options.qqText.accept(message.payload)) return;
+              throw new UnsupportedAdapterEvent();
+            }
             const text = options.telegramText;
             const connection = platform === 'telegram' ? this.manager.captureTelegramText(generation) : null;
             if (!text || !connection) throw new UnsupportedAdapterEvent();
@@ -175,6 +181,11 @@ export class AdapterRuntime {
       call: (type: 'call.dial' | 'call.hangup', payload: unknown) => manager.call(platform, type, payload),
       sendAudio: (channel: number, frame: MediaFrame) => manager.sendAudio(platform, channel, frame),
     };
+  }
+
+  sendText(platform: Platform, userId: string, text: string) {
+    if (this.isStopping() || !this.hasOwnership()) return Promise.reject(new Error('runtime unavailable'));
+    return this.manager.sendText(platform, userId, text);
   }
 
   observeAdapter(platform: Platform) {

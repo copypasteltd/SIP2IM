@@ -39,7 +39,8 @@ function valid(m) {
 }
 function encode(m) { const body = Buffer.from(JSON.stringify(m)); if (body.length + 1 > 1048576) throw Error('frame too large'); const b = Buffer.alloc(body.length + 5); b.writeUInt32BE(body.length + 1); b[4] = 1; body.copy(b, 5); return b; }
 export class Client {
-  constructor(path, handler = async () => [false, 'CAPABILITY_UNSUPPORTED'], timeout = 10000, now = () => performance.now()) {
+  constructor(path, handler = async () => [false, 'CAPABILITY_UNSUPPORTED'], timeout = 10000, now = () => performance.now(), startup = null) {
+    this.startup = startup;
     this.path = path; this.handler = handler; this.timeout = timeout; this.now = now; this.pending = new Map(); this.recent = new Map(); this.inflight = new Map(); this.stopped = false;
   }
   #takePending(id, entry) {
@@ -132,7 +133,8 @@ export class Client {
       });
       socket.on('connect', async () => {
         try {
-          for (const msg of [envelope('adapter.hello', {platform:'qq',adapterVersion:'0.1.0',protocol:1}), envelope('capabilities', {login:false,sendMessage:false,receiveMessage:false,dial:false,receiveAudio:false,sendAudio:false,maxConcurrentCalls:0}), envelope('account.state', {state:'logged_out',selfId:null,alias:null,detail:'platform backend unavailable'})]) {
+          const reports = this.startup ? await this.startup() : [{ login:false, sendMessage:false, receiveMessage:false, dial:false, receiveAudio:false, sendAudio:false, maxConcurrentCalls:0 }, { state:'logged_out', selfId:null, alias:null, detail:'platform backend unavailable' }];
+          for (const msg of [envelope('adapter.hello', {platform:'qq',adapterVersion:'0.1.0',protocol:1}), envelope('capabilities', reports[0]), envelope('account.state', reports[1])]) {
             if (!(await this.send(msg, socket)).ok) throw Error('startup rejected');
           }
           if (!socket.destroyed && socket === this.socket) readyAt = performance.now();
@@ -154,9 +156,27 @@ export class Client {
     clearTimeout(this.timer);
     this.wake?.();
   }
+  /** Report an adapter event on the current connection; the outcome of a lost ACK stays unknown. */
+  publish(type, payload) { if (this.socket && !this.socket.destroyed) void this.send(envelope(type, payload)).catch(() => {}); }
+  isReady() { return !!this.socket && !this.socket.destroyed; }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const client = new Client(process.argv[2] || '/run/voip-gateway/adapter-qq.sock');
+  const { readFileSync } = await import('node:fs');
+  const env = process.env;
+  let client;
+  if (env.NAPCAT_WEBUI_URL && env.NAPCAT_ONEBOT_URL) {
+    const { NapCatBackend } = await import('./napcat-backend.mjs');
+    const secret = name => env[name + '_FILE'] ? readFileSync(env[name + '_FILE'], 'utf8').trim() : (env[name] ?? '');
+    const backend = new NapCatBackend({ webuiUrl: env.NAPCAT_WEBUI_URL, webuiToken: secret('NAPCAT_WEBUI_TOKEN'), onebotUrl: env.NAPCAT_ONEBOT_URL,
+      onebotToken: secret('NAPCAT_ONEBOT_TOKEN'), listenPort: Number(env.QQ_EVENT_PORT || 47866) });
+    client = new Client(process.argv[2] || '/run/voip-gateway/adapter-qq.sock', (type, payload) => backend.handle(type, payload), 10000,
+      () => performance.now(), async () => [backend.capabilities(), await backend.accountState()]);
+    backend.publish = (type, payload) => client.publish(type, payload);
+    backend.current = () => client.isReady();
+    backend.listen(message => client.publish('message.received', message));
+  } else {
+    client = new Client(process.argv[2] || '/run/voip-gateway/adapter-qq.sock');
+  }
   process.on('SIGINT', () => client.stop()); process.on('SIGTERM', () => client.stop());
   await client.run();
 }

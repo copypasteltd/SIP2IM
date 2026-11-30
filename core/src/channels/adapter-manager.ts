@@ -114,6 +114,11 @@ export class AdapterManager implements AdapterLoginTransport {
   voiceReady(platform: AdapterPlatform): boolean {
     return this.accepting && (this.sessions.get(platform)?.voiceReady() ?? false);
   }
+  sendText(platform: AdapterPlatform, userId: string, text: string): Promise<AdapterAck> {
+    const session = this.sessions.get(platform);
+    if (!this.accepting || !session || platform === 'telegram') return Promise.reject(new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'));
+    return session.sendText(userId, text);
+  }
   async call(platform: AdapterPlatform, type: 'call.dial' | 'call.hangup', payload: unknown): Promise<AdapterAck> {
     const session = this.sessions.get(platform);
     if (!this.accepting || !session) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
@@ -146,6 +151,7 @@ class Session {
   private scopedSmsForward = false;
   private scopedAlertPush = false;
   private voice = false;
+  private plainText = false;
   private textPaused = false;
   private account: AccountState | undefined;
   private step: AdapterLoginStep | null = null;
@@ -217,6 +223,7 @@ class Session {
         const notifications=this.scopedText && capabilities.scopedNotifications===1;
         this.scopedSmsForward=notifications && capabilities.scopedSmsForward===1;
         this.scopedAlertPush=notifications && capabilities.scopedAlertPush===1;
+        this.plainText = capabilities.sendMessage === true && capabilities.receiveMessage === true;
         this.voice = capabilities.dial === true && capabilities.receiveAudio === true && capabilities.sendAudio === true;
         if (!this.loginSupported) this.step = null;
       } else if (message.type === 'account.state') {
@@ -250,6 +257,15 @@ class Session {
         void Promise.resolve(enqueue).catch(() => {});
       } catch { /* Notification is optional and cannot undo the ACK. */ }
     }
+  }
+  /** QQ (simple path): plain private text to one user on the logged-in account. */
+  sendText(userId: string, text: string): Promise<AdapterAck> {
+    if (!this.isReady() || !this.plainText || this.account?.state !== 'logged_in') return Promise.reject(new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'));
+    const id = 'ipc_' + ulid();
+    let bytes: Uint8Array;
+    try { bytes = encodeIpcFrame({type:1,data:encodeAdapterJson({v:1,type:'message.send',id,ts:Date.now(),payload:{userId,text}})}); }
+    catch { return Promise.reject(new AdapterAdmissionRejected('BAD_MESSAGE')); }
+    return this.writeAndWait(id, bytes, this.socket.write);
   }
   voiceReady(): boolean { return this.isReady() && this.voice && this.account?.state === 'logged_in'; }
   call(type: 'call.dial' | 'call.hangup', payload: unknown): Promise<AdapterAck> {

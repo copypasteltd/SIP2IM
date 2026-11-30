@@ -13,6 +13,8 @@
     "smsForwardEnabled": "轉發收到的短訊",
     "alertPushEnabled": "推送警報",
     "qqEnabled": "啟用 QQ",
+    "qqSmsCommandsEnabled": "允許 QQ 私訊發短訊／撥號指令",
+    "qqSmsForwardEnabled": "把收到的短訊轉發到 QQ",
     "invalidNumber": "API ID 和數字 ID 只能填寫正整數。",
     "rejected": "設定不完整：啟用功能需要先啟用 Telegram、填寫 API 參數和數字 ID，並允許私訊配對。",
     "failed": "儲存失敗，請稍後再試。",

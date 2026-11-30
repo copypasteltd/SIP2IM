@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node src/main.mjs",
-    "test": "node --test test/client.test.mjs test/shared-fixtures.test.mjs test/napcat-webui.test.mjs test/qr-challenge.test.mjs test/napcat-login.test.mjs",
+    "test": "node --test test/client.test.mjs test/shared-fixtures.test.mjs test/napcat-webui.test.mjs test/qr-challenge.test.mjs test/napcat-login.test.mjs test/napcat-backend.test.mjs",
     "build": "node --check src/main.mjs",
     "lint": "node --check src/main.mjs",
     "check": "npm run lint && npm test"

@@ -11,14 +11,15 @@ export type TelegramAccountSettings = {
   enabled: boolean; apiId: number | null; apiHashSet: boolean; accountId: number | null;
   textEnabled: boolean; smsCommandsEnabled: boolean; smsForwardEnabled: boolean; alertPushEnabled: boolean;
 };
-export type PlatformAccountSettings = { telegram: TelegramAccountSettings; qq: { enabled: boolean } };
+export type QqAccountSettings = { enabled: boolean; smsCommandsEnabled: boolean; smsForwardEnabled: boolean };
+export type PlatformAccountSettings = { telegram: TelegramAccountSettings; qq: QqAccountSettings };
 export type TelegramAccountInput = Omit<TelegramAccountSettings, 'apiHashSet'> & { apiHash?: string };
-export type PlatformAccountInput = { telegram: TelegramAccountInput; qq: { enabled: boolean } };
+export type PlatformAccountInput = { telegram: TelegramAccountInput; qq: QqAccountSettings };
 
 const overlayKeys = {
   telegram: new Set(['enabled', 'api_id', 'api_hash', 'session_mode', 'session_dir', 'account_id', 'text_enabled',
     'sms_commands_enabled', 'sms_forward_enabled', 'alert_push_enabled']),
-  qq: new Set(['enabled']),
+  qq: new Set(['enabled', 'sms_commands_enabled', 'sms_forward_enabled']),
 } as const;
 
 export function platformConfigPath(mainConfigPath: string, env: NodeJS.ProcessEnv = process.env): string {
@@ -70,7 +71,8 @@ export function describeOverlay(overlay: Overlay): PlatformAccountSettings {
       smsCommandsEnabled: t.sms_commands_enabled === true, smsForwardEnabled: t.sms_forward_enabled === true,
       alertPushEnabled: t.alert_push_enabled === true,
     },
-    qq: { enabled: overlay.qq.enabled === true },
+    qq: { enabled: overlay.qq.enabled === true, smsCommandsEnabled: overlay.qq.sms_commands_enabled === true,
+      smsForwardEnabled: overlay.qq.sms_forward_enabled === true },
   };
 }
 
@@ -105,6 +107,8 @@ export function renderPlatformOverlay(input: PlatformAccountInput, previous: Ove
     '',
     '[adapters.qq]',
     'enabled = ' + input.qq.enabled,
+    'sms_commands_enabled = ' + (input.qq.enabled && input.qq.smsCommandsEnabled),
+    'sms_forward_enabled = ' + (input.qq.enabled && input.qq.smsForwardEnabled),
     '',
   ];
   return lines.join('\n');

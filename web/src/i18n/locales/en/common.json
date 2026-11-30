@@ -13,6 +13,8 @@
     "smsForwardEnabled": "Forward received SMS",
     "alertPushEnabled": "Push alerts",
     "qqEnabled": "Enable QQ",
+    "qqSmsCommandsEnabled": "Allow QQ private SMS and call commands",
+    "qqSmsForwardEnabled": "Forward received SMS to QQ",
     "invalidNumber": "API ID and numeric ID must be positive integers.",
     "rejected": "Incomplete settings: features need Telegram enabled, API settings, the numeric ID and private pairing.",
     "failed": "Saving failed. Try again later.",

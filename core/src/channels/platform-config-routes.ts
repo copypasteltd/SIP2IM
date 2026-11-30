@@ -12,7 +12,7 @@ const body = z.object({
     enabled: z.boolean(), apiId: id, apiHash: z.string().max(128).optional(), accountId: id,
     textEnabled: z.boolean(), smsCommandsEnabled: z.boolean(), smsForwardEnabled: z.boolean(), alertPushEnabled: z.boolean(),
   }).strict(),
-  qq: z.object({ enabled: z.boolean() }).strict(),
+  qq: z.object({ enabled: z.boolean(), smsCommandsEnabled: z.boolean().default(false), smsForwardEnabled: z.boolean().default(false) }).strict(),
 }).strict();
 
 export type PlatformConfigDeps = {

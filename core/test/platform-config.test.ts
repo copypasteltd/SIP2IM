@@ -53,7 +53,7 @@ describe('platform account configuration (D10)', () => {
     expect((await f.app.inject({ method: 'GET', url: '/api/platform-config' })).statusCode).toBe(401);
     const res = await f.app.inject({ method: 'GET', url: '/api/platform-config', headers });
     expect(res.json().data).toEqual({ telegram: { enabled: false, apiId: null, apiHashSet: false, accountId: null,
-      textEnabled: false, smsCommandsEnabled: false, smsForwardEnabled: false, alertPushEnabled: false }, qq: { enabled: false } });
+      textEnabled: false, smsCommandsEnabled: false, smsForwardEnabled: false, alertPushEnabled: false }, qq: { enabled: false, smsCommandsEnabled: false, smsForwardEnabled: false } });
   });
 
   it('writes an owner-only overlay, never returns the hash, keeps it when omitted, and restarts', async () => {

@@ -1,3 +1,7 @@
+import { QqText } from './channels/qq-text.js';
+import { PairingService } from './channels/pairing-service.js';
+import { PairingRepository } from './channels/pairing-repo.js';
+import { describeOverlay, platformConfigPath, readPlatformOverlay } from './config/platforms.js';
 import { CallBridge } from './calls/call-bridge.js';
 import { normalizeNumber } from './sms/create.js';
 import { callRecords } from './calls/call-records.js';
@@ -119,9 +123,14 @@ let adapterRuntime: AdapterRuntime | undefined;
 const telegramPairing=telegramTextAccount===null ? null : new TelegramPairingStore(pool);
 const telegramSms=telegramPairing && telegramConfig.sms_commands_enabled===true ? new TelegramSmsCommandStore(pool) : null;
 const telegramSmsFeedback=telegramSms ? new TelegramSmsFeedback(pool) : null;
-const pairingPort:PairingIssuer|undefined=telegramPairing ? {
-  available:platform=>platform==='telegram' && adapterRuntime?.captureTelegramText()!=null,
+const qqAccount=describeOverlay(await readPlatformOverlay(platformConfigPath(process.env.VOIPGW_CONFIG ?? '/etc/voip-gateway/config.toml')).catch(()=>({telegram:{},qq:{}}))).qq;
+const qqPairing=new PairingService(new PairingRepository(pool));
+const qqReady=()=>config.adapters.qq.enabled && adapterRuntime?.manager.accountReadback('qq')==='logged_in';
+const pairingPort:PairingIssuer|undefined={
+  available:platform=>platform==='qq' ? qqReady() : telegramPairing!==null && adapterRuntime?.captureTelegramText()!=null,
   issue:async(platform,authority)=>{
+    if(platform==='qq'){ if(!qqReady())throw new TelegramPairingAccountUnavailable(); assertAdmission(); return qqPairing.issue('qq'); }
+    if(!telegramPairing)throw new TelegramPairingAccountUnavailable();
     const attachment=platform==='telegram'?adapterRuntime?.captureTelegramText():null;
     if(!attachment)throw new TelegramPairingAccountUnavailable();
     const admit=()=>{
@@ -130,7 +139,7 @@ const pairingPort:PairingIssuer|undefined=telegramPairing ? {
     };
     return telegramPairing.issue(attachment.accountId,admit,authority);
   },
-} : undefined;
+};
 let webCalls: WebCalls | undefined;
 let smsRateRuntime: SmsRateRuntime | undefined;
 const deviceOperations=createDeviceAdminOperations({update:(id,patch,authority)=>deviceAdmin.update(id,patch,authority),revoke:async(id,authority)=>{const result=await deviceAdmin.revoke(id,authority,assertAdmission);if(result==='revoked')invalidateDevice(id);return result;},get:id=>deviceAdmin.get(id),revokeSession:(id,code)=>sessions.revoke(id,code),revokeMedia:id=>media.revokeDevice(id)});
@@ -324,7 +333,9 @@ const telegramNotifications=new TelegramNotifications(pool,{
 await telegramNotifications.recoverInterrupted();
 if(stopping.aborted)return;
 let callBridge: CallBridge | undefined;
+let qqText: QqText | undefined;
 const textRuntime=new AdapterRuntime({
+  qqText: { accept: payload => qqText ? qqText.accept(payload) : Promise.resolve(false) },
   voice: { onCallState: (platform, state) => callBridge?.onPlatformState(platform, state), onAudio: (platform, channel, frame) => callBridge?.onPlatformAudio(platform, channel, frame) },
   repository: channels, adapters: config.adapters, stopping,
   telegramText:telegramPairing && telegramTextAccount!==null ? {
@@ -433,6 +444,7 @@ const sessions=new DeviceSessions({protocolAlerts:new DeviceProtocolAlerts(pool,
     void callBridge?.onDeviceEvent(device, e).catch(() => {});
     void hub.publishLatest('call.updated', () => calls.summaryForEvent(e.id)).catch(() => {});
   }
+  if (e.type === 'sms.received' && outcome === 'inserted') void qqText?.forward(e.id).catch(() => {});
   if (e.type === 'sms.received' && outcome === 'rejected') void notifyAlert(e.id).catch(() => {});return outcome;},incomingSms:flushIncoming,taskUpdated:async()=>flushSmsTasks(),
   snapshotCommitted: deviceId => {
     if (!stopping.aborted && context.isCurrent()) smsRateRuntime?.request(deviceId);
@@ -465,6 +477,13 @@ callBridge = new CallBridge({
   records: callRecords(pool),
 });
 transportLifecycle.defer(()=>callBridge?.close(),{critical:true});
+qqText = new QqText({
+  pool, features: { smsCommands: qqAccount.smsCommandsEnabled, smsForward: qqAccount.smsForwardEnabled },
+  send: (userId, text) => textRuntime.sendText('qq', userId, text),
+  createSms: (key, simId, to, body) => smsCreate.create(key, simId, to, body),
+  wakeDevice: deviceId => smsRateRuntime?.request(deviceId),
+  callCommand: payload => callBridge?.onCommand('qq', payload) ?? false,
+});
 transportLifecycle.defer(async()=>{
   const errors:unknown[]=[];
   try { media.close(); } catch(error) { errors.push(error); }

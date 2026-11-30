@@ -13,6 +13,8 @@
     "smsForwardEnabled": "转发收到的短信",
     "alertPushEnabled": "推送告警",
     "qqEnabled": "启用 QQ",
+    "qqSmsCommandsEnabled": "允许 QQ 私聊发短信／拨号指令",
+    "qqSmsForwardEnabled": "把收到的短信转发到 QQ",
     "invalidNumber": "API ID 和数字 ID 只能填写正整数。",
     "rejected": "配置不完整：启用功能需要先启用 Telegram、填写 API 参数和数字 ID，并允许私聊配对。",
     "failed": "保存失败，请稍后重试。",
