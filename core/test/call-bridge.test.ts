@@ -18,7 +18,10 @@ function fixture(overrides: Partial<CallBridgeDeps> = {}) {
     capture: () => attachment as never,
     provisionDeviceLeg: () => new MediaLeg('device', () => {}),
     releaseLeg: (_s, leg) => { released.push(leg); },
-    ringTimeoutMs: 50, ...overrides,
+    ringTimeoutMs: 50,
+    normalize: raw => /^\+?[0-9]{5,15}$/.test(raw) ? (raw.startsWith('+') ? raw : '+86' + raw) : null,
+    outboundTarget: async () => ({ deviceId: 'dev', simId: 'sim', slot: 0, subId: 3 }),
+    ...overrides,
   };
   const bridge = new CallBridge(deps);
   return { bridge, deviceCommands, platformCommands, voice, released };
@@ -81,5 +84,29 @@ describe('inbound cellular call bridge (P06)', () => {
       expect(f.bridge.busy()).toBe(false);
       f.bridge.close();
     }
+  });
+
+  it('outbound: rings the paired platform user first, then dials the cellular number after they answer', async () => {
+    const f = fixture(); bridge = f.bridge;
+    expect(f.bridge.onCommand('telegram', { senderId: '424242', chatType: 'private', forwarded: false, text: '拨打 138 0000 0000' })).toBe(true);
+    await flush(); await flush();
+    expect(f.platformCommands).toEqual([{ type: 'call.dial', payload: expect.objectContaining({ userId: '424242' }) }]);
+    expect(f.deviceCommands).toEqual([]);
+    f.bridge.onPlatformState('telegram', { callId: f.platformCommands[0]!.payload.callId as string, state: 'connected', cause: null });
+    await flush();
+    expect(f.deviceCommands).toEqual([{ type: 'call.dial', payload: expect.objectContaining({ to: '+8613800000000', slot: 0, subId: 3,
+      media: expect.objectContaining({ format: 2 }) }) }]);
+  });
+
+  it('outbound: ignores ordinary text, other senders and an unanswered platform call places nothing', async () => {
+    const f = fixture(); bridge = f.bridge;
+    expect(f.bridge.onCommand('telegram', { senderId: '424242', chatType: 'private', text: 'hello' })).toBe(false);
+    f.bridge.onCommand('telegram', { senderId: '999', chatType: 'private', text: 'call 13800000000' });
+    await flush(); await flush();
+    expect(f.platformCommands).toEqual([]);
+    f.bridge.onCommand('telegram', { senderId: '424242', chatType: 'private', text: 'call 13800000000' });
+    await new Promise(resolve => setTimeout(resolve, 80));
+    expect(f.platformCommands.map(c => c.type)).toEqual(['call.dial', 'call.hangup']);
+    expect(f.deviceCommands).toEqual([]);
   });
 });

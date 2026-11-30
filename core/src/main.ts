@@ -1,4 +1,6 @@
 import { CallBridge } from './calls/call-bridge.js';
+import { normalizeNumber } from './sms/create.js';
+import { callRecords } from './calls/call-records.js';
 import { registerPlatformConfig } from './channels/platform-config-routes.js';
 import { sweepRetention } from './records/retention.js';
 import { WebSocketServer } from 'ws';
@@ -455,6 +457,12 @@ callBridge = new CallBridge({
   capture: deviceId => commands.captureCallAttachment(deviceId),
   provisionDeviceLeg: (sessionId, legId, deviceId, current) => media.provision(sessionId, legId, { kind: 'device', deviceId, current }).leg,
   releaseLeg: (sessionId, legId) => { try { media.revoke(sessionId, legId); } catch { /* best effort */ } },
+  normalize: raw => { const n = normalizeNumber(raw); return n?.kind === 'e164' ? n.number : null; },
+  outboundTarget: async () => (await pool.query<{deviceId:string;simId:string;slot:number;subId:number|null}>(`SELECT d.id AS "deviceId",s.id AS "simId",s.slot,s.sub_id AS "subId"
+    FROM setting x JOIN device d ON d.id=x.value #>> '{}' JOIN sim s ON s.id=d.default_sim_id
+    WHERE x.key='default_device_id' AND d.enabled AND d.online AND NOT d.paused AND d.revoked_at IS NULL
+      AND s.retired_at IS NULL AND s.state='ready'`)).rows[0] ?? null,
+  records: callRecords(pool),
 });
 transportLifecycle.defer(()=>callBridge?.close(),{critical:true});
 transportLifecycle.defer(async()=>{

@@ -31,6 +31,8 @@ export interface AdapterRuntimeOptions {
   voice?: {
     onCallState(platform: Platform, state: AdapterCallState): void;
     onAudio(platform: Platform, channel: number, frame: MediaFrame): void;
+    /** A verified private text message; true when it was an accepted call request. */
+    onCommand?(platform: Platform, payload: unknown): boolean;
   };
   listenerFactory?: (options: { path: string; onConnection(socket: AdapterTransportSocket): AdapterTransportHandlers }) => Listener;
 }
@@ -121,9 +123,9 @@ export class AdapterRuntime {
               return;
             }
             const sms=text.acceptSms ? this.manager.captureTelegramText(generation,true) : null;
-            if(!sms || !text.acceptSms || !await text.acceptSms(sms.accountId,message.payload,guard(sms)))
-              throw new UnsupportedAdapterEvent();
-            return;
+            if(sms && text.acceptSms && await text.acceptSms(sms.accountId,message.payload,guard(sms))) return;
+            if(options.voice?.onCommand && sms && options.voice.onCommand(platform, message.payload)) return;
+            throw new UnsupportedAdapterEvent();
           }
           case 'login.step':
             // The manager accepts the live challenge before it is readable or published.

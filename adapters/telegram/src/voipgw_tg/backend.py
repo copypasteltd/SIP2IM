@@ -20,6 +20,14 @@ _SMS_COMMAND = re.compile(
 )
 
 
+# Outbound call request (T7.2): "拨打 <number>" / "电话 <number>" / "call <number>".
+_CALL_COMMAND = re.compile(rf'(?:拨打|打电话|电话|call|CALL|Call)[ \t]*{_SMS_NUMBER_PART}')
+
+
+def _is_call_command(text: str) -> bool:
+    return len(text) <= 64 and _CALL_COMMAND.fullmatch(text.strip(' \t\r\n')) is not None
+
+
 def _is_sms_command(text: str) -> bool:
     if len(text) > _MAX_SMS_COMMAND_LENGTH or _SMS_COMMAND.fullmatch(text.strip(' \t\r\n')) is None:
         return False
@@ -425,7 +433,7 @@ class TelegramBackend:
                 or type(message_id) is not int or not 0 < message_id < 2**31):
             return
         pairing = len(text) <= 128 and re.fullmatch(r'\s*(?:绑定\s*)?[0-9]{8}\s*', text) is not None
-        if not pairing and not (self._sms_commands_enabled and _is_sms_command(text)):
+        if not pairing and not (self._sms_commands_enabled and (_is_sms_command(text) or _is_call_command(text))):
             return
         # The wire peer binds the sender; only use cached metadata when it agrees.
         sender = event.sender

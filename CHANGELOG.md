@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · 平台发起外呼与通话记录（T7.2）
+
+- 语音平台的配对用户私聊发送“拨打 号码”（或“电话”“call”）后，网关先呼叫该用户，接通后才用默认设备的默认 SIM 拨出并桥接；对方 30 秒未接或拒接则不拨出。来电、外呼的平台、接通时间与结束原因写入通话记录。
+
 ### 未发布 · Telegram 语音与来电桥接（I5、T7.1）
 
 - Telegram 适配器新增基于 NTgCalls 的私聊语音呼叫：只有媒体真正连通后才报告已接通，音频以 48 kHz/20 ms 帧经 IPC 与 Core 双向交换。Core 新增来电桥接：蜂窝来电时先呼叫语音平台的配对用户，对方真实接通后才接听蜂窝并桥接音频；拒接或 30 秒未接则拒接蜂窝来电，主叫先挂则取消平台呼叫，平台未就绪时不干预来电。真实通话尚未验证。
@@ -262,6 +266,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Platform-initiated outbound calls and call records (T7.2)
+
+- When the voice platform’s paired user privately sends “拨打 <number>” (or “电话”/“call”), the gateway rings that user first and only after they answer places the cellular call on the default device’s default SIM and bridges it; nothing is dialed if they decline or do not answer within 30 seconds. Inbound and outbound calls record platform, answer time and end cause.
 
 ### Unreleased · Telegram voice and inbound call bridge (I5, T7.1)
 
