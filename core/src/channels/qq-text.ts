@@ -15,6 +15,8 @@ export interface QqTextDeps {
   createSms(key: string, simId: string, to: string, body: string): Promise<{ deviceId: string; conflict: boolean } | null>;
   wakeDevice(deviceId: string): void;
   callCommand?(payload: unknown): boolean;
+  /** Result follow-up polling; tests shorten it. */
+  resultPoll?: { intervalMs: number; timeoutMs: number };
 }
 type Message = { senderId?: unknown; senderName?: unknown; text?: unknown; chatType?: unknown; forwarded?: unknown; platformMessageId?: unknown };
 
@@ -56,7 +58,29 @@ export class QqText {
     if (!created) { this.reply(m.senderId, '短信请求未获受理：设备或 SIM 未就绪。'); return true; }
     if (!created.conflict) this.deps.wakeDevice(created.deviceId);
     this.reply(m.senderId, '短信请求已排队，尚未确认发送。');
+    if (!created.conflict) this.followResult(m.senderId as string, key);
     return true;
+  }
+
+  /** Tell the sender the device's final answer for this request (read-only polling; nothing is resent). */
+  private followResult(userId: string, key: string): void {
+    const { intervalMs, timeoutMs } = this.deps.resultPoll ?? { intervalMs: 3000, timeoutMs: 180_000 };
+    const deadline = Date.now() + timeoutMs;
+    const tick = async (): Promise<void> => {
+      const r = await this.deps.pool.query<{ state: string; error_code: string | null }>(
+        'SELECT state, error_code FROM sms_task WHERE idempotency_key=$1', [key]).catch(() => null);
+      const row = r?.rows[0];
+      const text = !row ? null
+        : row.state === 'delivered' ? '短信已送达。'
+        : row.state === 'sent' ? '短信已发出。'
+        : row.state === 'failed' ? '短信发送失败' + (row.error_code ? '（' + row.error_code + '）' : '') + '，未重发。'
+        : row.state === 'unknown' ? '短信发送结果未知，为避免重复未重发，请在后台查看。'
+        : null;
+      if (text) { this.reply(userId, text); return; }
+      if (Date.now() >= deadline) { this.reply(userId, '短信仍未得到设备确认，请在后台查看结果。'); return; }
+      setTimeout(() => { void tick(); }, intervalMs).unref?.();
+    };
+    setTimeout(() => { void tick(); }, intervalMs).unref?.();
   }
 
   private async selectSim(fromNumber: string | null): Promise<string | null> {

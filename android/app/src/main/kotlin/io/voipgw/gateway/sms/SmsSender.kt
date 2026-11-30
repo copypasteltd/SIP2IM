@@ -18,9 +18,10 @@ internal class SmsSender(private val context: Context) {
     fun unavailable(): Result? = preflight(
         context.checkCallingOrSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
     ) {
-        val feature = if (Build.VERSION.SDK_INT >= 33) PackageManager.FEATURE_TELEPHONY_MESSAGING
-            else PackageManager.FEATURE_TELEPHONY
-        context.packageManager.hasSystemFeature(feature)
+        // MIUI 14 (API 33) omits FEATURE_TELEPHONY_MESSAGING although SMS works; accept either declaration.
+        val pm = context.packageManager
+        pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) ||
+            (Build.VERSION.SDK_INT >= 33 && pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING))
     }
 
     fun submit(
