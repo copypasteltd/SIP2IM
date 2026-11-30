@@ -4,6 +4,8 @@ After=postgresql@14-voip.service
 ConditionPathExists=/etc/voip-gateway/config.toml
 
 [Service]
+# Also drops the service manager's own start/stop messages about this unit (D03).
+LogLevelMax=emerg
 Type=exec
 User=root
 Group=root

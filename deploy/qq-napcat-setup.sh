@@ -54,6 +54,7 @@ cat > "$U/sip2im-napcat.service" <<EOF
 Description=SIP2IM QQ (official Linux QQ + NapCat, loopback only)
 [Service]
 Type=simple
+LogLevelMax=emerg
 Environment=HOME=$BASE/qq-home
 Environment=NAPCAT_WORKDIR=$DATA
 # QQ writes its own diagnostic logs under its profile; remove them at every start (D03).
@@ -72,6 +73,7 @@ Description=SIP2IM QQ adapter
 After=sip2im-core.service sip2im-napcat.service
 [Service]
 Type=simple
+LogLevelMax=emerg
 WorkingDirectory=$BASE/adapters/qq
 Environment=NAPCAT_WEBUI_URL=http://127.0.0.1:47864
 Environment=NAPCAT_ONEBOT_URL=http://127.0.0.1:47865
