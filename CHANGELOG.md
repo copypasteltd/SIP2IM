@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · SIP / SMPP 方案第二轮界定
+
+- 方案文档按用户界定更新：通话录音可选（D18）；不设额度、不限号码、不做封禁（D19）；按设备并发通话（D20）；支持定时发送（D21）；经 FRP 转发到 `sip-core.mwm.mom`（D22）；端口改为 SMPP 47870、SIP 47880、RTP 47900–47939（D23）；不做真实测试（D24）。新增第 16 节待界定事项与接入软件选单。
+
 ### 未发布 · SIP / SMPP 接入方案
 
 - 新增 [20261201 SIP / SMPP 接口接入适配方案](docs/20261201SIP-SMPP接口接入适配方案.md)：接入账号与权限、SMPP v3.4 服务端、经 Asterisk 的 SIP 接入、调用记录、端口与转发、安全措施、开发路径与验收。冲突解决文档新增 D15（SIP / SMPP 调用记录不受 D08 约束）、D16（不启用 TLS）、D17（对外提供 SIP 与 SMPP 接口）。仅为方案，尚未实现。
@@ -317,6 +321,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · SIP / SMPP plan, second round
+
+- The plan reflects the user’s second-round decisions: optional call recording (D18); no quotas, destination limits or lockout (D19); concurrent calls per device (D20); scheduled delivery (D21); FRP forwarding to `sip-core.mwm.mom` (D22); ports SMPP 47870, SIP 47880, RTP 47900–47939 (D23); no live testing (D24). Section 16 adds open questions and a client software menu.
 
 ### Unreleased · SIP / SMPP access plan
 
