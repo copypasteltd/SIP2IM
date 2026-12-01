@@ -210,7 +210,9 @@ registerAccessRoutes(app, {
   info: { host: access.host, smppPort: access.smpp_port, sipPort: access.sip_port, rtpStart: access.rtp_start, rtpEnd: access.rtp_end,
     realm: access.sip_realm, smppEnabled: access.smpp_enabled, sipEnabled: access.sip_enabled },
   onChanged: () => { for (const listener of accessChanged) listener(); },
+  diagnostics: async () => ({ bridge: callBridge?.diagnostics() ?? [], sip: await sipAccessRef.current?.diagnostics() ?? [] }),
 });
+const sipAccessRef: { current: SipAccess | undefined } = { current: undefined };
 registerRecordingRoutes(app, { authenticate: token => auth.authenticate(token), pool, dir: access.recordings_dir });
 const recorder = new CallRecorder(pool, access.recordings_dir, async () => (await accessRepo.settings()).recordingEnabled);
 // An upgraded socket can keep the HTTP server open. Close the transports
@@ -526,6 +528,7 @@ callBridge = new CallBridge({
   notify: ({ kind, from }) => { void qqText?.notifyCall(kind, from).catch(() => {}); },
 });
 transportLifecycle.defer(()=>callBridge?.close(),{critical:true});
+sipAccessRef.current = sipAccess;
 if (sipAccess) {
   await sipAccess.start();
   accessChanged.add(() => { void sipAccess.sync(); });

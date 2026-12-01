@@ -6,6 +6,8 @@
 
 ### 未发布 · SIP 外呼修复
 
+- 修复 SIP 通话接通后 SIP 一侧完全听不到声音：Asterisk 18.10 的 `bridge_simple` 在外部媒体通道与 PJSIP 通道之间桥接时丢弃写往 PJSIP 的语音帧。现不再加载该模块，桥接改用 `bridge_softmix`；同时停用 `transmit_silence`，并以单一编码应答来电（`incoming_call_offer_pref = local_first`），避免客户端为锁定编码再发 re-INVITE。
+- 新增无需拨打真实电话的诊断号码：`*43` 在 Asterisk 内回声，`*44` 经 Core 媒体通路回声，`*45` 播放 1 kHz 测试音；后台接口 `GET /api/access/diagnostics` 返回进行中与最近 10 通通话的媒体计数（仅在内存中，不写入任何文件或数据库）。
 - 修复 SIP 外呼一律失败（调用记录为 `MEDIA_FAILED`）：Asterisk 的外部媒体通道模块 `chan_rtp` 依赖 `res_rtp_multicast`，后者未加载导致 `chan_rtp` 未能加载。
 - Core 重启后立即从 Asterisk 读取当前注册，SIP 账号不必等到下次注册刷新才被视为在线。
 
@@ -351,6 +353,8 @@
 
 ### Unreleased · SIP outbound fix
 
+- Fixed SIP calls being silent on the SIP side after connecting: Asterisk 18.10's `bridge_simple` dropped voice frames written to the PJSIP channel when bridged with an external media channel. That module is no longer loaded and bridges use `bridge_softmix`; `transmit_silence` is off, and inbound calls are answered with a single codec (`incoming_call_offer_pref = local_first`) so clients do not re-INVITE to lock one.
+- New diagnostic numbers that place no real call: `*43` echoes inside Asterisk, `*44` echoes through the Core media path and `*45` plays a 1 kHz tone; `GET /api/access/diagnostics` returns media counters for live and the last 10 calls (in memory only, never written to files or the database).
 - Fixed SIP outbound calls always failing (`MEDIA_FAILED` in call records): Asterisk's external media module `chan_rtp` depends on `res_rtp_multicast`, which was not loaded, so `chan_rtp` did not load.
 - After a Core restart the current registrations are read from Asterisk at once, so SIP accounts count as online without waiting for their next registration refresh.
 

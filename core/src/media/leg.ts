@@ -3,6 +3,11 @@ import type { MediaFormat, MediaFrame } from '@voipgw/protocol';
 import { JitterBuffer, withinPlayoutWindow } from './jitter.js';
 import { PcmResampler, SAMPLE_RATES } from './resample.js';
 
+function peak(pcm: Uint8Array): number {
+  let max = 0;
+  for (let i = 0; i + 1 < pcm.length; i += 2) { const v = Math.abs((pcm[i]! | (pcm[i + 1]! << 8)) << 16 >> 16); if (v > max) max = v; }
+  return max;
+}
 export type LegKind = 'device' | 'browser' | 'adapter' | 'sip';
 const MEDIA_STALL_MS = 2_000;
 export class MediaLeg {
@@ -16,6 +21,8 @@ export class MediaLeg {
   private stalled = false;
   private sequence = 0;
   closed = false;
+  /** In-memory diagnostics: accepted inbound frames, written outbound frames and their peak level. */
+  readonly counters = { rx: 0, tx: 0, rxPeak: 0, txPeak: 0 };
   constructor(readonly kind: LegKind, readonly send: (frame: MediaFrame) => void, readonly event: (name: string) => void = () => {}, now = 0) { this.lastFrame = now; }
   receive(bytes: Uint8Array, now: number): boolean {
     if (this.closed) return false;
@@ -38,6 +45,8 @@ export class MediaLeg {
       this.inbound = new PcmResampler(SAMPLE_RATES[frame.format], 16000);
     }
     this.lastFrame = now; this.acceptedFrame = true; this.stalled = false;
+    this.counters.rx++;
+    if (!(frame.flags & MEDIA_FLAGS.silence)) this.counters.rxPeak = Math.max(this.counters.rxPeak, peak(frame.pcm));
     return true;
   }
   /** For already-decoded frames (adapter IPC). */
@@ -67,7 +76,9 @@ export class MediaLeg {
     // Advance filter state through silence as well, avoiding stale audio on resume.
     const converted = this.outbound.process(silent ? new Uint8Array(640) : pcm);
     this.send({ format: this.format, flags, seq: this.sequence, captureTs: Math.floor(now) >>> 0, pcm: silent ? new Uint8Array(0) : converted });
-    this.sequence = (this.sequence + 1) >>> 0; return true;
+    this.sequence = (this.sequence + 1) >>> 0; this.counters.tx++;
+    if (!silent) this.counters.txPeak = Math.max(this.counters.txPeak, peak(pcm));
+    return true;
   }
   /** Reset stream state on reconnect while preserving leg identity and negotiated format. */
   resetConnection(now: number): void {

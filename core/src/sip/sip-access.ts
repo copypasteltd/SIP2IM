@@ -45,6 +45,8 @@ export class SipAccess implements VoiceTransport {
   private readonly ami: AmiClient;
   private readonly media: ExternalMedia;
   private readonly calls = new Map<string, SipCall>();
+  private readonly finishedStats: Record<string, unknown>[] = [];
+  private readonly echo = new Set<number>();
   private readonly contacts = new Map<string, Map<string, string>>();
   private syncing: Promise<void> = Promise.resolve();
   private poll: ReturnType<typeof setInterval> | undefined;
@@ -127,6 +129,7 @@ export class SipAccess implements VoiceTransport {
   }
 
   private onMediaAudio(audio: number, frame: MediaFrame): void {
+    if (this.echo.has(audio)) { this.media.send(audio, frame); return; }
     for (const c of this.calls.values()) {
       if (c.audio === audio) { if (c.connected || c.direction === 'out') this.deps.bridge()?.onPlatformAudio('sip', c.bridgeChannel, frame); return; }
     }
@@ -146,9 +149,24 @@ export class SipAccess implements VoiceTransport {
     await this.cleanup(c);
   }
 
+  /** In-memory SIP-side media statistics for live and the last 10 finished calls (diagnostics only). */
+  async diagnostics(): Promise<Record<string, unknown>[]> {
+    const live = await Promise.all([...this.calls.values()].map(c => this.sideStats(c)));
+    return [...live, ...this.finishedStats];
+  }
+  private async sideStats(c: SipCall): Promise<Record<string, unknown>> {
+    const rtp = await this.ari.request<Record<string, unknown>>('GET', '/channels/' + encodeURIComponent(c.sipChannel) + '/rtp_statistics').catch(e => ({ error: String(e).slice(0, 120) }));
+    const pick = (o: Record<string, unknown>) => Object.fromEntries(['txcount', 'rxcount', 'rxploss', 'txploss', 'rxjitter', 'rtt', 'error'].filter(k => k in o).map(k => [k, o[k]]));
+    return { id: c.id, direction: c.direction, login: c.login, connected: c.connected, sipRtp: pick(rtp), externalMedia: this.media.stats(c.audio) };
+  }
+
   private async cleanup(c: SipCall): Promise<void> {
+    if (!this.calls.has(c.id)) return;
+    const stats = await this.sideStats(c).catch(() => null);
+    if (stats) { this.finishedStats.unshift({ ...stats, endedAt: Date.now() }); this.finishedStats.length = Math.min(this.finishedStats.length, 10); }
     if (!this.calls.delete(c.id)) return;
     this.media.release(c.audio);
+    this.echo.delete(c.audio);
     await this.ari.request('DELETE', '/channels/' + encodeURIComponent(c.mediaChannelId)).catch(() => {});
     await this.ari.request('DELETE', '/bridges/' + encodeURIComponent(c.bridgeId)).catch(() => {});
   }
@@ -160,11 +178,13 @@ export class SipAccess implements VoiceTransport {
       const args = (e.args as string[] | undefined) ?? [];
       if (args[0] === 'dialed') return this.onDialedAnswer(args[1] ?? '');
       if (args[0] === 'out') return this.onSipCall(channel, args[1] ?? '');
+      if (args[0] === 'echo') return this.onEcho(channel);
       return;
     }
     if ((e.type === 'StasisEnd' || e.type === 'ChannelDestroyed') && channel) {
       const c = [...this.calls.values()].find(x => x.sipChannel === channel.id);
       if (!c) return;
+      if (this.echo.has(c.audio)) { await this.cleanup(c); return; }
       const cause = CAUSE[Number(e.cause)] ?? 'remote_hangup';
       const bridge = this.deps.bridge();
       if (c.direction === 'in' && !c.connected) {
@@ -223,6 +243,23 @@ export class SipAccess implements VoiceTransport {
     if ('refused' in result) { await this.cleanup(c); return refuse(result.refused === 'DEVICE_BUSY' ? 'busy' : 'congestion', result.refused, account, dest.number); }
     c.cellCallId = result.callId;
     this.record({ accountId: account.id, accountName: account.name, operation: 'INVITE', direction: 'in', peerNumber: dest.number, simId: sim.simId, result: 'ok', detail: 'dialing' });
+  }
+
+  /** Diagnostic *44: SIP audio goes through external media to the Core and straight back (no cellular call). */
+  private async onEcho(channel: { id: string; name: string }): Promise<void> {
+    const login = loginOf(channel.name) ?? '';
+    const found = await this.deps.repo.findCredential('sip', login);
+    if (!found || !accountUsable(found.account)) { await this.ari.request('DELETE', '/channels/' + encodeURIComponent(channel.id)).catch(() => {}); return; }
+    const audio = this.media.allocate();
+    const c: SipCall = { id: channel.id, direction: 'out', login, accountId: found.account.id, sipChannel: channel.id, mediaChannelId: 'em_' + ulid(), bridgeId: 'br_' + ulid(),
+      audio, bridgeChannel: -1 - audio, peer: '*44', connected: true, startedAt: Date.now(), answeredAt: Date.now() };
+    this.calls.set(c.id, c);
+    this.echo.add(audio);
+    try {
+      await this.prepareMedia(c);
+      await this.ari.request('POST', '/bridges/' + encodeURIComponent(c.bridgeId) + '/addChannel', { channel: c.sipChannel });
+      this.record({ accountId: found.account.id, accountName: found.account.name, operation: 'INVITE', direction: 'in', peerNumber: '*44', result: 'ok', detail: 'media echo test' });
+    } catch { this.echo.delete(audio); await this.cleanup(c); await this.ari.request('DELETE', '/channels/' + encodeURIComponent(channel.id)).catch(() => {}); }
   }
 
   /** CallBridge ended a call; records the hang-up with its duration. */

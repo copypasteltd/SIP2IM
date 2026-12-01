@@ -53,10 +53,15 @@ interface Live {
   platform: BridgePlatform; platformCallId: string; channel: number;
   sessionId: string; legId: string; phase: Phase;
   adapterLeg: MediaLeg; deviceLeg?: MediaLeg; router?: MediaRouter; recording?: CallRecordingHandle | null;
-  timer?: ReturnType<typeof setTimeout>; ended: boolean; userId?: string | null;
+  timer?: ReturnType<typeof setTimeout>; ended: boolean; userId?: string | null; startedAt: number;
 }
 
 const mediaPath = (session: string, leg: string) => '/ws/media?' + new URLSearchParams({ session, leg });
+export interface CallDiagnostics {
+  callId: string; platform: BridgePlatform; direction: 'in' | 'out'; phase: string; startedAt: number; endedAt: number | null; cause: string | null;
+  device: { format: number | null; rx: number; tx: number; rxPeak: number; txPeak: number } | null;
+  other: { format: number | null; rx: number; tx: number; rxPeak: number; txPeak: number };
+}
 export type SipOutboundRefusal = 'DEVICE_BUSY' | 'DEVICE_OFFLINE';
 
 /**
@@ -68,11 +73,21 @@ export type SipOutboundRefusal = 'DEVICE_BUSY' | 'DEVICE_OFFLINE';
  */
 export class CallBridge {
   private readonly lives = new Map<string, Live>();
+  private readonly finished: CallDiagnostics[] = [];
   private nextChannel = 0;
   private readonly timer: ReturnType<typeof setInterval>;
   constructor(private readonly deps: CallBridgeDeps) {
     this.timer = setInterval(() => this.tick(), 20);
     this.timer.unref?.();
+  }
+  /** In-memory media counters of live calls and the last 10 finished calls (diagnostics; never persisted). */
+  diagnostics(): CallDiagnostics[] {
+    return [...[...this.lives.values()].map(l => this.snapshot(l, null)), ...this.finished];
+  }
+  private snapshot(live: Live, cause: string | null): CallDiagnostics {
+    const leg = (l: MediaLeg) => ({ format: l.format ?? null, ...l.counters });
+    return { callId: live.callId, platform: live.platform, direction: live.direction, phase: live.phase, startedAt: live.startedAt,
+      endedAt: cause === null ? null : Date.now(), cause, device: live.deviceLeg ? leg(live.deviceLeg) : null, other: leg(live.adapterLeg) };
   }
   close(): void { clearInterval(this.timer); for (const live of [...this.lives.values()]) void this.end(live, 'cancelled', true); }
   /** True when the device (or, without an argument, any device) has a call. */
@@ -143,7 +158,7 @@ export class CallBridge {
     if (this.lives.has(deviceId) || this.platformBusy(platform, userId)) return;
     const channel = this.allocateChannel();
     const live: Live = { direction: 'in', deviceId, callId, generation, from, platform, platformCallId: 'cal_' + ulid(), channel,
-      sessionId: 'ses_' + ulid(), legId: 'leg_' + ulid(), phase: 'platform_dialing', ended: false, userId,
+      sessionId: 'ses_' + ulid(), legId: 'leg_' + ulid(), phase: 'platform_dialing', ended: false, startedAt: Date.now(), userId,
       adapterLeg: new MediaLeg(platform === 'sip' ? 'sip' : 'adapter', frame => voice.sendAudio(channel, frame)) };
     this.lives.set(deviceId, live);
     void this.record(r => r.inbound(callId, platform!, accountId));
@@ -223,7 +238,7 @@ export class CallBridge {
     const channel = this.allocateChannel();
     const live: Live = { direction: 'out', to, slot: target.slot, subId: target.subId, deviceId: target.deviceId,
       callId: 'cal_' + ulid(), generation: 'gen_' + ulid(), from: null, platform, platformCallId: 'cal_' + ulid(), channel,
-      sessionId: 'ses_' + ulid(), legId: 'leg_' + ulid(), phase: 'platform_dialing', ended: false, userId: senderId,
+      sessionId: 'ses_' + ulid(), legId: 'leg_' + ulid(), phase: 'platform_dialing', ended: false, startedAt: Date.now(), userId: senderId,
       adapterLeg: new MediaLeg('adapter', frame => voice.sendAudio(channel, frame)) };
     this.lives.set(target.deviceId, live);
     void this.record(r => r.outbound({ callId: live.callId, deviceId: target.deviceId, simId: target.simId, to, platform }));
@@ -245,7 +260,7 @@ export class CallBridge {
     const voice = this.deps.voice('sip');
     const live: Live = { direction: 'out', to: call.to, slot: call.target.slot, subId: call.target.subId, deviceId: call.target.deviceId,
       callId: 'cal_' + ulid(), generation: 'gen_' + ulid(), from: null, platform: 'sip', platformCallId: call.platformCallId, channel: call.channel,
-      sessionId: 'ses_' + ulid(), legId: 'leg_' + ulid(), phase: 'platform_dialing', ended: false, userId: call.userId,
+      sessionId: 'ses_' + ulid(), legId: 'leg_' + ulid(), phase: 'platform_dialing', ended: false, startedAt: Date.now(), userId: call.userId,
       adapterLeg: new MediaLeg('sip', frame => voice.sendAudio(call.channel, frame)) };
     this.lives.set(call.target.deviceId, live);
     void this.record(r => r.outbound({ callId: live.callId, deviceId: call.target.deviceId, simId: call.target.simId, to: call.to, platform: 'sip', apiAccountId: call.accountId }));
@@ -300,6 +315,7 @@ export class CallBridge {
   private async end(live: Live, cause: string, hangPlatform: boolean, hangDevice = true): Promise<void> {
     if (live.ended) return;
     live.ended = true;
+    this.finished.unshift(this.snapshot(live, cause)); this.finished.length = Math.min(this.finished.length, 10);
     void this.record(r => r.ended(live.callId, cause));
     live.phase = 'ending';
     if (live.timer) clearTimeout(live.timer);

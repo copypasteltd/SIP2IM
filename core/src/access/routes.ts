@@ -19,6 +19,8 @@ export interface AccessRouteDeps {
   info: AccessInfo;
   /** Called after any account, credential or route change (SIP configuration sync, session enforcement). */
   onChanged?(): void;
+  /** In-memory media diagnostics of live and recent calls. */
+  diagnostics?(): Promise<unknown>;
 }
 
 const error = (code: string) => ({ error: { code, message: code, details: null } });
@@ -119,6 +121,7 @@ export function registerAccessRoutes(app: FastifyInstance, deps: AccessRouteDeps
     return reply.header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', 'attachment; filename="sip2im-api-records.csv"').send(toCsv(rows));
   }));
+  app.get('/api/access/diagnostics', guard(async () => ({ data: await deps.diagnostics?.() ?? null })));
   app.get('/api/access/settings', guard(async () => ({ data: await deps.repo.settings() })));
   app.put('/api/access/settings', guard(async req => ({ data: await deps.repo.updateSettings(param(settingsPatchSchema, req.body)) })));
 }
