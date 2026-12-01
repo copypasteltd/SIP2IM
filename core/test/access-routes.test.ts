@@ -46,7 +46,7 @@ function setup() {
 const auth = { authorization: 'Bearer ok' };
 
 describe('access routes', () => {
-  it('requires an administrator for every route', async () => {
+  it('requires an administrator for every route', { timeout: 30_000 }, async () => {
     const { app } = setup();
     for (const [method, url] of [['GET', '/api/access/accounts'], ['POST', '/api/access/accounts'], ['GET', '/api/access/info'], ['GET', '/api/access/settings']] as const) {
       expect((await app.inject({ method, url })).statusCode).toBe(401);

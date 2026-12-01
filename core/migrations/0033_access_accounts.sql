@@ -29,7 +29,7 @@ CREATE TABLE api_credential (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (account_id, kind),
   UNIQUE (kind, login),
-  CHECK ((kind='smpp' AND secret_hash IS NOT NULL AND length(login) <= 16) OR (kind='sip' AND sip_ha1 IS NOT NULL AND sip_realm IS NOT NULL))
+  CHECK ((kind='smpp' AND secret_hash IS NOT NULL AND length(login) <= 15) OR (kind='sip' AND sip_ha1 IS NOT NULL AND sip_realm IS NOT NULL))
 );
 
 -- SIMs an account may use when all_sims is false.

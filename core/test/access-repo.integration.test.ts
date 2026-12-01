@@ -27,7 +27,7 @@ it.skipIf(!databaseUrl)('stores access accounts, credentials, routes and setting
     await expect(repo.update(created.id, { ipAllow: ['bad'] })).rejects.toEqual(new AccessError('BAD_REQUEST'));
 
     const smpp = await repo.resetCredential(created.id, 'smpp', 'realm.test');
-    expect(smpp.password).toHaveLength(9);
+    expect(smpp.password).toHaveLength(8);
     const found = await repo.findCredential('smpp', smpp.login);
     expect(found?.account.id).toBe(created.id);
     expect(await verifyPassword(found!.secretHash!, smpp.password)).toBe(true);

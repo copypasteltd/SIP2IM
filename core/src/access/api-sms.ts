@@ -13,6 +13,8 @@ export interface ApiSmsSubmit {
   accountId: string; key: string; simId: string; to: string; body: string;
   /** Scheduled delivery time (D21); undefined or past means now. */
   dueAt?: number; expiresAt?: number | null; deliveryReport: boolean; queueLimit: number;
+  /** Pre-assigned task id (an SMPP message_id already returned for concatenated parts). */
+  taskId?: string;
 }
 
 const view = `SELECT t.id,t.origin_ref AS "accountId",t.state,t.error_code AS "errorCode",m.sim_id AS "simId",m.device_id AS "deviceId",
@@ -44,7 +46,7 @@ export class ApiSmsRepository {
       if (!deviceId) return { refused: 'SIM_UNAVAILABLE' as const };
       const due = input.dueAt !== undefined && input.dueAt > Date.now() ? new Date(input.dueAt) : null;
       if (!due && (await c.query<{ n: number }>(PENDING_ON_SIM, [input.simId])).rows[0]!.n >= input.queueLimit) return { refused: 'QUEUE_FULL' as const };
-      const msg = 'sms_' + ulid(), task = 'tsk_' + ulid();
+      const msg = 'sms_' + ulid(), task = input.taskId ?? 'tsk_' + ulid();
       await c.query(`INSERT INTO sms_message(id,device_id,sim_id,direction,peer,peer_kind,body,occurred_at) VALUES($1,$2,$3,'out',$4,$5,$6,now())`,
         [msg, deviceId, input.simId, input.to, input.to.startsWith('+') ? 'e164' : 'short', input.body]);
       await c.query(`INSERT INTO sms_task(id,sms_message_id,origin,origin_ref,state,idempotency_key,created_at,scheduled,expires_at,delivery_report)

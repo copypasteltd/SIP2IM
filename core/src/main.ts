@@ -21,6 +21,8 @@ import { AccessSessions } from './access/sessions.js';
 import { registerAccessRoutes } from './access/routes.js';
 import { ApiCallRecords } from './access/records.js';
 import { ApiSmsRepository } from './access/api-sms.js';
+import { SmppServer } from './smpp/server.js';
+import { verifyPassword } from './auth/service.js';
 import { createPool,transaction } from './db/pool.js';
 import { migrate } from './db/migrate.js';
 import { AuthService,tokenHash } from './auth/service.js';
@@ -333,6 +335,13 @@ smsRateRuntime = activeSmsRateRuntime;
 stopping.addEventListener('abort', () => { void activeSmsRateRuntime.stop(); }, { once: true });
 if (stopping.aborted) void activeSmsRateRuntime.stop();
 transportLifecycle.defer(()=>activeSmsRateRuntime.stop(),{critical:true});
+// External SMPP access (docs/20261201 §6): plain TCP, enabled by [access].smpp_enabled.
+if (access.smpp_enabled) {
+  const smpp = new SmppServer({ pool, repo: accessRepo, sessions: accessSessions, records: apiRecords, sms: apiSms,
+    verifyPassword: (hash, password) => verifyPassword(hash, password), wake: deviceId => smsRateRuntime?.request(deviceId) });
+  await smpp.listen(access.smpp_port, '0.0.0.0');
+  transportLifecycle.defer(() => smpp.close(), { critical: true });
+}
 flushSmsTasks();
 const incomingOutbox=new IncomingSmsOutbox(pool,(type,data,isCurrent)=>hub.publish(type,data,isCurrent),{
   stopping, assertOwnership: () => ownership.assertHeld(),

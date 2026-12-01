@@ -3,9 +3,10 @@ import { BlockList, isIP } from 'node:net';
 
 // No look-alike characters (0/O, 1/l/I).
 const ALPHABET = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const SMPP_PASSWORD_LENGTH = 9; // SMPP v3.4 password field: max 9 octets
+// SMPP v3.4 password: max 9 octets including the terminating NUL, so 8 characters.
+export const SMPP_PASSWORD_LENGTH = 8;
 export const SIP_PASSWORD_LENGTH = 24;
-export const SMPP_LOGIN = /^[A-Za-z0-9_.-]{1,16}$/; // system_id: max 16 octets
+export const SMPP_LOGIN = /^[A-Za-z0-9_.-]{1,15}$/; // system_id: max 16 octets including NUL
 export const SIP_LOGIN = /^[A-Za-z0-9_.-]{1,32}$/;
 
 export function randomSecret(length: number): string {
