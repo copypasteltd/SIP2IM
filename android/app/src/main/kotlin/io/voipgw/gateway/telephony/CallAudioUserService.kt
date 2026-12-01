@@ -233,27 +233,19 @@ private class AudioBridge(base: Context?, private val url: String, private val t
     @Volatile private var running = false
     private val inbound = ArrayDeque<ByteArray>()
     private var rate = 16000
-    private var previousMode = AudioManager.MODE_NORMAL
 
     fun start(): Boolean {
         if (!url.startsWith("ws://") && !url.startsWith("wss://")) return false
-        // The audio policy routes a call-assistant track to Telephony Tx only if MODE_CALL_REDIRECT is
-        // already active when the track is created; a track created in MODE_IN_CALL plays out of the
-        // earpiece and the far end hears nothing. Switch the mode first, then open the streams.
-        val audio = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        try {
-            previousMode = audio?.mode ?: AudioManager.MODE_NORMAL
-            audio?.mode = AudioManager.MODE_CALL_REDIRECT
-        } catch (_: Exception) { }
+        // The call stays in MODE_IN_CALL. Uplink audio is played to Telephony Tx, which this phone's
+        // audio HAL serves with the in-call music uplink path (mixed into the voice call by the DSP).
+        // MODE_CALL_REDIRECT routed the track to Telephony Tx as well, but the HAL then no longer fed
+        // it into the call: the far end heard nothing (2026-12-01 20:04, routing log on the device).
         for (candidate in intArrayOf(16000, 8000)) {
             rate = candidate
             if (open()) break
             close()
         }
-        if (record == null || track == null) {
-            try { audio?.mode = previousMode } catch (_: Exception) { }
-            return false
-        }
+        if (record == null || track == null) return false
         val client = OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).build()
         socket = client.newWebSocket(Request.Builder().url(url).header("Authorization", "Bearer " + token).build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -304,7 +296,6 @@ private class AudioBridge(base: Context?, private val url: String, private val t
         }.build()
         val recordBuilder = AudioRecord.Builder().setAudioFormat(inFormat)
         AudioRecord.Builder::class.java.getMethod("setAudioAttributes", AudioAttributes::class.java).invoke(recordBuilder, recordAttributes)
-        AudioRecord.Builder::class.java.getMethod("setCallRedirectionMode", Int::class.javaPrimitiveType).invoke(recordBuilder, 1) // CALL_REDIRECT_PSTN
         context?.let { recordBuilder.setContext(it) }
         record = recordBuilder.build().takeIf { it.state == AudioRecord.STATE_INITIALIZED }
 
@@ -320,7 +311,6 @@ private class AudioBridge(base: Context?, private val url: String, private val t
         }.build()
         val trackBuilder = AudioTrack.Builder().setAudioAttributes(trackAttributes).setAudioFormat(outFormat)
             .setBufferSizeInBytes(frameBytes() * 8)
-        AudioTrack.Builder::class.java.getMethod("setCallRedirectionMode", Int::class.javaPrimitiveType).invoke(trackBuilder, 1)
         if (context != null) try {
             AudioTrack.Builder::class.java.getMethod("setContext", Context::class.java).invoke(trackBuilder, context)
         } catch (_: NoSuchMethodException) { }
@@ -365,7 +355,6 @@ private class AudioBridge(base: Context?, private val url: String, private val t
         running = false
         socket?.close(1000, null); socket = null
         close()
-        try { (context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode = previousMode } catch (_: Exception) { }
     }
 
     private fun close() {
