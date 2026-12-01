@@ -6,7 +6,7 @@
 
 ## 简体中文
 
-把一台插着 SIM 卡的 Android 手机变成自己掌控的**短信与电话网关**：在网页后台收发短信；手机收到的短信自动转发到你的 QQ 或 Telegram；在 QQ / Telegram 里发一句指令就能让手机代发短信或拨号；有人打进手机时，先在 QQ / Telegram 上呼叫你，你接听后才接通，再把双方声音互相转发。项目不使用 SIP，也不依赖任何外接硬件。
+把一台插着 SIM 卡的 Android 手机变成自己掌控的**短信与电话网关**：在网页后台收发短信；手机收到的短信自动转发到你的 QQ 或 Telegram；在 QQ / Telegram 里发一句指令就能让手机代发短信或拨号；有人打进手机时，先在 QQ / Telegram 上呼叫你，你接听后才接通，再把双方声音互相转发。外部系统还可以通过标准的 **SMPP v3.4** 与 **SIP（RFC 3261）** 接口收发短信、拨打和接听电话。项目不依赖任何外接硬件。
 
 > 项目决议见 [20261130 冲突解决文档](docs/20261130冲突解决文档.md)，当前迭代的计划、进度与风险见 [20261130 迭代目录](docs/20261130迭代/00-索引.md)。下文的“状态”以 [进度台账](docs/20261130迭代/08-进度变更控制与风险.md) 为准。
 
@@ -24,6 +24,7 @@
 | QQ | 文字（配对、指令、转发）与语音代码已上线；桥接账号当前被 QQ 风控（错误码 168），需要在手机 QQ 上恢复后再登录 |
 | Telegram | 文字与语音代码已上线；尚未在后台配置账号 |
 | 真实通话 | 来电桥接与外呼的代码已完成；按 D12，每次对外拨号都需用户单独批准，体系测试（S1–S7）尚未执行 |
+| SMPP / SIP 接入 | 已部署：SMPP 47870、SIP 47880（经 Asterisk），后台“接入管理”可管理账号、权限、调用记录与录音；已实测注册、绑定、鉴权失败和拒绝路径。按 D24 未做真实短信与通话测试；对外转发（FRP 到 `sip-core.mwm.mom`）由用户配置 |
 
 ### 功能一览
 
@@ -64,6 +65,7 @@ mindmap
 | Telegram | Telethon 收发私聊；NTgCalls 私聊语音；后台填写 API ID / Hash 与手机号后登录 | 需要专用账号；会话文件保存在服务器 `secrets/` 中 |
 | 设备 | 绑定码与二维码绑定；前台服务常驻；Shizuku 每 5 分钟检查并只补缺失的权限与系统开关；SIM、短信与通话能力探测 | 设备重启后需手动启动 Shizuku（D14） |
 | 后台 | 设备、短信、通话记录、平台通道、平台账号配置、设置；每页顶部显示平台掉线提醒 | 单库单 Core，不是多副本架构 |
+| 对外接入 | SMPP v3.4 短信中心（发送、长短信、定时、查询、撤回、替换、收信与回执推送）；SIP 注册、呼出到蜂窝、蜂窝来电转 SIP、按键、SIP MESSAGE；多账号、权限、IP 白名单（可选）、全部调用记录；通话录音可开关、在后台管理 | 不加密（D16）；每台手机同一时间一通电话；每张 SIM 的接入短信队列有上限（后台可调） |
 
 ### 系统架构
 
@@ -88,6 +90,8 @@ mindmap
 | `sip2im-qq-avhost` · `sip2im-qq-pulse` | QQ 语音的 AVSDK 宿主与私有 PulseAudio | 47868 |
 | `sip2im-adapter-telegram` | Telegram 适配器 | 本地 IPC |
 | `sip2im-qq-logclean.timer` | 每 5 分钟删除 QQ 自带的诊断日志 | — |
+| `sip2im-asterisk` | Asterisk 18.10：对外 SIP 接入（ARI、AMI 仅本机） | 47880 SIP（UDP+TCP）· 47900–47939 RTP · 47881 ARI · 47883 AMI |
+| （Core 内） | SMPP v3.4 服务端 | 47870（TCP） |
 
 可在 draw.io 中编辑的图源：[deployment.drawio](docs/diagrams/deployment.drawio)。
 
@@ -295,7 +299,7 @@ node --test adapters/qq/test/   # QQ 适配器
 | 目的 | 入口 |
 | --- | --- |
 | 决议与本轮迭代 | [冲突解决文档](docs/20261130冲突解决文档.md) · [迭代索引](docs/20261130迭代/00-索引.md) · [开发路径](docs/20261130迭代/04-开发路径.md) · [进度台账](docs/20261130迭代/08-进度变更控制与风险.md) |
-| SIP / SMPP 对外接入（规划中） | [20261201 SIP / SMPP 接口接入适配方案](docs/20261201SIP-SMPP接口接入适配方案.md) |
+| SIP / SMPP 对外接入 | [20261201 SIP / SMPP 接口接入适配方案](docs/20261201SIP-SMPP接口接入适配方案.md) |
 | 使用与运维 | [使用与运维手册](docs/USAGE.md) · [部署与运维](docs/20261130迭代/07-部署与运维.md) · [平台登录恢复](docs/platform-login-recovery.md) |
 | 开发 | [仓库接入](AGENTS.md) · [贡献指南](CONTRIBUTING.md) · [实现说明](docs/IMPLEMENTATION.md) · [接口与数据变更](docs/20261130迭代/05-接口与数据变更.md) |
 | 测试与发布 | [测试与验收](docs/20261130迭代/06-测试与验收.md) · [发布检查清单](docs/RELEASE-CHECKLIST.md) · [变更记录](CHANGELOG.md) |
@@ -303,7 +307,7 @@ node --test adapters/qq/test/   # QQ 适配器
 
 ## English
 
-Turn an Android phone with a SIM card into an **SMS and phone gateway you control**. Send and receive SMS from a web console. Forward incoming SMS to your QQ or Telegram. Send a private command on QQ / Telegram to make the phone send an SMS or place a call. When someone calls the phone, you are rung on QQ / Telegram first; the cellular call is answered only after you pick up, and audio is relayed both ways. The project does not use SIP and needs no external hardware.
+Turn an Android phone with a SIM card into an **SMS and phone gateway you control**. Send and receive SMS from a web console. Forward incoming SMS to your QQ or Telegram. Send a private command on QQ / Telegram to make the phone send an SMS or place a call. When someone calls the phone, you are rung on QQ / Telegram first; the cellular call is answered only after you pick up, and audio is relayed both ways. External systems can also send and receive SMS and place or answer calls through standard **SMPP v3.4** and **SIP (RFC 3261)** interfaces. No external hardware is needed.
 
 > Decisions are in the [20261130 resolution charter](docs/20261130冲突解决文档.md); the current iteration's plan, progress and risks are in the [20261130 iteration folder](docs/20261130迭代/00-索引.md). The “status” below follows the [progress ledger](docs/20261130迭代/08-进度变更控制与风险.md).
 
@@ -321,6 +325,7 @@ As of 2026-12-01:
 | QQ | Text (pairing, commands, forwarding) and voice are deployed; the bridge account is currently restricted by QQ risk control (error 168) and must be recovered in mobile QQ before signing in again |
 | Telegram | Text and voice are deployed; no account is configured in the console yet |
 | Real calls | Inbound bridging and outbound calls are implemented; per D12 every outbound dial needs separate approval, and the system tests (S1–S7) have not run |
+| SMPP / SIP access | Deployed: SMPP on 47870 and SIP on 47880 (through Asterisk); the console's Access page manages accounts, permissions, call records and recordings. Registration, binds, authentication failures and refusal paths were checked on the server; per D24 no real SMS or calls were tested. Public forwarding (FRP to `sip-core.mwm.mom`) is configured by the user |
 
 ### Features
 
@@ -361,6 +366,7 @@ mindmap
 | Telegram | Telethon private messages; NTgCalls private voice; sign in after entering API ID / hash and phone number in the console | Use a dedicated account; the session file stays in the server's `secrets/` |
 | Device | Binding codes and QR; foreground service; Shizuku checks every 5 minutes and repairs only missing permissions and system switches; SIM, SMS and call capability probes | After a phone reboot, start Shizuku by hand (D14) |
 | Console | Devices, SMS, call records, channels, platform accounts and settings; a banner on every page when a platform account is offline | One Core per database; not a multi-replica design |
+| External access | SMPP v3.4 message centre (submit, long SMS, scheduling, query, cancel, replace, inbound SMS and receipts); SIP registration, calls to cellular, cellular calls to SIP, DTMF and SIP MESSAGE; multiple accounts, permissions, optional IP allow lists and complete call records; optional call recording managed in the console | Unencrypted (D16); one call per phone at a time; an adjustable per-SIM queue limit for access SMS |
 
 ### Architecture
 
@@ -387,6 +393,8 @@ Each server component is a user-level systemd service under `~/sip2im`. Everythi
 | `sip2im-qq-avhost` · `sip2im-qq-pulse` | AVSDK host and private PulseAudio for QQ voice | 47868 |
 | `sip2im-adapter-telegram` | Telegram adapter | local IPC |
 | `sip2im-qq-logclean.timer` | Deletes QQ's own diagnostic logs every 5 minutes | — |
+| `sip2im-asterisk` | Asterisk 18.10 for external SIP access (ARI and AMI local only) | 47880 SIP (UDP+TCP) · 47900–47939 RTP · 47881 ARI · 47883 AMI |
+| (in Core) | SMPP v3.4 server | 47870 (TCP) |
 
 Editable draw.io source: [deployment.drawio](docs/diagrams/deployment.drawio).
 
@@ -592,7 +600,7 @@ Known pre-existing test failures and their causes are listed in [testing and acc
 | Purpose | Entry |
 | --- | --- |
 | Decisions and this iteration | [Resolution charter](docs/20261130冲突解决文档.md) · [Iteration index](docs/20261130迭代/00-索引.md) · [Development path](docs/20261130迭代/04-开发路径.md) · [Progress ledger](docs/20261130迭代/08-进度变更控制与风险.md) |
-| External SIP / SMPP access (planned) | [20261201 SIP / SMPP access adaptation plan](docs/20261201SIP-SMPP接口接入适配方案.md) (Chinese) |
+| External SIP / SMPP access | [20261201 SIP / SMPP access adaptation plan](docs/20261201SIP-SMPP接口接入适配方案.md) (Chinese) |
 | Usage and operations | [Usage and operations](docs/USAGE.md) · [Deployment and operations](docs/20261130迭代/07-部署与运维.md) · [Platform login recovery](docs/platform-login-recovery.md) |
 | Development | [Repository intake](AGENTS.md) · [Contributing](CONTRIBUTING.md) · [Implementation](docs/IMPLEMENTATION.md) · [Interface and data changes](docs/20261130迭代/05-接口与数据变更.md) |
 | Testing and release | [Testing and acceptance](docs/20261130迭代/06-测试与验收.md) · [Release checklist](docs/RELEASE-CHECKLIST.md) · [Changelog](CHANGELOG.md) |

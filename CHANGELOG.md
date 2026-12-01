@@ -4,6 +4,15 @@
 
 ## 简体中文
 
+### 未发布 · SIP / SMPP 对外接入
+
+- 新增后台“接入管理”：多个接入账号，分别开通 SMPP 与 SIP 凭据（系统生成、只显示一次）；按账号设置发短信、收短信、外呼、接听来电、SIP 短信五项权限，可用 SIM、默认发送 SIM、可选 IP 白名单与有效期；在线会话可强制断开；每张 SIM 的来电目标（语音平台或某个 SIP 账号）；接入短信队列上限与调用记录保留期可调。
+- 新增 SMPP v3.4 服务端（端口 47870，明文）：绑定鉴权、发送、长短信拼接、GSM 7 位 / Latin-1 / UCS-2、定时发送与有效期、批量发送、查询、撤回与替换排队中的短信、收到短信与投递回执的推送（对方离线时保留 24 小时）、PROXY 协议获取真实来源地址。
+- 新增 SIP 接入：服务器上的 Asterisk 18.10（`sip2im-asterisk`，端口 47880 UDP/TCP，RTP 47900–47939）负责协议，Core 编排通话；支持注册、SIP 呼出到蜂窝（`1*` / `2*` 前缀选卡）、蜂窝来电转给指定 SIP 账号、RFC 4733 按键与 SIP MESSAGE 收发短信。通话改为每台设备各一通，不同设备可同时通话。
+- 所有 SIP / SMPP 调用（连接、认证失败、发送、查询、推送、注册、拨号、挂断）记录在“调用记录”中，可筛选与导出 CSV，按保留期清理（D15）。
+- 新增可选的通话录音（WAV 16 kHz 双声道），在“录音管理”中播放、下载与删除，不自动删除（D18、D25）。
+- 已在服务器上部署并实测注册、绑定、鉴权失败与拒绝路径；按 D24 未进行真实短信与通话测试。
+
 ### 未发布 · SIP / SMPP 方案第四轮界定
 
 - 记录 D30–D33：接入短信队列上限在后台可调（默认 10）；录音不做磁盘空间检测；接入软件暂定各类排名第 2、3 的方案并附接入参数说明；FRPC 在 Local-server 由用户运行，语音平台被占用且无 SIP 目标时来电留给手机。
@@ -329,6 +338,15 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · External SIP / SMPP access
+
+- New console Access page: multiple access accounts with separate SMPP and SIP credentials (generated, shown once); per-account permissions to send SMS, receive SMS, call out, answer inbound calls and use SIP MESSAGE; allowed SIMs, default sending SIM, optional IP allow list and expiry; live sessions can be disconnected; a per-SIM inbound call target (voice platform or a SIP account); adjustable access SMS queue limit and call record retention.
+- New SMPP v3.4 server (port 47870, plain TCP): bind authentication, submit, concatenation, GSM 7-bit / Latin-1 / UCS-2, scheduled delivery and validity, submit_multi, query, cancel and replace of queued messages, push of inbound SMS and delivery receipts (kept 24 hours while the client is offline), PROXY protocol for the real source address.
+- New SIP access: Asterisk 18.10 on the server (`sip2im-asterisk`, port 47880 UDP/TCP, RTP 47900–47939) handles the protocol while Core orchestrates calls; registration, SIP calls to cellular (`1*` / `2*` prefixes pick the SIM), cellular calls to a chosen SIP account, RFC 4733 DTMF and SIP MESSAGE. Calls are now one per device, so different devices can call at the same time.
+- Every SIP / SMPP call (connections, authentication failures, submits, queries, pushes, registrations, dials, hang-ups) is kept in Call records, filterable and exportable as CSV, and purged by the retention setting (D15).
+- Optional call recording (WAV, 16 kHz stereo), played, downloaded and deleted under Recordings and never deleted automatically (D18, D25).
+- Deployed on the server; registration, binds, authentication failures and refusal paths were checked. Per D24 no real SMS or calls were tested.
 
 ### Unreleased · SIP / SMPP plan, fourth round
 

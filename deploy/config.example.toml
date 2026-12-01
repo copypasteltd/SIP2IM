@@ -35,6 +35,14 @@ api_id = 0
 api_hash = ""
 # No session_dir or account_id by default: the backend uses an in-memory session.
 
+[access]
+# External SIP / SMPP access (docs/20261201SIP-SMPP接口接入适配方案.md). Both listeners are off by default.
+host = "sip-core.example.org"
+smpp_enabled = false      # SMPP v3.4 on 0.0.0.0:47870 (plain TCP, D16)
+sip_enabled = false       # needs the sip2im-asterisk service (deploy/asterisk-setup.sh)
+# ari_password = "…"      # from secrets/asterisk-ari-password
+# ami_password = "…"      # from secrets/asterisk-ami-password
+
 [test]
 probe_api = false
 probe_answer_inbound = false
