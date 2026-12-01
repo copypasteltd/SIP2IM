@@ -120,15 +120,16 @@ object GatewayCalls {
         val media = active.media ?: return
         if (active.audio) return
         val target = host?.mediaUrl(media.path) ?: return
+        // Do not mute the call: telecom mute reaches the modem and silences the uplink, including the
+        // audio injected through call redirection (the far end heard nothing). In MODE_CALL_REDIRECT the
+        // phone microphone is already replaced by the redirected track.
         active.audio = CallAudioClient.start(target.first, target.second)
-        if (active.audio) try { service?.setMuted(true) } catch (_: Exception) { }
     }
 
     private fun stopAudio(active: Active) {
         if (!active.audio) return
         active.audio = false
         CallAudioClient.stop()
-        try { service?.setMuted(false) } catch (_: Exception) { }
     }
 
     private fun matching(callId: String): Active? = current?.takeIf { it.callId == callId }
