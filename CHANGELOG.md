@@ -4,6 +4,9 @@
 
 ## 简体中文
 
+### 未发布 · Admin 视觉方案
+
+- 新增 [Graphite 设计规范](docs/design/20261201-Graphite设计规范.md)：在 20 个风格方向中选定“极简暗色 Linear 风”，并补齐亮色主题。内容包括主题机制（系统 / 亮 / 暗）、色阶与语义令牌、状态色与图表色、逐项对比度核验、字体、间距、动效、布局、组件、页面应用、无障碍要求、实施阶段与旧令牌映射。附可直接使用的令牌文件 `docs/design/graphite-tokens.css`、参考页及明暗两张渲染截图；尚未改动前端代码。
 ### 未发布 · SIP 外呼修复
 
 - README（中英文）新增“SIP 与 SMPP 接入”一节：接入参数、拨号规则与 SIP 响应码、SIP 标准支持表（RFC 3261、Digest、SDP、100rel、会话定时器、rport、RFC 4733、MESSAGE 等支持项，以及 TLS / SRTP、REFER、SUBSCRIBE、ICE、T.38、视频、IPv6 等不支持项）、SMPP v3.4 支持表、互通情况、音频链路与已知限制；同步更新状态、功能、部署（`sip2im-frpc`）、常见问题与风险。
@@ -358,6 +361,9 @@
 
 ## English
 
+### Unreleased · Admin visual direction
+
+- Added the [Graphite design specification](docs/design/20261201-Graphite设计规范.md) (Chinese): "minimal dark, Linear-like" was chosen from 20 directions and given a matching light theme. It covers the theme mechanism (system / light / dark), color scales and semantic tokens, status and chart colors, a contrast check for every pairing, type, spacing, motion, layout, components, page patterns, accessibility, implementation phases and the mapping from the old tokens. A ready-to-use token file `docs/design/graphite-tokens.css`, a reference page and light and dark renders are included; front-end code is not changed yet.
 ### Unreleased · SIP outbound fix
 
 - README (both languages) has a new "SIP and SMPP access" section: connection settings, dialing rules and SIP responses, a SIP standards table (supported: RFC 3261, Digest, SDP, 100rel, session timers, rport, RFC 4733, MESSAGE and more; not supported: TLS / SRTP, REFER, SUBSCRIBE, ICE, T.38, video, IPv6), SMPP v3.4 support, interoperability results, the audio path and known limits; status, features, deployment (`sip2im-frpc`), troubleshooting and risks are updated.
