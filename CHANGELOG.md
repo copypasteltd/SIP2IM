@@ -4,6 +4,11 @@
 
 ## 简体中文
 
+### 未发布 · 公网接入与发短信路径
+
+- 新增 `deploy/frpc-setup.sh`：在服务器上以用户级服务 `sip2im-frpc` 运行 frpc 0.72.0（按发布校验和校验，无日志），把 SMPP、SIP 与 RTP 端口经 FRP 同号转发到公网；SIP 保活间隔改为 25 秒，以维持 FRP 的 UDP 映射。
+- Android：只有在小米 MIUI / HyperOS 且“系统优化”开启时才用 Shizuku 身份发短信；关闭时走普通发送路径（上一版无条件优先 Shizuku 身份）。
+
 ### 未发布 · SIP / SMPP 对外接入
 
 - 新增后台“接入管理”：多个接入账号，分别开通 SMPP 与 SIP 凭据（系统生成、只显示一次）；按账号设置发短信、收短信、外呼、接听来电、SIP 短信五项权限，可用 SIM、默认发送 SIM、可选 IP 白名单与有效期；在线会话可强制断开；每张 SIM 的来电目标（语音平台或某个 SIP 账号）；接入短信队列上限与调用记录保留期可调。
@@ -338,6 +343,11 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · Public access and SMS send path
+
+- New `deploy/frpc-setup.sh`: runs frpc 0.72.0 on the server as the user service `sip2im-frpc` (checksum-verified, no logs) and forwards the SMPP, SIP and RTP ports through FRP with identical public ports; SIP keep-alives now run every 25 seconds to hold FRP's UDP mappings.
+- Android: SMS is sent as the Shizuku shell identity only on Xiaomi MIUI / HyperOS while "system optimization" is on; otherwise the normal send path is used (the previous build always preferred the shell identity).
 
 ### Unreleased · External SIP / SMPP access
 

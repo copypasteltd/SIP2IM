@@ -24,7 +24,7 @@
 | QQ | 文字（配对、指令、转发）与语音代码已上线；桥接账号当前被 QQ 风控（错误码 168），需要在手机 QQ 上恢复后再登录 |
 | Telegram | 文字与语音代码已上线；尚未在后台配置账号 |
 | 真实通话 | 来电桥接与外呼的代码已完成；按 D12，每次对外拨号都需用户单独批准，体系测试（S1–S7）尚未执行 |
-| SMPP / SIP 接入 | 已部署：SMPP 47870、SIP 47880（经 Asterisk），后台“接入管理”可管理账号、权限、调用记录与录音；已实测注册、绑定、鉴权失败和拒绝路径。按 D24 未做真实短信与通话测试；对外转发（FRP 到 `sip-core.mwm.mom`）由用户配置 |
+| SMPP / SIP 接入 | 已部署：SMPP 47870、SIP 47880（经 Asterisk），后台“接入管理”可管理账号、权限、调用记录与录音；已实测注册、绑定、鉴权失败和拒绝路径。按 D24 未做真实短信与通话测试；已经 FRP（JP01）对外开放在 `sip-core.mwm.mom` |
 
 ### 功能一览
 
@@ -325,7 +325,7 @@ As of 2026-12-01:
 | QQ | Text (pairing, commands, forwarding) and voice are deployed; the bridge account is currently restricted by QQ risk control (error 168) and must be recovered in mobile QQ before signing in again |
 | Telegram | Text and voice are deployed; no account is configured in the console yet |
 | Real calls | Inbound bridging and outbound calls are implemented; per D12 every outbound dial needs separate approval, and the system tests (S1–S7) have not run |
-| SMPP / SIP access | Deployed: SMPP on 47870 and SIP on 47880 (through Asterisk); the console's Access page manages accounts, permissions, call records and recordings. Registration, binds, authentication failures and refusal paths were checked on the server; per D24 no real SMS or calls were tested. Public forwarding (FRP to `sip-core.mwm.mom`) is configured by the user |
+| SMPP / SIP access | Deployed: SMPP on 47870 and SIP on 47880 (through Asterisk); the console's Access page manages accounts, permissions, call records and recordings. Registration, binds, authentication failures and refusal paths were checked on the server; per D24 no real SMS or calls were tested. Exposed publicly through FRP (JP01) at `sip-core.mwm.mom` |
 
 ### Features
 

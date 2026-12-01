@@ -52,9 +52,10 @@ internal class SmsSender(private val context: Context) {
                 try {
                     if (dispatch {
                         deliveryHandedOff = armed != null
-                        // Prefer the Shizuku shell identity: MIUI China asks for per-message consent
-                        // from third-party apps. Fall back only when the shell provably did not send.
-                        val shell = if (Build.VERSION.SDK_INT >= 33 && subscriptionId != null)
+                        // MIUI / HyperOS asks for per-message consent from third-party apps only while
+                        // "MIUI / system optimization" is on. Only then send as the Shizuku shell identity;
+                        // otherwise (and whenever the shell provably did not send) use the normal path.
+                        val shell = if (Build.VERSION.SDK_INT >= 33 && subscriptionId != null && miuiConsentExpected())
                             io.voipgw.gateway.telephony.CallAudioClient.sendSms(subscriptionId, to, ArrayList(parts), ArrayList(sent), armed?.let { ArrayList(it) })
                             else io.voipgw.gateway.telephony.CallAudioClient.SmsOutcome.NOT_SUBMITTED
                         when (shell) {
@@ -97,6 +98,17 @@ internal class SmsSender(private val context: Context) {
     companion object {
         // App-local, checked once for a new submission. Never use this to filter old callbacks.
         internal const val DELIVERY_REPORTS_PREFERENCE = "smsDeliveryReportsEnabled"
+
+        /** True on MIUI / HyperOS while MIUI ("system") optimization is enabled; absent means enabled. */
+        internal fun miuiConsentExpected(property: (String, String) -> String = ::systemProperty): Boolean {
+            val miui = property("ro.miui.ui.version.name", "").isNotEmpty() || property("ro.mi.os.version.name", "").isNotEmpty()
+            return miui && property("persist.sys.miui_optimization", "true") != "false"
+        }
+
+        private fun systemProperty(key: String, default: String): String = try {
+            Class.forName("android.os.SystemProperties").getMethod("get", String::class.java, String::class.java)
+                .invoke(null, key, default) as? String ?: default
+        } catch (_: Throwable) { default }
 
         internal fun supportsSubscription(api: Int, subscriptionId: Int?): Boolean =
             if (api < 22) subscriptionId == null else subscriptionId != null && subscriptionId >= 0
