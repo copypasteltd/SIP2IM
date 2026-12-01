@@ -12,7 +12,7 @@ import { AlertNavLink } from './alert-nav-indicator';
 import { SidebarNavigation } from './sidebar-navigation';
 import { AccountBanner } from './account-banner';
 
-const routes = ['dashboard','devices','sms','calls','channels','commands','alerts','settings'] as const;
+const routes = ['dashboard','devices','sms','calls','channels','access','commands','alerts','settings'] as const;
 const adapters = ['qq', 'telegram'] as const;
 type Health = { adapters?: Partial<Record<typeof adapters[number], string>> };
 

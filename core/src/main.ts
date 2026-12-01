@@ -15,7 +15,10 @@ import { runWithSignals } from './signal-handling.js';
 import { acquireCoreOwnership } from './db/ownership.js';
 import { TrackedInterval } from './tracked-interval.js';
 import { MediaTransport } from './media/transport.js';
-import { ConfigLoadError, loadConfig } from './config/load.js';
+import { accessConfig, ConfigLoadError, loadConfig } from './config/load.js';
+import { AccessRepository } from './access/repo.js';
+import { AccessSessions } from './access/sessions.js';
+import { registerAccessRoutes } from './access/routes.js';
 import { createPool,transaction } from './db/pool.js';
 import { migrate } from './db/migrate.js';
 import { AuthService,tokenHash } from './auth/service.js';
@@ -188,6 +191,16 @@ registerPlatformConfig(app, {
   mainConfigPath: process.env.VOIPGW_CONFIG ?? '/etc/voip-gateway/config.toml',
   // Restart to apply: a graceful stop exits 0 and the service manager starts the Core again.
   onSaved: () => { setTimeout(() => process.kill(process.pid, 'SIGTERM'), 300).unref(); },
+});
+const access = accessConfig(config);
+const accessRepo = new AccessRepository(pool);
+const accessSessions = new AccessSessions();
+const accessChanged = new Set<() => void>();
+registerAccessRoutes(app, {
+  authenticate: token => auth.authenticate(token), repo: accessRepo, sessions: accessSessions,
+  info: { host: access.host, smppPort: access.smpp_port, sipPort: access.sip_port, rtpStart: access.rtp_start, rtpEnd: access.rtp_end,
+    realm: access.sip_realm, smppEnabled: access.smpp_enabled, sipEnabled: access.sip_enabled },
+  onChanged: () => { for (const listener of accessChanged) listener(); },
 });
 // An upgraded socket can keep the HTTP server open. Close the transports
 // in preClose, then let Fastify await the remaining HTTP requests.

@@ -26,7 +26,17 @@ export const configSchema = z.object({
  adapters: z.object({ qq: adapter, telegram }),
  // Deprecated and ignored: runtime logging is disabled (D03/D08). Accepted so existing configs still load.
  log: z.object({ level: z.string() }).partial().optional(),
- test: z.object({ probe_api: z.boolean(), probe_answer_inbound: z.boolean() })
+ test: z.object({ probe_api: z.boolean(), probe_answer_inbound: z.boolean() }),
+ // External SIP / SMPP access (docs/20261201). Every listener is off unless enabled.
+ access: z.object({
+   host: z.string().min(1).default('sip-core.mwm.mom'),
+   smpp_enabled: z.boolean().default(false), smpp_port: port.default(47870),
+   sip_enabled: z.boolean().default(false), sip_port: port.default(47880),
+   rtp_start: port.default(47900), rtp_end: port.default(47939),
+   sip_realm: z.string().min(1).optional(),
+   ari_port: port.default(47881), ari_user: z.string().min(1).default('sip2im'), ari_password: z.string().min(1).optional(),
+   media_port: port.default(47882),
+ }).strict().optional(),
 });
 export type Config = z.infer<typeof configSchema>;
 
@@ -39,7 +49,15 @@ const safePaths = new Set([
   'adapters.telegram.text_enabled','adapters.telegram.sms_commands_enabled','adapters.telegram.session_mode','adapters.telegram.account_id',
   'adapters.telegram.sms_forward_enabled','adapters.telegram.alert_push_enabled',
   'log','log.level','test','test.probe_api','test.probe_answer_inbound',
+  'access','access.host','access.smpp_enabled','access.smpp_port','access.sip_enabled','access.sip_port','access.rtp_start','access.rtp_end',
+  'access.sip_realm','access.ari_port','access.ari_user','access.media_port',
 ]);
+
+/** Access settings with defaults applied (the section itself is optional). */
+export function accessConfig(config: Config) {
+  const a = config.access ?? configSchema.shape.access.unwrap().parse({});
+  return { ...a, sip_realm: a.sip_realm ?? a.host };
+}
 
 export class ConfigLoadError extends Error {
   constructor(readonly stage:'read'|'toml'|'schema', readonly fields:readonly string[] = []) {
