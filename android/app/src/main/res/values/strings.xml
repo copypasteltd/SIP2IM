@@ -1,4 +1,4 @@
-<resources><string name="app_name">语音网关</string><string name="foundation_status">短信送达尚未验证；当前不支持通话。</string><string name="pause_gateway">暂停网关</string><string name="server_address">服务器地址（http://主机:端口）</string><string name="binding_code">六位绑定码</string><string name="bind">绑定设备</string><string name="binding_failed">绑定未发送：请检查服务器地址和六位绑定码。</string><string name="binding_pending">本地绑定需要核查。网关启动和绑定已锁定。请联系管理员核查身份和保留的记录。</string><string name="binding_existing">设备已绑定。</string><string name="binding_progress">正在绑定…</string><string name="gateway_start_failed">设备已绑定，但系统未接受启动网关的请求。</string><string name="gateway_retry">再次请求启动网关</string><string name="gateway_start_unknown">网关启动请求状态未知。</string><string name="gateway_start_requesting">正在请求启动网关…</string><string name="gateway_start_requested">已向系统请求启动网关；这不表示网关正在运行或在线。</string><string name="gateway_connection_unknown">连接状态未知。</string><string name="gateway_connection_terminal_closed">当前绑定已停止执行，重启不会解除限制。请联系管理员核查。</string>
+<resources><string name="app_name">SIP2IM</string><string name="foundation_status">短信送达尚未验证；当前不支持通话。</string><string name="pause_gateway">暂停网关</string><string name="server_address">服务器地址（http://主机:端口）</string><string name="binding_code">六位绑定码</string><string name="bind">绑定设备</string><string name="binding_failed">绑定未发送：请检查服务器地址和六位绑定码。</string><string name="binding_pending">本地绑定需要核查。网关启动和绑定已锁定。请联系管理员核查身份和保留的记录。</string><string name="binding_existing">设备已绑定。</string><string name="binding_progress">正在绑定…</string><string name="gateway_start_failed">设备已绑定，但系统未接受启动网关的请求。</string><string name="gateway_retry">再次请求启动网关</string><string name="gateway_start_unknown">网关启动请求状态未知。</string><string name="gateway_start_requesting">正在请求启动网关…</string><string name="gateway_start_requested">已向系统请求启动网关；这不表示网关正在运行或在线。</string><string name="gateway_connection_unknown">连接状态未知。</string><string name="gateway_connection_terminal_closed">当前绑定已停止执行，重启不会解除限制。请联系管理员核查。</string>
     <string name="gateway_start_unconfirmed">无法确认启动请求结果。请核对连接状态；没有自动重试。</string>
     <string name="gateway_boot_summary">%1$s：%2$s</string>
     <string name="gateway_boot_not_observed">当前绑定没有可读的开机启动记录。</string>
@@ -93,4 +93,50 @@
     <string name="binding_retired">本机旧绑定已退役。旧队列保留，请使用新绑定码并确认绑定。</string>
     <string name="binding_retire_unknown">退役结果不明确。本次运行不会启动网关或建立新绑定。请重新启动应用进程核对持久状态，并联系管理员。</string>
     <string name="binding_retire_unavailable">原绑定已变化或仍被服务使用。没有确认退役，请核对后再操作。</string>
+    <string name="app_subtitle">Android 短信与电话网关</string>
+    <string name="tab_status">状态</string>
+    <string name="tab_checks">检查</string>
+    <string name="tab_settings">设置</string>
+    <string name="tile_connection">连接</string>
+    <string name="tile_permissions">权限</string>
+    <string name="tile_shizuku">Shizuku</string>
+    <string name="tile_permissions_value">%1$d/%2$d 正常</string>
+    <string name="tile_conn_online">在线</string>
+    <string name="tile_conn_busy">连接中</string>
+    <string name="tile_conn_none">未绑定</string>
+    <string name="tile_conn_blocked">受阻</string>
+    <string name="tile_conn_unknown">未知</string>
+    <string name="hero_online">网关在线</string>
+    <string name="hero_connecting">正在连接</string>
+    <string name="hero_unbound">未绑定</string>
+    <string name="hero_blocked">需要处理</string>
+    <string name="hero_unknown">状态未知</string>
+    <string name="server_address_hint">例如 http://192.168.1.10:47863</string>
+    <string name="bind_title">绑定到服务器</string>
+    <string name="bind_qr_title">扫码绑定</string>
+    <string name="bind_qr_hint">用手机相机扫描后台“设备 → 绑定新设备”里的二维码，会自动打开本应用并填好地址和绑定码。</string>
+    <string name="bind_or_manual">或手动输入</string>
+    <string name="gateway_control">网关控制</string>
+    <string name="checks_title">权限与后台检查</string>
+    <string name="checks_help">只读取本机状态；需要处理的项目可以在下方直接授权或打开系统设置。</string>
+    <string name="checks_summary">%1$d 项正常 · %2$d 项需处理</string>
+    <string name="chip_permissions_ok">权限完整</string>
+    <string name="chip_permissions_attention">权限需处理</string>
+    <string name="chip_shizuku">Shizuku %1$s</string>
+    <string name="shizuku_short_ok">已授权</string>
+    <string name="shizuku_short_missing">未授权</string>
+    <string name="shizuku_short_unknown">未知</string>
+    <string name="settings_appearance">外观</string>
+    <string name="settings_theme">主题</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="settings_language">语言</string>
+    <string name="language_auto">自动（跟随管理后台，未设置时跟随系统）</string>
+    <string name="language_help">只影响这台手机上的界面，不影响机器人回复语言。</string>
+    <string name="settings_sms">短信</string>
+    <string name="settings_binding">绑定</string>
+    <string name="binding_retire_hint">仅在绑定异常、需要重新绑定时使用。操作前请先在后台核对并撤销旧设备。</string>
+    <string name="settings_about">关于</string>
+    <string name="about_version">版本 %1$s</string>
 </resources>

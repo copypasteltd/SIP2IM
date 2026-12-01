@@ -9,17 +9,25 @@ import org.junit.Test
 
 class ActiveActivityLocaleTest {
     @Test fun onlyExactSupportedTagsCanBeReadForTheCurrentBinding() {
-        for ((tag, expected) in listOf("en" to ENGLISH, "zh-CN" to SIMPLIFIED_CHINESE, "zh-HK" to HONG_KONG_CHINESE)) {
+        for ((tag, expected) in listOf("en" to ENGLISH, "zh-CN" to SIMPLIFIED_CHINESE, "zh-HK" to HONG_KONG_CHINESE, "ru" to RUSSIAN)) {
             assertEquals(expected, ActiveActivityLocale.readCurrent({ "current" }) { id ->
                 assertEquals("current", id)
                 tag
             })
         }
-        for (tag in listOf(null, "", "en-US", "zh", "zh-TW", "zh_HK", "zh-hk", " en")) {
+        for (tag in listOf(null, "", "en-US", "zh", "zh-TW", "zh_HK", "zh-hk", " en", "ru-RU", "RU")) {
             assertNull(ActiveActivityLocale.readCurrent({ "current" }) { tag })
         }
         assertNull(ActiveActivityLocale.readCurrent({ null }) { throw AssertionError("No eligible binding to read") })
         assertNull(ActiveActivityLocale.readCurrent({ "current" }) { throw IllegalStateException() })
+    }
+
+    @Test fun settingsLanguageChoicesMapToSupportedLocales() {
+        assertNull(io.voipgw.gateway.ui.LanguageChoice.AUTO.locale)
+        assertEquals(SIMPLIFIED_CHINESE, io.voipgw.gateway.ui.LanguageChoice.SIMPLIFIED_CHINESE.locale)
+        assertEquals(ENGLISH, io.voipgw.gateway.ui.LanguageChoice.ENGLISH.locale)
+        assertEquals(RUSSIAN, io.voipgw.gateway.ui.LanguageChoice.RUSSIAN.locale)
+        assertEquals(listOf("auto", "zh-CN", "en", "ru"), io.voipgw.gateway.ui.LanguageChoice.values().map { it.key })
     }
 
     @Test fun retiredOrReplacedBindingCannotSupplyTheDisplayedLocale() {

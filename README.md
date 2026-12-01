@@ -269,6 +269,10 @@ node tools/demo/screens.mjs "<Chrome 或 Edge 可执行文件路径>"   # 输出
 
 ### 手机准备（Android / MIUI / HyperOS）
 
+网关应用名为 **SIP2IM**，界面分 **状态 / 检查 / 设置** 三页：状态页用大圆环显示网关是否在线，下方是连接、权限、Shizuku 三个小卡片；检查页逐项列出短信、通知、SIM、电池、后台与 Shizuku 状态，需要处理的项目可直接授权；设置页可选主题（跟随系统 / 浅色 / 深色）和语言（自动 / 简体中文 / English / Русский），以及短信与绑定相关选项。下图依次为浅色中文、深色中文、深色俄文。
+
+<img src="docs/media/app/light-status-zh.png" width="200" alt="SIP2IM 网关应用 light-status-zh"> <img src="docs/media/app/dark-status-zh.png" width="200" alt="SIP2IM 网关应用 dark-status-zh"> <img src="docs/media/app/dark-status-ru.png" width="200" alt="SIP2IM 网关应用 dark-status-ru">
+
 | 项目 | 做法 |
 | --- | --- |
 | 系统要求 | Android 13 及以上（通话音频截取需要 API 33） |
@@ -744,6 +748,10 @@ node tools/demo/screens.mjs "<path to Chrome or Edge>"   # writes docs/media/adm
 ```
 
 ### Phone setup (Android / MIUI / HyperOS)
+
+The gateway app is named **SIP2IM** and has three tabs, **Status / Checks / Settings**: Status shows a large ring for whether the gateway is online, with connection, permission and Shizuku tiles below; Checks lists SMS, notification, SIM, battery, background and Shizuku state, with direct grant buttons for anything missing; Settings chooses the theme (System / Light / Dark) and language (Automatic / 简体中文 / English / Русский), plus SMS and binding options. Shown: light Chinese, dark Chinese, dark Russian.
+
+<img src="docs/media/app/light-status-zh.png" width="200" alt="SIP2IM gateway app light-status-zh"> <img src="docs/media/app/dark-status-zh.png" width="200" alt="SIP2IM gateway app dark-status-zh"> <img src="docs/media/app/dark-status-ru.png" width="200" alt="SIP2IM gateway app dark-status-ru">
 
 | Item | What to do |
 | --- | --- |

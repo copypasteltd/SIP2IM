@@ -16,9 +16,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.view.View
-import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import io.voipgw.gateway.R
 import io.voipgw.gateway.core.GatewayForegroundNotification
@@ -30,19 +28,21 @@ import java.lang.ref.WeakReference
 import java.util.Date
 
 /** Local readback and explicit user actions only; never change gateway/binding state. */
-internal class GatewayPermissionPanel(private val activity: Activity) {
+internal class GatewayPermissionPanel(private val activity: Activity, private val ui: Ui) {
+    /** Counted checks (SMS, notifications, battery, background, Shizuku): healthy, needing attention, and the Shizuku state. */
+    var onSummary: ((ok: Int, attention: Int, shizuku: Semantic) -> Unit)? = null
     private val smsPermissions = listOf(
         Manifest.permission.RECEIVE_SMS to R.string.permission_sms_receive,
         Manifest.permission.SEND_SMS to R.string.permission_sms_send,
         Manifest.permission.READ_PHONE_STATE to R.string.permission_sim_state,
     )
-    private val smsStatus = status()
-    private val notificationStatus = status()
-    private val batteryStatus = status()
-    private val backgroundStatus = status()
-    private val shizukuStatus = status()
-    private val exitStatus = status()
-    private val exitRead = action(R.string.gateway_exit_read, ::readExitHistory)
+    private val smsStatus = ui.statusRow()
+    private val notificationStatus = ui.statusRow()
+    private val batteryStatus = ui.statusRow()
+    private val backgroundStatus = ui.statusRow()
+    private val shizukuStatus = ui.statusRow()
+    private val exitStatus = ui.statusRow()
+    private val exitRead = action(R.string.gateway_exit_read, secondary = true, click = ::readExitHistory)
     private var stopShizuku: (() -> Unit)? = null
     private val shizukuRequest = action(R.string.permission_shizuku_request) {
         if (stopShizuku != null && !activity.isFinishing && !activity.isDestroyed) {
@@ -60,13 +60,13 @@ internal class GatewayPermissionPanel(private val activity: Activity) {
             activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
         }
     }
-    private val simNumberStatus = status()
+    private val simNumberStatus = ui.statusRow()
     private val simNumberRequest = action(R.string.permission_sim_number_request) {
         if (Build.VERSION.SDK_INT >= 26 && !hasPermission(Manifest.permission.READ_PHONE_NUMBERS)) {
             activity.requestPermissions(arrayOf(Manifest.permission.READ_PHONE_NUMBERS), REQUEST_SIM_NUMBER)
         }
     }
-    private val settings = action(R.string.permission_settings) {
+    private val settings = action(R.string.permission_settings, secondary = true) {
         try {
             activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
         } catch (_: RuntimeException) {
@@ -74,53 +74,51 @@ internal class GatewayPermissionPanel(private val activity: Activity) {
         }
     }
 
+    /** Four cards for the Checks tab: permissions, background limits, Shizuku and exit history. */
     val view = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, (16 * resources.displayMetrics.density).toInt(), 0, 0)
-        addView(TextView(activity).apply { setText(R.string.permission_setup_title); textSize = 18f })
-        addView(TextView(activity).apply { setText(R.string.permission_setup_info) })
-        addView(smsStatus)
-        addView(smsRequest)
-        addView(notificationStatus)
-        addView(notificationRequest)
-        addView(simNumberStatus)
-        addView(simNumberRequest)
-        addView(TextView(activity).apply { setText(R.string.gateway_power_title); textSize = 18f })
-        addView(batteryStatus)
-        addView(backgroundStatus)
-        addView(TextView(activity).apply { setText(R.string.gateway_power_help) })
-        addView(settings)
-        addView(TextView(activity).apply {
-            setPadding(0, (16 * resources.displayMetrics.density).toInt(), 0, 0)
-            setText(R.string.permission_shizuku_title)
-            textSize = 18f
+        addView(ui.card().apply {
+            addView(ui.heading(R.string.permission_setup_title))
+            addView(ui.caption(R.string.permission_setup_info))
+            addView(smsStatus.view); addView(smsRequest)
+            addView(ui.divider())
+            addView(notificationStatus.view); addView(notificationRequest)
+            addView(simNumberStatus.view); addView(simNumberRequest)
         })
-        addView(TextView(activity).apply { setText(R.string.permission_shizuku_info) })
-        addView(shizukuStatus)
-        addView(shizukuRequest)
-        addView(TextView(activity).apply {
-            setPadding(0, (16 * resources.displayMetrics.density).toInt(), 0, 0)
-            setText(R.string.gateway_exit_title)
-            textSize = 18f
-            if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        addView(ui.card().apply {
+            addView(ui.heading(R.string.gateway_power_title))
+            addView(batteryStatus.view)
+            addView(backgroundStatus.view)
+            addView(ui.caption(R.string.gateway_power_help))
+            addView(settings)
         })
-        if (Build.VERSION.SDK_INT >= ProcessExitHistory.MIN_SDK) {
-            addView(TextView(activity).apply {
-                text = activity.getString(R.string.gateway_exit_info, ProcessExitHistory.MAX_RECORDS, ProcessExitHistory.LOOKBACK_DAYS)
-            })
-            exitStatus.setText(R.string.gateway_exit_not_read)
-            addView(exitRead)
-        } else {
-            exitStatus.setText(R.string.gateway_exit_unsupported)
-        }
-        addView(exitStatus)
+        addView(ui.card().apply {
+            addView(ui.heading(R.string.permission_shizuku_title))
+            addView(ui.caption(R.string.permission_shizuku_info))
+            addView(shizukuStatus.view)
+            addView(shizukuRequest)
+        })
+        addView(ui.card().apply {
+            addView(ui.heading(R.string.gateway_exit_title))
+            if (Build.VERSION.SDK_INT >= ProcessExitHistory.MIN_SDK) {
+                addView(ui.caption().apply {
+                    text = activity.getString(R.string.gateway_exit_info, ProcessExitHistory.MAX_RECORDS, ProcessExitHistory.LOOKBACK_DAYS)
+                })
+                exitStatus.show(activity.getString(R.string.gateway_exit_not_read), Semantic.UNKNOWN)
+                addView(exitStatus.view)
+                addView(exitRead)
+            } else {
+                exitStatus.show(activity.getString(R.string.gateway_exit_unsupported), Semantic.UNKNOWN)
+                addView(exitStatus.view)
+            }
+        })
     }
 
     private fun readExitHistory() {
         // Only the explicit button reads history; permission refreshes and connection updates do not.
         if (Build.VERSION.SDK_INT < ProcessExitHistory.MIN_SDK || !exitRead.isEnabled || activity.isFinishing || activity.isDestroyed) return
         exitRead.isEnabled = false
-        exitStatus.setText(R.string.gateway_exit_reading)
+        exitStatus.show(activity.getString(R.string.gateway_exit_reading), Semantic.UNKNOWN)
         val app = activity.applicationContext
         val panel = WeakReference(this)
         val handler = Handler(Looper.getMainLooper())
@@ -151,7 +149,7 @@ internal class GatewayPermissionPanel(private val activity: Activity) {
                 activity.getString(R.string.gateway_exit_observed, date, activity.getString(reason))
             }
         }
-        show(exitStatus, text)
+        exitStatus.show(text, when (result) { is Result.Observed -> Semantic.WARN; Result.NotObserved -> Semantic.OK; else -> Semantic.UNKNOWN })
         exitRead.isEnabled = true
     }
 
@@ -166,7 +164,7 @@ internal class GatewayPermissionPanel(private val activity: Activity) {
     }
 
     private fun showShizukuState(state: ShizukuState) {
-        show(shizukuStatus, activity.getString(when (state) {
+        shizukuStatus.show(activity.getString(when (state) {
             ShizukuState.UNSUPPORTED -> R.string.permission_shizuku_unsupported
             ShizukuState.NOT_INSTALLED -> R.string.permission_shizuku_not_installed
             ShizukuState.BINDER_UNOBSERVED -> R.string.permission_shizuku_unobserved
@@ -177,7 +175,12 @@ internal class GatewayPermissionPanel(private val activity: Activity) {
             ShizukuState.REQUEST_PENDING -> R.string.permission_shizuku_pending
             ShizukuState.REQUEST_UNKNOWN -> R.string.permission_shizuku_request_unknown
             ShizukuState.GRANTED -> R.string.permission_shizuku_granted
-        }))
+        }), when (state) {
+            ShizukuState.GRANTED -> Semantic.OK
+            ShizukuState.NOT_GRANTED, ShizukuState.MANAGE_IN_SHIZUKU, ShizukuState.NOT_INSTALLED -> Semantic.WARN
+            else -> Semantic.UNKNOWN
+        })
+        publishSummary()
         shizukuRequest.isEnabled = state == ShizukuState.NOT_GRANTED
         shizukuRequest.visibility = when (state) {
             ShizukuState.NOT_GRANTED, ShizukuState.REQUEST_PENDING, ShizukuState.REQUEST_UNKNOWN -> View.VISIBLE
@@ -188,35 +191,41 @@ internal class GatewayPermissionPanel(private val activity: Activity) {
     fun refresh() {
         val missing = missingSmsPermissions()
         val names = missing.joinToString(activity.getString(R.string.permission_separator)) { activity.getString(it.second) }
-        show(smsStatus, if (missing.isEmpty()) activity.getString(R.string.permission_sms_granted)
-            else activity.getString(R.string.permission_sms_missing, names))
+        smsStatus.show(if (missing.isEmpty()) activity.getString(R.string.permission_sms_granted)
+            else activity.getString(R.string.permission_sms_missing, names), if (missing.isEmpty()) Semantic.OK else Semantic.WARN)
         smsRequest.visibility = if (Build.VERSION.SDK_INT >= 23 && missing.isNotEmpty()) View.VISIBLE else View.GONE
 
         val notifications = notificationsAllowed()
-        show(notificationStatus, activity.getString(when (notifications) {
+        notificationStatus.show(activity.getString(when (notifications) {
             false -> R.string.permission_notification_off
             true -> R.string.permission_notification_on
             null -> R.string.permission_notification_unknown
-        }))
+        }), when (notifications) { true -> Semantic.OK; false -> Semantic.WARN; null -> Semantic.UNKNOWN })
         notificationRequest.visibility = if (Build.VERSION.SDK_INT >= 33 && !hasPermission(Manifest.permission.POST_NOTIFICATIONS)) View.VISIBLE else View.GONE
         val numberSupported = Build.VERSION.SDK_INT >= 26
         val numberGranted = numberSupported && hasPermission(Manifest.permission.READ_PHONE_NUMBERS)
-        simNumberStatus.visibility = if (numberSupported) View.VISIBLE else View.GONE
-        if (numberSupported) show(simNumberStatus, activity.getString(if (numberGranted)
-            R.string.permission_sim_number_granted else R.string.permission_sim_number_not_granted))
+        simNumberStatus.view.visibility = if (numberSupported) View.VISIBLE else View.GONE
+        if (numberSupported) simNumberStatus.show(activity.getString(if (numberGranted)
+            R.string.permission_sim_number_granted else R.string.permission_sim_number_not_granted), if (numberGranted) Semantic.OK else Semantic.UNKNOWN)
         simNumberRequest.visibility = if (numberSupported && !numberGranted) View.VISIBLE else View.GONE
         val exempt = if (Build.VERSION.SDK_INT >= 23) observePolicy { Api23.optimizationExempt(activity) } else null
         val restricted = if (Build.VERSION.SDK_INT >= 28) observePolicy { Api28.backgroundRestricted(activity) } else null
-        show(batteryStatus, activity.getString(when (exempt) {
+        batteryStatus.show(activity.getString(when (exempt) {
             true -> R.string.gateway_battery_exempt
             false -> R.string.gateway_battery_not_exempt
             null -> R.string.gateway_battery_unknown
-        }))
-        show(backgroundStatus, activity.getString(when (restricted) {
+        }), when (exempt) { true -> Semantic.OK; false -> Semantic.WARN; null -> Semantic.UNKNOWN })
+        backgroundStatus.show(activity.getString(when (restricted) {
             true -> R.string.gateway_background_restricted
             false -> R.string.gateway_background_not_restricted
             null -> R.string.gateway_background_unknown
-        }))
+        }), when (restricted) { true -> Semantic.WARN; false -> Semantic.OK; null -> Semantic.UNKNOWN })
+        publishSummary()
+    }
+
+    private fun publishSummary() {
+        val counted = listOf(smsStatus, notificationStatus, batteryStatus, backgroundStatus, shizukuStatus).map { it.semantic }
+        onSummary?.invoke(counted.count { it == Semantic.OK }, counted.count { it == Semantic.WARN || it == Semantic.ERR }, shizukuStatus.semantic)
     }
 
     fun onResult(requestCode: Int) {
@@ -252,15 +261,7 @@ internal class GatewayPermissionPanel(private val activity: Activity) {
         return channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 
-    private fun show(status: TextView, value: String) {
-        if (status.text != value) status.text = value
-    }
-
-    private fun status() = TextView(activity).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-
-    private fun action(label: Int, click: () -> Unit) = Button(activity).apply {
-        minHeight = (48 * resources.displayMetrics.density).toInt()
-        setText(label)
+    private fun action(label: Int, secondary: Boolean = false, click: () -> Unit) = (if (secondary) ui.secondary(label) else ui.primary(label)).apply {
         setOnClickListener { click() }
     }
 

@@ -5,7 +5,8 @@ import java.util.Locale
 internal enum class ActiveActivityLocale(val tag: String, val locale: Locale) {
     ENGLISH("en", Locale.ENGLISH),
     SIMPLIFIED_CHINESE("zh-CN", Locale.SIMPLIFIED_CHINESE),
-    HONG_KONG_CHINESE("zh-HK", Locale("zh", "HK"));
+    HONG_KONG_CHINESE("zh-HK", Locale("zh", "HK")),
+    RUSSIAN("ru", Locale("ru"));
 
     companion object {
         fun fromTag(tag: String?): ActiveActivityLocale? = values().firstOrNull { it.tag == tag }

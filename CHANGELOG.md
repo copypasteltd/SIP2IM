@@ -6,6 +6,13 @@
 
 ### 未发布 · Admin 视觉方案
 
+- Android 网关应用按选定的“浅色大状态环”方案改版，应用名改为 **SIP2IM**：
+  - 三个标签页：**状态**（大状态环、连接 / 权限 / Shizuku 小卡片、绑定、暂停开关）、**检查**（汇总“N 项正常 · M 项需处理”，并按权限、后台与电池、Shizuku、结束记录分卡显示，每行带状态点）、**设置**（外观、语言、短信、绑定、关于）。
+  - 新增明暗主题：跟随系统 / 浅色 / 深色，状态栏和导航栏随主题变色。
+  - 新增俄语：设置中可选“自动 / 简体中文 / English / Русский”。“自动”保持原逻辑，即后台下发的语言，未设置时跟随系统。全部 157 条界面文案已有俄文。
+  - 设置中所选的语言优先于后台下发的语言，且只影响这台手机的界面。
+  - 控件全部按 Graphite 令牌重绘（按钮、输入框、开关、单选、分段控件），仍是原生控件，支持 Android 4.4 起。
+  - 绑定、启动、撤销等业务逻辑和安全判断不变。
 - 按设计稿逐项复查后修正后台：
   - 顶栏：显示页面标题，详情页显示“设备 / 详情”路径；右侧依次为搜索、适配器状态、实时连接、语言和“发送短信”。
   - 侧栏：品牌改为 SIP2IM，底部放账号、主题和退出。
@@ -381,6 +388,13 @@
 
 ### Unreleased · Admin visual direction
 
+- The Android gateway app follows the chosen "light status ring" scheme and is renamed **SIP2IM**:
+  - Three tabs: **Status** (large status ring, connection / permission / Shizuku tiles, binding, pause switch), **Checks** (an "N OK · M need attention" summary, then cards for permissions, background and battery, Shizuku and exit history, each row with a status dot) and **Settings** (appearance, language, SMS, binding, about).
+  - New light and dark themes: System / Light / Dark, with matching status and navigation bars.
+  - Russian added: Settings offers Automatic / 简体中文 / English / Русский. Automatic keeps the previous behaviour (the console-provided language, otherwise the system); all 157 interface strings are translated.
+  - A language chosen in Settings takes precedence over the console-provided one and affects only this phone.
+  - All controls (buttons, fields, switches, radios, segmented controls) are redrawn with the Graphite tokens on native widgets, still from Android 4.4.
+  - Binding, start, retirement logic and safety checks are unchanged.
 - Reviewed the console against the design reference and fixed the gaps:
   - Top bar: shows the page title (a "Devices / Detail" trail on detail pages), then search, adapters, live connection, language and Send SMS.
   - Sidebar: the brand reads SIP2IM, with account, theme and sign-out at the bottom.

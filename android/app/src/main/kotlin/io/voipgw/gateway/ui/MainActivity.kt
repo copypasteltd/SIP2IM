@@ -9,9 +9,13 @@ import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
-import android.widget.Button
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
@@ -50,9 +54,12 @@ class MainActivity : Activity() {
     private val localeRefreshTask = Runnable { refreshActivityLocale() }
     private val localeObserver: () -> Unit = ::scheduleLocaleRefresh
     private lateinit var permissionPanel: GatewayPermissionPanel
+    private lateinit var palette: Palette
+    private var currentTab = 0
 
     private companion object {
         const val LOCALE_RECREATE = "activity_locale_recreate"
+        const val UI_TAB = "ui_tab"
         // Cover the gap between confirmation on the main thread and BindingReplay taking its worker guard.
         val bindingDispatching = AtomicBoolean()
     }
@@ -71,6 +78,8 @@ class MainActivity : Activity() {
     }
 
     private fun readActivityLocale(context: Context): ActiveActivityLocale? {
+        // A language picked in Settings wins; otherwise keep the console-provided locale for this binding.
+        UiPreferences.language(context).locale?.let { return it }
         val credentials = lazy { Credentials(context) }
         return ActiveActivityLocale.readCurrent({ credentials.value.fence.startBindingId() }) { bindingId ->
             val ledger = CommandLedger(context)
@@ -118,6 +127,22 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(localeRefreshTask)
         super.onSaveInstanceState(outState)
         (localeRefresh.requested ?: previousLocaleRequest)?.let { outState.putString(LOCALE_RECREATE, it.tag) }
+        outState.putInt(UI_TAB, currentTab)
+    }
+
+    private fun dialogTheme() = if (palette.dark) AlertDialog.THEME_DEVICE_DEFAULT_DARK else AlertDialog.THEME_DEVICE_DEFAULT_LIGHT
+
+    /** Theme or language picked in Settings: rebuild now unless a binding action or dialog is in flight (then on next launch). */
+    private fun applyUiChange() {
+        if (isFinishing || isDestroyed || bindingDispatching.get() || bindingResultPending || bindingDialog != null || retirementDialog != null) return
+        if (intent?.action == Intent.ACTION_MAIN) setIntent(Intent())
+        localeRefresh.block()
+        mainHandler.removeCallbacks(localeRefreshTask)
+        recreate()
+    }
+
+    private fun RadioButton.nativeLocale(choice: LanguageChoice) {
+        if (Build.VERSION.SDK_INT >= 17) textLocale = choice.locale!!.locale
     }
 
     override fun onPause() {
@@ -168,7 +193,11 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        palette = Palette.resolve(this)
+        setTheme(if (palette.dark) android.R.style.Theme_DeviceDefault_NoActionBar else android.R.style.Theme_DeviceDefault_Light_NoActionBar)
         super.onCreate(savedInstanceState)
+        Ui.applyWindow(this, palette)
+        currentTab = (savedInstanceState?.getInt(UI_TAB) ?: 0).coerceIn(0, 2)
         title = getText(R.string.app_name)
         // Keep a failed-attach loop guard, but not after reading a valid committed locale.
         if (displayedLocale == null) {
@@ -179,50 +208,88 @@ class MainActivity : Activity() {
         val linkEntry = entry?.action == Intent.ACTION_VIEW
         if (linkEntry) setIntent(Intent())
 
+
         val prefs = getSharedPreferences("gateway", MODE_PRIVATE)
-        val content = LinearLayout(this).apply {
+        val ui = Ui(this, palette)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(palette.bg) }
+        // App bar: product name, subtitle and live summary chips.
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val shizukuChip = ui.chip(getText(R.string.tile_shizuku), Semantic.UNKNOWN)
+        val permissionChip = ui.chip("", Semantic.UNKNOWN)
+        chips.addView(shizukuChip)
+        chips.addView(permissionChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = ui.dp(6f) })
+        // Title and subtitle, then the summary chips on their own row so long translations never squeeze the title.
+        root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = (24 * resources.displayMetrics.density).toInt(); setPadding(pad, pad, pad, pad)
-        }
-        content.addView(TextView(this).apply { setText(R.string.app_name); textSize = 24f })
-        content.addView(TextView(this).apply { setText(R.string.foundation_status); textSize = 16f })
-        val status = TextView(this).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        content.addView(status)
-        val startStatus = TextView(this); content.addView(startStatus)
-        val bootStatus = TextView(this).apply {
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            visibility = View.GONE
-        }
-        content.addView(bootStatus)
-        val connectionStatus = TextView(this).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        content.addView(connectionStatus)
-        val retry = Button(this).apply { minHeight = (48 * resources.displayMetrics.density).toInt() }
-        content.addView(retry)
-        content.addView(Switch(this).apply {
-            setText(R.string.pause_gateway); minHeight = (48 * resources.displayMetrics.density).toInt()
-            isChecked = prefs.getBoolean("paused", false)
-            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("paused", checked).apply() }
+            setPadding(ui.dp(20f), ui.dp(16f), ui.dp(16f), ui.dp(10f))
+            addView(ui.title(getText(R.string.app_name)))
+            addView(ui.text(12f, palette.subtle).apply { setText(R.string.app_subtitle) })
+            addView(android.widget.HorizontalScrollView(this@MainActivity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(chips)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(10f) })
         })
-        content.addView(Switch(this).apply {
-            setText(R.string.sms_delivery_reports); minHeight = (48 * resources.displayMetrics.density).toInt()
-            isChecked = prefs.getBoolean(SmsSender.DELIVERY_REPORTS_PREFERENCE, false)
-            setOnCheckedChangeListener { _, checked ->
-                // Local preference for future submissions only. Existing callbacks keep their own evidence.
-                prefs.edit().putBoolean(SmsSender.DELIVERY_REPORTS_PREFERENCE, checked).apply()
+        val tabs = listOf(LinearLayout(this), LinearLayout(this), LinearLayout(this)).onEach {
+            it.orientation = LinearLayout.VERTICAL
+            it.setPadding(ui.dp(16f), ui.dp(4f), ui.dp(16f), ui.dp(24f))
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; tabs.forEach { addView(it) } }) }
+        lateinit var selectTab: (Int) -> Unit
+        val segmented = ui.segmented(listOf(R.string.tab_status, R.string.tab_checks, R.string.tab_settings), currentTab) { selectTab(it) }
+        selectTab = { index ->
+            currentTab = index
+            tabs.forEachIndexed { i, tab -> tab.visibility = if (i == index) View.VISIBLE else View.GONE }
+            @Suppress("UNCHECKED_CAST") (segmented.tag as (Int) -> Unit)(index)
+            scroll.scrollTo(0, 0)
+        }
+        root.addView(segmented, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = ui.dp(16f); rightMargin = ui.dp(16f); bottomMargin = ui.dp(12f)
+        })
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val (statusTab, checksTab, settingsTab) = tabs
+
+        // ---- Status tab: ring hero, quick tiles, binding and gateway control ----
+        val ring = StatusRing(this, palette)
+        val status = ui.live(ui.text(14f, palette.text)).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        val startStatus = ui.caption().apply { gravity = Gravity.CENTER_HORIZONTAL }
+        val bootStatus = ui.live(ui.caption()).apply { gravity = Gravity.CENTER_HORIZONTAL; visibility = View.GONE }
+        val connectionStatus = ui.live(ui.caption()).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.dp(4f), 0, ui.dp(4f)) }
+        val retry = ui.primary()
+        statusTab.addView(ui.card(20f).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(ring, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(ui.space(8f))
+            addView(connectionStatus)
+            addView(status)
+            addView(startStatus)
+            addView(bootStatus)
+            addView(retry)
+        })
+        fun tile(label: Int): Pair<LinearLayout, TextView> {
+            val value = ui.text(16f, palette.text, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = ui.rounded(palette.surface, 14f, palette.border)
+                setPadding(ui.dp(12f), ui.dp(12f), ui.dp(12f), ui.dp(12f))
+                isClickable = true; isFocusable = true
+                setOnClickListener { selectTab(1) }
+                addView(ui.text(12f, palette.muted).apply { setText(label) })
+                addView(value)
             }
-        })
-        content.addView(TextView(this).apply { setText(R.string.sms_delivery_reports_help) })
-        val smsWake = Switch(this).apply {
-            setText(R.string.sms_inbound_wake)
-            minHeight = (48 * resources.displayMetrics.density).toInt()
+            return box to value
         }
-        content.addView(smsWake)
-        content.addView(TextView(this).apply { setText(R.string.sms_inbound_wake_help) })
-        val smsWakeStatus = TextView(this).apply {
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            visibility = View.GONE
-        }
-        content.addView(smsWakeStatus)
+        val (connectionTile, connectionValue) = tile(R.string.tile_connection)
+        val (permissionTile, permissionValue) = tile(R.string.tile_permissions)
+        val (shizukuTile, shizukuValue) = tile(R.string.tile_shizuku)
+        statusTab.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            listOf(connectionTile, permissionTile, shizukuTile).forEachIndexed { i, t ->
+                addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) leftMargin = ui.dp(8f) })
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(12f) })
+
+        val smsWake = ui.switchRow(Switch(this), R.string.sms_inbound_wake)
+        val smsWakeStatus = ui.live(ui.caption()).apply { visibility = View.GONE }
         var shownWakeBinding: String? = null
         var applyingWakeReadback = false
         fun refreshSmsWake() {
@@ -256,40 +323,147 @@ class MainActivity : Activity() {
         }
         val client = BindingClient(applicationContext)
         fun bindingBusy() = bindingDispatching.get() || bindingResultPending || client.isRunning()
-        val linkStatus = TextView(this).apply {
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            visibility = View.GONE
-        }
-        content.addView(linkStatus)
+        val linkStatus = ui.live(ui.text(13f, palette.accentText)).apply { visibility = View.GONE }
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val address = EditText(this).apply {
             id = View.generateViewId()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             isSaveEnabled = false
             setSingleLine(true)
+            setHint(R.string.server_address_hint)
         }
         val code = EditText(this).apply {
             id = View.generateViewId()
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             isSaveEnabled = false
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
             if (Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
-        form.addView(TextView(this).apply { setText(R.string.server_address); labelFor = address.id })
-        form.addView(address)
-        form.addView(TextView(this).apply { setText(R.string.binding_code); labelFor = code.id })
-        form.addView(code)
-        content.addView(form)
-        val button = Button(this).apply { minHeight = (48 * resources.displayMetrics.density).toInt() }
-        content.addView(button)
-        val retireButton = Button(this).apply {
-            setText(R.string.binding_retire)
-            minHeight = (48 * resources.displayMetrics.density).toInt()
+        form.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = GradientDrawable().apply {
+                setColor(palette.accentSoft)
+                cornerRadius = ui.dp(14f).toFloat()
+                setStroke(ui.dp(1.5f), palette.accentText, ui.dp(8f).toFloat(), ui.dp(6f).toFloat())
+            }
+            setPadding(ui.dp(16f), ui.dp(16f), ui.dp(16f), ui.dp(16f))
+            addView(ui.text(14f, palette.text, bold = true).apply { setText(R.string.bind_qr_title); gravity = Gravity.CENTER_HORIZONTAL })
+            addView(ui.caption(R.string.bind_qr_hint).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.dp(6f), 0, 0) })
+        })
+        form.addView(ui.caption(R.string.bind_or_manual).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.dp(14f), 0, ui.dp(2f)) })
+        form.addView(ui.input(R.string.server_address, address))
+        form.addView(ui.input(R.string.binding_code, code, large = true))
+        val button = ui.primary()
+        val bindCard = ui.card().apply {
+            addView(ui.heading(R.string.bind_title))
+            addView(form)
+            addView(linkStatus)
+            addView(button)
         }
-        content.addView(retireButton)
+        statusTab.addView(bindCard)
+        statusTab.addView(ui.card().apply {
+            addView(ui.heading(R.string.gateway_control))
+            addView(ui.switchRow(Switch(this@MainActivity), R.string.pause_gateway).apply {
+                isChecked = prefs.getBoolean("paused", false)
+                setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("paused", checked).apply() }
+            })
+        })
+
+        // ---- Checks tab ----
+        val summaryText = ui.text(15f, palette.text, bold = true)
+        checksTab.addView(ui.card().apply {
+            addView(ui.heading(R.string.checks_title))
+            addView(summaryText)
+            addView(ui.caption(R.string.checks_help).apply { setPadding(0, ui.dp(4f), 0, 0) })
+        })
+        permissionPanel = GatewayPermissionPanel(this, ui)
+        checksTab.addView(permissionPanel.view)
+        permissionPanel.onSummary = { okCount, attention, shizuku ->
+            summaryText.text = getString(R.string.checks_summary, okCount, attention)
+            summaryText.setTextColor(if (attention > 0) palette.warn else palette.ok)
+            val permissionLabel = getString(if (attention > 0) R.string.chip_permissions_attention else R.string.chip_permissions_ok)
+            permissionChip.text = permissionLabel
+            permissionChip.setTextColor(if (attention > 0) palette.warn else palette.ok)
+            permissionChip.background = ui.rounded(if (attention > 0) palette.warnSoft else palette.okSoft, 12f)
+            permissionValue.text = getString(R.string.tile_permissions_value, okCount, okCount + attention)
+            val shizukuLabel = getString(when (shizuku) { Semantic.OK -> R.string.shizuku_short_ok; Semantic.WARN -> R.string.shizuku_short_missing; else -> R.string.shizuku_short_unknown })
+            shizukuValue.text = shizukuLabel
+            shizukuValue.setTextColor(palette.color(shizuku))
+            shizukuChip.text = getString(R.string.chip_shizuku, shizukuLabel)
+            shizukuChip.setTextColor(palette.color(shizuku))
+            shizukuChip.background = ui.rounded(palette.soft(shizuku), 12f)
+        }
+
+        // ---- Settings tab ----
+        settingsTab.addView(ui.card().apply {
+            addView(ui.heading(R.string.settings_appearance))
+            addView(ui.caption(R.string.settings_theme).apply { setPadding(0, 0, 0, ui.dp(8f)) })
+            val choices = ThemeChoice.values()
+            addView(ui.segmented(listOf(R.string.theme_system, R.string.theme_light, R.string.theme_dark), choices.indexOf(UiPreferences.theme(this@MainActivity))) { index ->
+                if (choices[index] != UiPreferences.theme(this@MainActivity) && UiPreferences.setTheme(this@MainActivity, choices[index])) applyUiChange()
+            })
+        })
+        settingsTab.addView(ui.card().apply {
+            addView(ui.heading(R.string.settings_language))
+            // Generated view IDs differ after recreate(); restoring saved checked state would tick the wrong
+            // language and immediately write it. The preference is the only source of truth here.
+            val group = RadioGroup(this@MainActivity).apply { orientation = RadioGroup.VERTICAL; isSaveEnabled = false }
+            val labels = mapOf(LanguageChoice.AUTO to getString(R.string.language_auto), LanguageChoice.SIMPLIFIED_CHINESE to "简体中文",
+                LanguageChoice.ENGLISH to "English", LanguageChoice.RUSSIAN to "Русский")
+            val current = UiPreferences.language(this@MainActivity)
+            LanguageChoice.values().forEach { choice ->
+                group.addView(ui.radio(RadioButton(this@MainActivity), labels.getValue(choice)).apply {
+                    id = View.generateViewId()
+                    // Generated IDs differ after recreate(); restored check state must never re-fire the listener.
+                    isSaveEnabled = false
+                    isSaveEnabled = false
+                    tag = choice
+                    isChecked = choice == current
+                    if (choice != LanguageChoice.AUTO) nativeLocale(choice)
+                })
+            }
+            group.setOnCheckedChangeListener { g, checkedId ->
+                val picked = g.findViewById<RadioButton>(checkedId) ?: return@setOnCheckedChangeListener
+                if (!picked.isChecked) return@setOnCheckedChangeListener
+                val choice = picked.tag as? LanguageChoice ?: return@setOnCheckedChangeListener
+                if (choice != UiPreferences.language(this@MainActivity) && UiPreferences.setLanguage(this@MainActivity, choice)) applyUiChange()
+            }
+            addView(group)
+            addView(ui.caption(R.string.language_help))
+        })
+        settingsTab.addView(ui.card().apply {
+            addView(ui.heading(R.string.settings_sms))
+            addView(ui.switchRow(Switch(this@MainActivity), R.string.sms_delivery_reports).apply {
+                isChecked = prefs.getBoolean(SmsSender.DELIVERY_REPORTS_PREFERENCE, false)
+                setOnCheckedChangeListener { _, checked ->
+                    // Local preference for future submissions only. Existing callbacks keep their own evidence.
+                    prefs.edit().putBoolean(SmsSender.DELIVERY_REPORTS_PREFERENCE, checked).apply()
+                }
+            })
+            addView(ui.caption(R.string.sms_delivery_reports_help))
+            addView(ui.divider())
+            addView(smsWake)
+            addView(ui.caption(R.string.sms_inbound_wake_help))
+            addView(smsWakeStatus)
+        })
+        val retireButton = ui.danger(R.string.binding_retire)
+        val retireCard = ui.card().apply {
+            addView(ui.heading(R.string.settings_binding))
+            addView(ui.caption(R.string.binding_retire_hint))
+            addView(retireButton)
+        }
+        settingsTab.addView(retireCard)
+        settingsTab.addView(ui.card().apply {
+            addView(ui.heading(R.string.settings_about))
+            addView(ui.text(14f, palette.text).apply {
+                text = getString(R.string.about_version, try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "?" })
+            })
+            addView(ui.caption(R.string.foundation_status).apply { setPadding(0, ui.dp(6f), 0, 0) })
+        })
+        selectTab(currentTab)
         var retirementResult: BindingReplay.Result? = null
-        permissionPanel = GatewayPermissionPanel(this)
-        content.addView(permissionPanel.view)
         fun refreshBinding(result: BindingReplay.Result? = null) {
             if (isFinishing || isDestroyed) return
             refreshSmsWake()
@@ -300,6 +474,7 @@ class MainActivity : Activity() {
             val canRetire = !running && (canResume || state == BindingFence.State.TERMINAL || state == BindingFence.State.RECONCILIATION) &&
                 credentials.fence.retirementTarget() != null
             retireButton.visibility = if (canRetire) View.VISIBLE else View.GONE
+            retireCard.visibility = if (canRetire) View.VISIBLE else View.GONE
             retireButton.isEnabled = canRetire
             if (!canRetire) retirementDialog?.dismiss()
             if (result == BindingReplay.Result.RETIRED || result == BindingReplay.Result.RETIREMENT_UNCERTAIN ||
@@ -314,6 +489,7 @@ class MainActivity : Activity() {
                 code.text.clear()
             }
             button.visibility = if (canStart || canResume) View.VISIBLE else View.GONE
+            bindCard.visibility = if (canStart || canResume) View.VISIBLE else View.GONE
             button.isEnabled = !running && (canStart || canResume)
             button.setText(if (canResume) R.string.binding_resume else R.string.bind)
             when {
@@ -351,6 +527,23 @@ class MainActivity : Activity() {
                     ConnectionObservation.State.TERMINAL_CLOSED -> R.string.gateway_connection_terminal_closed
                 })
                 if (connectionStatus.text != connectionLabel) connectionStatus.text = connectionLabel
+                val (level, heroLabel, tileLabel) = when {
+                    binding == BindingFence.State.UNBOUND || binding == BindingFence.State.PENDING_REPLAY ->
+                        Triple(StatusRing.Level.IDLE, R.string.hero_unbound, R.string.tile_conn_none)
+                    connection == ConnectionObservation.State.CONNECTED -> Triple(StatusRing.Level.ONLINE, R.string.hero_online, R.string.tile_conn_online)
+                    connection == ConnectionObservation.State.CONNECTING || connection == ConnectionObservation.State.AWAITING_HELLO ||
+                        connection == ConnectionObservation.State.RECONNECTING || connection == ConnectionObservation.State.DISCONNECTING ->
+                        Triple(StatusRing.Level.BUSY, R.string.hero_connecting, R.string.tile_conn_busy)
+                    connection == ConnectionObservation.State.TERMINAL_CLOSED || connection == ConnectionObservation.State.RECONCILIATION ->
+                        Triple(StatusRing.Level.BLOCKED, R.string.hero_blocked, R.string.tile_conn_blocked)
+                    else -> Triple(StatusRing.Level.IDLE, R.string.hero_unknown, R.string.tile_conn_unknown)
+                }
+                ring.show(level, getString(heroLabel))
+                connectionValue.setText(tileLabel)
+                connectionValue.setTextColor(when (level) {
+                    StatusRing.Level.ONLINE -> palette.ok; StatusRing.Level.BUSY -> palette.warn
+                    StatusRing.Level.BLOCKED -> palette.err; StatusRing.Level.IDLE -> palette.muted
+                })
                 val request = GatewayStart.current(activeBindingId)
                 val start = request.state
                 val boot = activeBindingId?.let { GatewayBootReadback.current(this, it) }
@@ -477,7 +670,7 @@ class MainActivity : Activity() {
                         refreshBinding(BindingReplay.Result.INVALID)
                         return@setOnClickListener
                     }
-                    val dialog = AlertDialog.Builder(this)
+                    val dialog = AlertDialog.Builder(this, dialogTheme())
                         .setTitle(R.string.binding_confirm_title)
                         .setMessage(getString(R.string.binding_confirm_message, origin))
                         .setNegativeButton(android.R.string.cancel, null)
@@ -509,7 +702,7 @@ class MainActivity : Activity() {
                 target.deviceId?.let { getString(R.string.binding_retire_device, it) },
                 instructions
             ).joinToString("\n\n")
-            val dialog = AlertDialog.Builder(this)
+            val dialog = AlertDialog.Builder(this, dialogTheme())
                 .setTitle(R.string.binding_retire_title)
                 .setMessage(message)
                 .setNegativeButton(android.R.string.cancel, null)
@@ -524,7 +717,7 @@ class MainActivity : Activity() {
             }
             dialog.show()
         }
-        setContentView(ScrollView(this).apply { addView(content) })
+        setContentView(root)
         GatewayLocaleChanges.hints.register(localeObserver)
         // Do not reapply a previously delivered code on rotation or task-history restoration.
         if (entry != null && linkEntry && savedInstanceState == null &&
