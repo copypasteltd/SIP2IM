@@ -6,6 +6,8 @@
 
 ### 未发布 · SIP 外呼修复
 
+- 修复网关送往 Asterisk 的通话声音全部丢失：Asterisk 18.10 的外部媒体通道不接收 slin16（没有任何负载类型能被识别为 slin16），而“slin”通道实际按 μ-law 传输。Core 改为与 Asterisk 以 G.711 μ-law（负载类型 0，8 kHz，20 ms）交换音频，并按 20 ms 重组收到的数据包；已用 `*44` 经 Core 回声实测 440 Hz 测试音原样返回。
+- 后台“接入管理 → 设置”中的通话录音已在服务器上开启。
 - 修复 SIP 通话接通后 SIP 一侧完全听不到声音：Asterisk 18.10 的 `bridge_simple` 在外部媒体通道与 PJSIP 通道之间桥接时丢弃写往 PJSIP 的语音帧。现不再加载该模块，桥接改用 `bridge_softmix`；同时停用 `transmit_silence`，并以单一编码应答来电（`incoming_call_offer_pref = local_first`），避免客户端为锁定编码再发 re-INVITE。
 - 新增无需拨打真实电话的诊断号码：`*43` 在 Asterisk 内回声，`*44` 经 Core 媒体通路回声，`*45` 播放 1 kHz 测试音；后台接口 `GET /api/access/diagnostics` 返回进行中与最近 10 通通话的媒体计数（仅在内存中，不写入任何文件或数据库）。
 - 修复 SIP 外呼一律失败（调用记录为 `MEDIA_FAILED`）：Asterisk 的外部媒体通道模块 `chan_rtp` 依赖 `res_rtp_multicast`，后者未加载导致 `chan_rtp` 未能加载。
@@ -353,6 +355,8 @@
 
 ### Unreleased · SIP outbound fix
 
+- Fixed all gateway audio towards Asterisk being lost: Asterisk 18.10 external media does not accept slin16 (no payload type maps back to it), and a "slin" channel is actually carried as μ-law. Core now exchanges G.711 μ-law (payload type 0, 8 kHz, 20 ms) with Asterisk and regroups received packets into 20 ms frames; a 440 Hz tone echoed through Core via `*44` returns unchanged.
+- Call recording is switched on in the server's Access settings.
 - Fixed SIP calls being silent on the SIP side after connecting: Asterisk 18.10's `bridge_simple` dropped voice frames written to the PJSIP channel when bridged with an external media channel. That module is no longer loaded and bridges use `bridge_softmix`; `transmit_silence` is off, and inbound calls are answered with a single codec (`incoming_call_offer_pref = local_first`) so clients do not re-INVITE to lock one.
 - New diagnostic numbers that place no real call: `*43` echoes inside Asterisk, `*44` echoes through the Core media path and `*45` plays a 1 kHz tone; `GET /api/access/diagnostics` returns media counters for live and the last 10 calls (in memory only, never written to files or the database).
 - Fixed SIP outbound calls always failing (`MEDIA_FAILED` in call records): Asterisk's external media module `chan_rtp` depends on `res_rtp_multicast`, which was not loaded, so `chan_rtp` did not load.

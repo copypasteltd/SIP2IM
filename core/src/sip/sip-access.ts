@@ -9,7 +9,7 @@ import type { AccessSessions } from '../access/sessions.js';
 import type { BridgePlatform, CallBridge, VoiceTransport } from '../calls/call-bridge.js';
 import { AmiClient, amiAddress, type AmiEvent } from './ami.js';
 import { AriClient, type AriEvent } from './ari.js';
-import { ExternalMedia } from './external-media.js';
+import { EXTERNAL_MEDIA_FORMAT, ExternalMedia } from './external-media.js';
 import { renderPjsipAccounts, writePjsipAccounts } from './pjsip-config.js';
 
 export interface SipAccessDeps {
@@ -137,7 +137,7 @@ export class SipAccess implements VoiceTransport {
 
   private async prepareMedia(c: SipCall): Promise<void> {
     await this.ari.request('POST', '/bridges', { type: 'mixing', bridgeId: c.bridgeId, name: c.id });
-    await this.ari.request('POST', '/channels/externalMedia', { app: APP, external_host: '127.0.0.1:' + this.media.port, format: 'slin16',
+    await this.ari.request('POST', '/channels/externalMedia', { app: APP, external_host: '127.0.0.1:' + this.media.port, format: EXTERNAL_MEDIA_FORMAT,
       encapsulation: 'rtp', transport: 'udp', connection_type: 'client', direction: 'both', channelId: c.mediaChannelId });
     const v = async (name: string) => (await this.ari.request<{ value: string }>('GET', '/channels/' + encodeURIComponent(c.mediaChannelId) + '/variable', { variable: name })).value;
     this.media.attach(c.audio, await v('UNICASTRTP_LOCAL_ADDRESS'), Number(await v('UNICASTRTP_LOCAL_PORT')));
@@ -161,10 +161,9 @@ export class SipAccess implements VoiceTransport {
   }
 
   private async cleanup(c: SipCall): Promise<void> {
-    if (!this.calls.has(c.id)) return;
+    if (!this.calls.delete(c.id)) return;
     const stats = await this.sideStats(c).catch(() => null);
     if (stats) { this.finishedStats.unshift({ ...stats, endedAt: Date.now() }); this.finishedStats.length = Math.min(this.finishedStats.length, 10); }
-    if (!this.calls.delete(c.id)) return;
     this.media.release(c.audio);
     this.echo.delete(c.audio);
     await this.ari.request('DELETE', '/channels/' + encodeURIComponent(c.mediaChannelId)).catch(() => {});

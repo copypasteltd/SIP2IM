@@ -32,7 +32,7 @@ export class MediaLeg {
       if (this.failures.length > 50) { this.close(); this.event('media_parse_failures'); }
       return false;
     }
-    if (((this.kind === 'browser' || this.kind === 'sip') && frame.format !== 2) || (this.kind === 'adapter' && frame.format !== 3) || (this.kind === 'device' && frame.format === 3) || (this.format !== undefined && frame.format !== this.format)) {
+    if ((this.kind === 'browser' && frame.format !== 2) || (this.kind === 'sip' && frame.format !== 1) || (this.kind === 'adapter' && frame.format !== 3) || (this.kind === 'device' && frame.format === 3) || (this.format !== undefined && frame.format !== this.format)) {
       this.close(); this.event('media_format_changed'); return false;
     }
     if (this.format === undefined) {
