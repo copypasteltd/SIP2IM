@@ -295,6 +295,7 @@ node --test adapters/qq/test/   # QQ 适配器
 | 目的 | 入口 |
 | --- | --- |
 | 决议与本轮迭代 | [冲突解决文档](docs/20261130冲突解决文档.md) · [迭代索引](docs/20261130迭代/00-索引.md) · [开发路径](docs/20261130迭代/04-开发路径.md) · [进度台账](docs/20261130迭代/08-进度变更控制与风险.md) |
+| SIP / SMPP 对外接入（规划中） | [20261201 SIP / SMPP 接口接入适配方案](docs/20261201SIP-SMPP接口接入适配方案.md) |
 | 使用与运维 | [使用与运维手册](docs/USAGE.md) · [部署与运维](docs/20261130迭代/07-部署与运维.md) · [平台登录恢复](docs/platform-login-recovery.md) |
 | 开发 | [仓库接入](AGENTS.md) · [贡献指南](CONTRIBUTING.md) · [实现说明](docs/IMPLEMENTATION.md) · [接口与数据变更](docs/20261130迭代/05-接口与数据变更.md) |
 | 测试与发布 | [测试与验收](docs/20261130迭代/06-测试与验收.md) · [发布检查清单](docs/RELEASE-CHECKLIST.md) · [变更记录](CHANGELOG.md) |
@@ -591,6 +592,7 @@ Known pre-existing test failures and their causes are listed in [testing and acc
 | Purpose | Entry |
 | --- | --- |
 | Decisions and this iteration | [Resolution charter](docs/20261130冲突解决文档.md) · [Iteration index](docs/20261130迭代/00-索引.md) · [Development path](docs/20261130迭代/04-开发路径.md) · [Progress ledger](docs/20261130迭代/08-进度变更控制与风险.md) |
+| External SIP / SMPP access (planned) | [20261201 SIP / SMPP access adaptation plan](docs/20261201SIP-SMPP接口接入适配方案.md) (Chinese) |
 | Usage and operations | [Usage and operations](docs/USAGE.md) · [Deployment and operations](docs/20261130迭代/07-部署与运维.md) · [Platform login recovery](docs/platform-login-recovery.md) |
 | Development | [Repository intake](AGENTS.md) · [Contributing](CONTRIBUTING.md) · [Implementation](docs/IMPLEMENTATION.md) · [Interface and data changes](docs/20261130迭代/05-接口与数据变更.md) |
 | Testing and release | [Testing and acceptance](docs/20261130迭代/06-测试与验收.md) · [Release checklist](docs/RELEASE-CHECKLIST.md) · [Changelog](CHANGELOG.md) |

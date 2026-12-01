@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · SIP / SMPP 接入方案
+
+- 新增 [20261201 SIP / SMPP 接口接入适配方案](docs/20261201SIP-SMPP接口接入适配方案.md)：接入账号与权限、SMPP v3.4 服务端、经 Asterisk 的 SIP 接入、调用记录、端口与转发、安全措施、开发路径与验收。冲突解决文档新增 D15（SIP / SMPP 调用记录不受 D08 约束）、D16（不启用 TLS）、D17（对外提供 SIP 与 SMPP 接口）。仅为方案，尚未实现。
+
 ### 未发布 · 经 Shizuku 发送短信（未在设备上验证）
 
 - Android 发送短信时优先通过 Shizuku 的 shell 身份（uid 2000）调用系统短信服务，以避开 MIUI / HyperOS 对第三方应用逐条弹出的发送确认；应用自己的发送与投递回执照常收到。只有确定请求没有到达系统时才改走原来的发送方式；调用结果不明时按“结果未知”处理，不重发。已编译并通过单元测试，尚未在手机上安装或用真实短信验证。
@@ -313,6 +317,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · SIP / SMPP access plan
+
+- Added the [20261201 SIP / SMPP access adaptation plan](docs/20261201SIP-SMPP接口接入适配方案.md) (Chinese): access accounts and permissions, an SMPP v3.4 server, SIP access through Asterisk, call records, ports and forwarding, security measures, development path and acceptance. The resolution charter adds D15 (SIP / SMPP call records are outside D08), D16 (no TLS) and D17 (offer SIP and SMPP interfaces). Plan only; not implemented.
 
 ### Unreleased · SMS through Shizuku (not verified on the device)
 
