@@ -70,9 +70,10 @@ export function DeviceDetails() {
   if (device?.id !== deviceId) return <p role="alert">{t('loadError')}</p>;
   const unknown = t('unknown');
   return <>
-    <Link to="/devices">← {t('devices')}</Link>
+    <Link className="back-link" to="/devices">← {t('devices')}</Link>
     <h1>{device.name}</h1>
     {stale && <p>{t('device.detail.staleHelp')}</p>}
+    <div className="detail-grid"><div className="detail-main">
     <section className="panel">
       <h2>{t('device.information')}</h2>
       <p>{t('device.detail.id')}: <span className="mono wrap-anywhere">{device.id}</span></p>
@@ -87,10 +88,12 @@ export function DeviceDetails() {
       <Slots sims={device.sims}/>
       {device.sims.map(sim => <SimActions key={sim.id} sim={sim} deviceId={device.id} isDefault={device.defaultSimId === sim.id}/>)}
     </section>
+    </div><div className="detail-side">
     <DeviceHealth status={device.status} stale={stale}/>
     <DeviceDiagnostics device={device} stale={stale}/>
     <HostShizukuObservation key={'usb-' + device.id} value={device.usbAutostart}/>
     <DeviceEvents events={device.recentEvents} deviceId={device.id}/>
+    </div></div>
     <DeviceActions key={device.id} device={device}/>
   </>;
 }

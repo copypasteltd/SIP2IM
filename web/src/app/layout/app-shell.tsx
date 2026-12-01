@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Status } from '../../components/ui/status';
 import { useConnection } from '../../realtime/use-admin-socket';
@@ -54,6 +54,23 @@ function ThemeToggle() {
     <Icon name={preference === 'system' ? 'system' : shown === 'dark' ? 'moon' : 'sun'}/>
   </button>;
 }
+/** Top bar title: the section name, or a breadcrumb back to the section on detail pages (design spec §7). */
+function TopbarTitle() {
+  const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const [section, detail] = pathname.split('/').filter(Boolean);
+  const known = routes.find(route => route === section);
+  if (!known) return <span className="topbar-title"/>;
+  return detail
+    ? <div className="topbar-title breadcrumb"><Link to={'/' + known} aria-label={t('shell.backTo', { section: t(known) })}>{t(known)}</Link><span aria-hidden="true">/</span><span className="crumb-current">{t('shell.detail')}</span></div>
+    : <span className="topbar-title" aria-hidden="true">{t(known)}</span>;
+}
+
+function useDepth() {
+  const { pathname } = useLocation();
+  return pathname.split('/').filter(Boolean).length > 1 ? 'detail' : 'top';
+}
+
 const adapters = ['qq', 'telegram'] as const;
 type Health = { adapters?: Partial<Record<typeof adapters[number], string>> };
 
@@ -64,6 +81,7 @@ export function AppShell() {
   const { session, version, signingOut, feedback } = locale;
   const feedbackId = useId();
   const [palette, setPalette] = useState(false);
+  const depth = useDepth();
   useShortcuts(() => setPalette(true));
   const health = useQuery({ queryKey: ['health'], queryFn: ({ signal }) => request<Health>('/api/health', { auth: false, signal }), refetchInterval: 30_000 });
 
@@ -91,26 +109,34 @@ export function AppShell() {
         ? <AlertNavLink key={route} session={session} version={version} enabled={!signingOut}/>
         : <NavLink className="nav-link" key={route} to={'/' + route}><Icon name={navMeta[route].icon}/><span className="nav-text">{t(route)}</span>
           <kbd className="nav-kbd" aria-hidden="true">G {navMeta[route].key.toUpperCase()}</kbd></NavLink>)}</SidebarNavigation>
-      <div className="sidebar-footer"><span className="avatar" aria-hidden="true">{(session?.username ?? '?').slice(0, 1).toUpperCase()}</span>
-        <span className="sidebar-user">{session?.username}</span><ThemeToggle/></div>
+      <div className="sidebar-footer">
+        <div className="sidebar-account"><span className="avatar" aria-hidden="true">{(session?.username ?? '?').slice(0, 1).toUpperCase()}</span>
+          <span className="sidebar-user">{session?.username}</span><ThemeToggle/>
+          <button type="button" className="icon-button" disabled={signingOut} aria-label={t(signingOut ? 'auth.signingOut' : 'auth.logout')}
+            title={t(signingOut ? 'auth.signingOut' : 'auth.logout')} onClick={() => { void signOut(); }}><Icon name="logout"/></button></div>
+      </div>
     </aside>
-    <div className="workspace"><header className="status-bar">
-      <button type="button" className="palette-trigger" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K Meta+K">
+    <div className="workspace" data-depth={depth}><header className="status-bar">
+      <TopbarTitle/>
+      <button type="button" className="palette-trigger" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K Meta+K" aria-label={t('shell.palette')}>
         <Icon name="search"/><span>{t('shell.paletteHint')}</span><kbd aria-hidden="true">Ctrl K</kbd></button>
       <div className="status-items">
       {adapters.map(platform => {
         const reported = health.isError ? undefined : health.data?.data?.adapters?.[platform];
-        return <span key={platform}>{platform === 'qq' ? 'QQ' : 'Telegram'} <Status semantic={reported === 'online' ? 'ok' : 'unk'}>{t(reported === 'online' ? 'capability.adapterReachable' : reported === 'offline' ? 'capability.adapterNotReachable' : 'capability.adapterNotObserved')}</Status></span>;
+        return <span key={platform} className="adapter-chip"><span className="adapter-name">{platform === 'qq' ? 'QQ' : 'Telegram'}</span> <Status semantic={reported === 'online' ? 'ok' : 'unk'}>{t(reported === 'online' ? 'capability.adapterReachable' : reported === 'offline' ? 'capability.adapterNotReachable' : 'capability.adapterNotObserved')}</Status></span>;
       })}
-      <span className="connection"><Status semantic={connection === 'connected' ? 'ok' : 'warn'}>{t(connection === 'connected' ? 'connectionEstablished' : connection === 'connecting' ? 'capability.connecting' : 'disconnected')}</Status></span>
-    </div><div><div className="action-row">
-      <label className="language"><span>{t('language')}</span>
-        <select value={locale.language} disabled={locale.disabled} aria-describedby={feedback ? feedbackId : undefined}
-          onChange={event => { locale.save(event.currentTarget.value); }}>
-          <option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-HK" lang="zh-HK">繁體中文（香港）</option><option value="en" lang="en">English</option>
-        </select>
-      </label><button type="button" className="secondary" disabled={signingOut} onClick={() => { void signOut(); }}>{t(signingOut ? 'auth.signingOut' : 'auth.logout')}</button>
-    </div>{feedback && <p id={feedbackId} className={locale.error ? 'form-error' : undefined} role={locale.error ? 'alert' : 'status'}>{t(feedback)}</p>}</div></header>
+      <span className={'connection live-pill' + (connection === 'connected' ? ' is-live' : '')}><Status semantic={connection === 'connected' ? 'ok' : 'warn'}>{t(connection === 'connected' ? 'connectionEstablished' : connection === 'connecting' ? 'capability.connecting' : 'disconnected')}</Status></span>
+      </div>
+      <div className="topbar-locale">        <label className="language"><Icon name="globe"/><span className="sr-only">{t('language')}</span>
+          <select value={locale.language} disabled={locale.disabled} aria-describedby={feedback ? feedbackId : undefined}
+            onChange={event => { locale.save(event.currentTarget.value); }}>
+            <option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-HK" lang="zh-HK">繁體中文（香港）</option><option value="en" lang="en">English</option>
+          </select>
+        </label>
+        {feedback && <p id={feedbackId} className={locale.error ? 'form-error' : 'metric-caption'} role={locale.error ? 'alert' : 'status'}>{t(feedback)}</p>}
+      </div>
+      <Link className="button topbar-action" to="/sms"><Icon name="sms"/><span>{t('shell.sendSms')}</span></Link>
+    </header>
     <AccountBanner/><main id="main" tabIndex={-1}><Outlet/></main></div>
     <CommandPalette routes={paletteRoutes} open={palette} onClose={() => setPalette(false)}/>
   </div>;

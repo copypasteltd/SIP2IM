@@ -1,4 +1,5 @@
 import {useId,type FormEvent} from 'react';
+import { SectionIndex } from '../../components/ui/section-index';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { MoreSettings } from './more-settings';
@@ -60,6 +61,6 @@ export function SettingsPage() {
   const readbackFailed = status.kind === 'recovery' && status.read === 'failed';
   return <><h1>{t('settings')}</h1>{query.data ? <>
     {query.isError && !readbackFailed && <p role="alert">{t('settingsPage.refreshFailed')}</p>}
-    <Form settings={query.data.data}/><MoreSettings settings={query.data.data}/><AccountSettings/>
+    <SectionIndex label={t('shell.sections')}><Form settings={query.data.data}/><MoreSettings settings={query.data.data}/><AccountSettings/></SectionIndex>
   </> : query.isPending ? <p role="status">{t('loading')}</p> : <p role="alert">{t('loadError')}</p>}</>;
 }

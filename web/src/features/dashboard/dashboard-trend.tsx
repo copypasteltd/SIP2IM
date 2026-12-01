@@ -1,11 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { request } from '../../api/client';
+import { useSeries, type SeriesRange as Range } from './dashboard-series';
 
-type Point = { t: number; smsIn: number; smsOut: number; calls: number };
-type Series = { range: Range; bucket: 'hour' | 'day'; points: Point[] };
-type Range = '24h' | '7d' | '30d';
 const ranges: Range[] = ['24h', '7d', '30d'];
 const W = 720, H = 180;
 
@@ -15,10 +11,8 @@ export function DashboardTrend() {
   const [range, setRange] = useState<Range>('24h');
   const [hover, setHover] = useState<number | null>(null);
   const tableId = useId();
-  const tz = -new Date().getTimezoneOffset();
-  const query = useQuery({ queryKey: ['dashboard', 'series', range, tz],
-    queryFn: ({ signal }) => request<Series>('/api/dashboard/series?range=' + range + '&tz=' + tz, { signal }), refetchInterval: 60_000 });
-  const series = query.data?.data;
+  const query = useSeries(range);
+  const series = query.data;
   const points = series?.points ?? [];
   const max = Math.max(4, ...points.map(p => Math.max(p.smsIn + p.smsOut, p.calls)));
   const step = points.length ? W / points.length : W;
@@ -28,8 +22,8 @@ export function DashboardTrend() {
   const ticks = points.length ? [0, Math.floor(points.length / 4), Math.floor(points.length / 2), Math.floor(points.length * 3 / 4), points.length - 1] : [];
   const totals = points.reduce((a, p) => ({ smsIn: a.smsIn + p.smsIn, smsOut: a.smsOut + p.smsOut, calls: a.calls + p.calls }), { smsIn: 0, smsOut: 0, calls: 0 });
   const focus = hover !== null ? points[hover] : undefined;
-  return <section className="panel trend-panel" aria-labelledby={tableId + '-title'}>
-    <div className="panel-heading">
+  return <section className="panel card trend-panel" aria-labelledby={tableId + '-title'}>
+    <div className="card-header">
       <h2 id={tableId + '-title'}>{t('dashboardTrend.title')}</h2>
       <div className="legend" aria-hidden="true">
         <span><i className="swatch swatch-in"/>{t('dashboardTrend.smsIn')}</span><span><i className="swatch swatch-out"/>{t('dashboardTrend.smsOut')}</span>
@@ -39,7 +33,7 @@ export function DashboardTrend() {
         {ranges.map(r => <button key={r} type="button" role="radio" aria-checked={range === r} onClick={() => setRange(r)}>{t('dashboardTrend.ranges.' + r)}</button>)}
       </div>
     </div>
-    {query.isPending ? <div className="skeleton chart-skeleton" role="status" aria-label={t('loading')}/> : query.isError || !series
+    <div className="card-body">{query.isPending ? <div className="skeleton chart-skeleton" role="status" aria-label={t('loading')}/> : query.isError || !series
       ? <p className="empty">{t('dashboardTrend.unavailable')}</p>
       : <>
         <p className="trend-totals"><span>{t('dashboardTrend.smsIn')} <b className="num">{totals.smsIn}</b></span>
@@ -59,6 +53,6 @@ export function DashboardTrend() {
         <table className="sr-only"><caption>{t('dashboardTrend.title')}</caption><thead><tr><th>{t('dashboardTrend.time')}</th><th>{t('dashboardTrend.smsIn')}</th>
           <th>{t('dashboardTrend.smsOut')}</th><th>{t('dashboardTrend.calls')}</th></tr></thead>
           <tbody>{points.map(p => <tr key={p.t}><td>{label(p.t)}</td><td>{p.smsIn}</td><td>{p.smsOut}</td><td>{p.calls}</td></tr>)}</tbody></table>
-      </>}
+      </>}</div>
   </section>;
 }

@@ -220,28 +220,35 @@ node tools/demo/server.mjs
 
 </details>
 
+#### 手机浏览器
+
+宽度不超过 860px 时，侧栏收进顶部的“导航”菜单，账号、主题和退出也在这个菜单里；顶栏只保留页面标题、搜索、实时连接状态、语言和“发送短信”按钮；指标卡改为两列，表格可左右滑动，输入框放大到 16px，避免 iPhone 自动缩放。下图依次为：登录、仪表盘、导航菜单、短信、接入管理、设置、设备详情。
+
+<a href="docs/media/admin/mobile-light-login.png"><img src="docs/media/admin/mobile-light-login.png" width="180" alt="手机 登录"></a> <a href="docs/media/admin/mobile-light-dashboard.png"><img src="docs/media/admin/mobile-light-dashboard.png" width="180" alt="手机 仪表盘"></a> <a href="docs/media/admin/mobile-light-navigation.png"><img src="docs/media/admin/mobile-light-navigation.png" width="180" alt="手机 导航菜单"></a> <a href="docs/media/admin/mobile-dark-sms.png"><img src="docs/media/admin/mobile-dark-sms.png" width="180" alt="手机 短信"></a> <a href="docs/media/admin/mobile-dark-access.png"><img src="docs/media/admin/mobile-dark-access.png" width="180" alt="手机 接入管理"></a> <a href="docs/media/admin/mobile-dark-settings.png"><img src="docs/media/admin/mobile-dark-settings.png" width="180" alt="手机 设置"></a> <a href="docs/media/admin/mobile-light-device-detail.png"><img src="docs/media/admin/mobile-light-device-detail.png" width="180" alt="手机 设备详情"></a>
+
 #### 通用操作
 
 | 操作 | 方法 |
 | --- | --- |
 | 登录 | 打开后台地址，输入管理员账号与密码；连续输错会临时锁定并显示倒计时 |
-| 切换主题 | 侧栏左下角按钮依次切换 跟随系统 → 浅色 → 深色；或在 **设置 → 账号 → 主题** 中选择。选择保存在本浏览器 |
+| 切换主题 | 侧栏左下角按钮依次切换 跟随系统 → 浅色 → 深色；或在 **设置 → 主题** 中选择。选择保存在本浏览器 |
+| 退出 / 账号 | 侧栏左下角显示当前管理员，旁边是主题与退出按钮（手机上在“导航”菜单里） |
 | 切换语言 | 顶栏 **界面语言**：简体中文、繁體中文（香港）、English；登录后的选择会保存到账号 |
 | 命令面板 | `Ctrl K`（macOS 为 `⌘ K`）或点击顶栏搜索框：输入页面名称跳转，或执行“发送短信”“切换主题” |
 | 快捷键 | 先按 `G` 再按：`D` 仪表盘、`V` 设备、`S` 短信、`C` 通话、`P` 平台通道、`A` 接入管理、`M` 指令记录、`L` 告警、`,` 设置。在输入框里不触发 |
 | 连接状态 | 顶栏右侧显示 QQ、Telegram 适配器与实时连接状态；实时连接断开时页面数据标记为“未知”，不会显示过期数字 |
-| 退出 | 顶栏 **退出控制台**；修改密码后所有会话失效 |
+| 修改密码 | **设置 → 修改密码**；修改后所有会话失效 |
 
 #### 各页面操作
 
 | 页面 | 能做什么 | 操作要点 |
 | --- | --- | --- |
-| 仪表盘 | 设备、SIM、短信与通话能力的汇总；短信与通话趋势图；平台通道、SIP / SMPP 接入、告警和进行中的通话 | 趋势图可切换 24 小时 / 7 天 / 30 天，鼠标悬停看单时段数值；数据每 30–60 秒刷新 |
+| 仪表盘 | 告警条；六个指标（设备在线、SIM 就绪、今日短信、今日通话、SIP 注册、SMPP 绑定）；短信与通话趋势；平台通道（QQ、Telegram、SIP、SMPP）；最近短信与最近通话；进行中的通话、未处理告警；设备与能力明细 | 趋势图可切换 24 小时 / 7 天 / 30 天，鼠标悬停看单时段数值；数据每 30–60 秒刷新 |
 | 设备 | 设备卡片列表（在线状态、最后心跳、卡槽与号码） | **绑定新设备** 签发绑定码（二维码 + 文本码，有效期内单次使用）；**绑定记录** 查看与撤销；可按名称和连接状态筛选 |
 | 设备详情 | 设备信息、心跳观测、SIM 卡、通话开关、暂停与解绑 | 为每张 SIM 填写本机号码并 **保存号码**；**设为默认卡** 决定外呼和短信默认用哪张卡；解绑在页面底部，需二次确认 |
 | 短信 | 会话列表与会话内容；新建短信；搜索历史记录 | **新建短信** 选择设备与 SIM、填写号码与内容，下方实时显示字数与分段；任务状态以“已发送 / 发送失败 / 结果未知”显示，结果未知的短信不会自动重发 |
 | 通话 | 通话记录与详情（通话腿、事件、结束原因）；浏览器通话 | **浏览器通话** 在管理员浏览器与手机之间建立语音（需设备开启通话功能）；详情页显示每条通话腿的接通与挂断时间 |
-| 平台通道 | 来电平台选择（QQ / Telegram）；两个平台的登录、配对与能力状态；平台账号配置 | QQ 在此扫码登录；Telegram 填写 API ID / Hash 与手机号后输入验证码；**配对码** 用于把 QQ / Telegram 私聊用户绑定为接收者 |
+| 平台通道 | 顶部选择 **来电平台**；下面 QQ、Telegram 各一张卡片，分三栏：**运行状态**（适配器、登录、配对和各项功能是否可用）、**登录与配对**（登录 / 登出 / 解除配对、配对码）、**设置**（这个平台自己的开关和账号参数） | QQ：在“设置”里打开 **启用 QQ** 并保存，再点“登录”扫码。Telegram：在“设置”里填写 API ID / Hash 和桥接账号数字 ID、打开 **启用 Telegram** 并保存，服务重启约 5 秒后点“登录”输入验证码。**配对码** 发给要接收短信与来电的私聊用户 |
 | 接入管理 · 账号 | 管理对外 SIP / SMPP 接入账号 | **新建账号** 后分别 **开通并生成密码**（SMPP、SIP 各一套，密码只显示一次）；**编辑** 设置权限、可用 SIM、默认 SIM、有效期、IP 白名单；**重置密码 / 撤销** 立即生效 |
 | 接入管理 · 在线会话 | 当前 SIP 注册与 SMPP 绑定 | 可 **强制下线** 某个会话 |
 | 接入管理 · 调用记录 | 所有 SIP / SMPP 调用（连接、认证失败、发送、推送、注册、拨号、挂断） | 按协议、结果、账号、号码、操作筛选；**导出 CSV**；按保留期自动清理 |
@@ -250,14 +257,14 @@ node tools/demo/server.mjs
 | 接入管理 · 设置 / 接入信息 | 录音开关、每 SIM 短信排队上限、记录保留天数；对外地址与端口 | 接入信息可直接抄给客户端配置（详见 [SIP 与 SMPP 接入](#sip-与-smpp-接入)） |
 | 指令记录 | QQ / Telegram 私聊指令的执行记录 | 用于核对谁在何时让网关发了什么短信或拨了什么号 |
 | 告警 | 设备离线、权限缺失、平台不可用等告警 | 按状态筛选，**确认告警**；侧栏显示未处理数量 |
-| 设置 | 账号（语言、主题、改密码）；短信转发与限速；心跳与离线判定；机器人回复语言；默认设备 | 每个分组单独 **保存**；与其他管理员同时修改时会提示冲突，不会覆盖对方的更改 |
+| 设置 | 短信转发与限速；心跳与离线判定；机器人回复语言；默认设备；通话与告警计时；界面语言；主题；修改密码 | 左侧目录可直接跳到分组；每个分组单独 **保存**；与其他管理员同时修改时会提示冲突，不会覆盖对方的更改 |
 
 #### 重新截取截图
 
 ```sh
 npm --prefix web run build --workspaces=false
 node tools/demo/server.mjs                     # 另开一个终端
-node tools/demo/screens.mjs "<Chrome 或 Edge 可执行文件路径>"   # 输出到 docs/media/admin/
+node tools/demo/screens.mjs "<Chrome 或 Edge 可执行文件路径>"   # 输出到 docs/media/admin/（桌面 32 张 + 手机 14 张）
 ```
 
 ### 手机准备（Android / MIUI / HyperOS）
@@ -689,28 +696,35 @@ The console follows the [Graphite design specification](docs/design/20261201-Gra
 
 </details>
 
+#### Phone browsers
+
+At 860 px or narrower the sidebar folds into the "Navigation" menu at the top, which also holds the account, theme and sign-out buttons; the top bar keeps only the page title, search, live connection, language and Send SMS; KPI tiles use two columns, tables scroll sideways, and fields use 16 px text so iPhones do not zoom in. Shown: sign-in, dashboard, navigation menu, SMS, access, settings, device detail.
+
+<a href="docs/media/admin/mobile-light-login.png"><img src="docs/media/admin/mobile-light-login.png" width="180" alt="Phone Sign-in"></a> <a href="docs/media/admin/mobile-light-dashboard.png"><img src="docs/media/admin/mobile-light-dashboard.png" width="180" alt="Phone Dashboard"></a> <a href="docs/media/admin/mobile-light-navigation.png"><img src="docs/media/admin/mobile-light-navigation.png" width="180" alt="Phone Navigation menu"></a> <a href="docs/media/admin/mobile-dark-sms.png"><img src="docs/media/admin/mobile-dark-sms.png" width="180" alt="Phone SMS"></a> <a href="docs/media/admin/mobile-dark-access.png"><img src="docs/media/admin/mobile-dark-access.png" width="180" alt="Phone Access"></a> <a href="docs/media/admin/mobile-dark-settings.png"><img src="docs/media/admin/mobile-dark-settings.png" width="180" alt="Phone Settings"></a> <a href="docs/media/admin/mobile-light-device-detail.png"><img src="docs/media/admin/mobile-light-device-detail.png" width="180" alt="Phone Device detail"></a>
+
 #### Everyday use
 
 | Task | How |
 | --- | --- |
 | Sign in | Open the console URL and enter the administrator account; repeated failures lock sign-in briefly with a countdown |
-| Theme | The button at the bottom left cycles System → Light → Dark; or choose under **Settings → Account → Theme**. The choice is kept in this browser |
+| Theme | The button at the bottom left cycles System → Light → Dark; or choose under **Settings → Theme**. The choice is kept in this browser |
+| Account / sign out | The bottom of the sidebar shows the administrator with the theme and sign-out buttons (inside the Navigation menu on phones) |
 | Language | **Interface language** in the top bar: 简体中文, 繁體中文（香港）, English; after sign-in it is saved to the account |
 | Command palette | `Ctrl K` (`⌘ K` on macOS) or the search box in the top bar: type a page name to jump, or run "Send SMS" / "Toggle theme" |
 | Shortcuts | Press `G` then: `D` dashboard, `V` devices, `S` SMS, `C` calls, `P` channels, `A` access, `M` commands, `L` alerts, `,` settings. Ignored while typing in a field |
 | Connection state | The top bar shows the QQ and Telegram adapters and the live connection; while it is down, page data is marked unknown instead of showing stale numbers |
-| Sign out | **Sign out** in the top bar; changing the password ends every session |
+| Change password | **Settings → Change password**; this ends every session |
 
 #### Pages
 
 | Page | What it does | Notes |
 | --- | --- | --- |
-| Dashboard | Device, SIM, SMS and call readiness; SMS and call activity chart; channels, SIP / SMPP access, alerts and live calls | The chart switches between 24 h / 7 days / 30 days; hover for a single period; data refreshes every 30–60 s |
+| Dashboard | Alert strip; six KPIs (devices online, SIMs ready, SMS today, calls today, SIP registered, SMPP bound); SMS and call activity; channels (QQ, Telegram, SIP, SMPP); recent SMS and calls; live calls and open alerts; device and readiness details | The chart switches between 24 h / 7 days / 30 days; hover for a single period; data refreshes every 30–60 s |
 | Devices | Device cards (online state, last heartbeat, slots and numbers) | **Bind new device** issues a one-time binding code (QR + text); **Binding records** lists and revokes them; filter by name and connection |
 | Device detail | Device facts, heartbeat observations, SIMs, calling switch, pause and unbind | Enter each SIM's number and **Save number**; **Set as default** picks the SIM for outbound calls and SMS; unbinding sits at the bottom and needs confirmation |
 | SMS | Threads and messages; new SMS; history search | **New SMS** picks device and SIM, shows characters and segments live; task states are sent / failed / outcome unknown, and unknown outcomes are never resent |
 | Calls | Call records and detail (legs, events, end cause); browser calling | **Browser call** connects the administrator's browser with the phone (calling must be enabled on the device) |
-| Channels | Inbound platform (QQ / Telegram); sign-in, pairing and capabilities of both platforms; platform account settings | QQ signs in by QR here; Telegram needs API ID / hash and phone number, then the code; **Pairing code** links a QQ / Telegram private chat as the recipient |
+| Channels | **Inbound platform** at the top; below it one card each for QQ and Telegram, in three columns: **Status** (adapter, sign-in, pairing and feature readiness), **Sign-in and pairing** (sign in / out, unpair, pairing code) and **Settings** (that platform's own switches and account fields) | QQ: turn on **Enable QQ** under Settings and save, then sign in with Login and scan the QR code. Telegram: enter API ID / hash and the bridge account's numeric ID, turn on **Enable Telegram** and save; after the roughly 5-second restart, sign in with Login and enter the code. **Pairing code** links the private-chat user who receives SMS and calls |
 | Access · accounts | External SIP / SMPP accounts | **New account**, then **issue a password** for SMPP and SIP separately (shown once); **Edit** permissions, allowed SIMs, default SIM, expiry, IP allow list; **Reset / revoke** apply immediately |
 | Access · sessions | Current SIP registrations and SMPP binds | **Disconnect** a session |
 | Access · call records | Every SIP / SMPP operation (connects, authentication failures, submits, pushes, registrations, dials, hang-ups) | Filter by protocol, result, account, number and operation; **Export CSV**; purged by the retention setting |
@@ -719,14 +733,14 @@ The console follows the [Graphite design specification](docs/design/20261201-Gra
 | Access · settings / connection info | Recording switch, per-SIM SMS queue limit, record retention; public address and ports | Copy connection info straight into a client (see [SIP and SMPP access](#sip-and-smpp-access)) |
 | Commands | QQ / Telegram private-chat commands | Shows who asked the gateway to send which SMS or dial which number, and when |
 | Alerts | Device offline, missing permissions, platform unavailable and more | Filter by state, **Acknowledge**; the sidebar shows the open count |
-| Settings | Account (language, theme, password); SMS forwarding and rate limit; heartbeat and offline thresholds; bot reply language; default device | Each group has its own **Save**; concurrent edits by another administrator are reported as conflicts, never overwritten |
+| Settings | SMS forwarding and rate limit; heartbeat and offline thresholds; bot reply language; default device; call and alert timers; interface language; theme; password | The index on the left jumps to a group; each group has its own **Save**; concurrent edits by another administrator are reported as conflicts, never overwritten |
 
 #### Recapturing the screenshots
 
 ```sh
 npm --prefix web run build --workspaces=false
 node tools/demo/server.mjs                     # in another terminal
-node tools/demo/screens.mjs "<path to Chrome or Edge>"   # writes docs/media/admin/
+node tools/demo/screens.mjs "<path to Chrome or Edge>"   # writes docs/media/admin/ (32 desktop + 14 phone)
 ```
 
 ### Phone setup (Android / MIUI / HyperOS)

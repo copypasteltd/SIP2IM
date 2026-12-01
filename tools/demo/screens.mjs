@@ -43,9 +43,15 @@ const evaluate = async (fn, ...args) => { const r = await send('Runtime.evaluate
 const go = async url => { await send('Page.navigate', { url: origin + url }); await delay(400); };
 const settle = async () => { await until(() => evaluate(() => !document.querySelector('[role=status][aria-label], .skeleton') && document.readyState === 'complete'), 'settle').catch(() => {}); await delay(900); };
 const hideBanner = () => evaluate(() => { const b = document.getElementById('voip-demo-banner'); if (b) b.remove(); document.body.style.paddingTop = '0'; return true; });
+let view = { width, height };
+async function viewport(w, h, mobile) {
+  view = { width: w, height: h };
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: mobile ? 2 : 1, mobile });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: mobile });
+}
 async function shot(name) {
   await hideBanner(); await delay(200);
-  const { data } = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height, scale: 1 } });
+  const { data } = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: view.width, height: view.height, scale: 1 } });
   await writeFile(join(out, name + '.png'), Buffer.from(data, 'base64'));
   console.log('saved', name);
 }
@@ -55,16 +61,25 @@ async function type(selector, value) {
   await send('Input.insertText', { text: value });
 }
 
+async function signIn(theme) {
+  await go('/login');
+  await evaluate(t => { localStorage.clear(); localStorage.setItem('voip.theme', t); return true; }, theme);
+  await go('/login'); await settle();
+}
+async function submitLogin() {
+  await type('input[autocomplete=username]', 'demo');
+  await type('input[autocomplete=current-password]', 'demo');
+  await evaluate(() => { document.querySelector('form').requestSubmit(); return true; });
+  await until(() => evaluate(() => location.pathname !== '/login'), 'login');
+}
+
 try {
-  for (const theme of ['dark', 'light']) {
-    await go('/login');
-    await evaluate(t => { localStorage.clear(); localStorage.setItem('voip.theme', t); return true; }, theme);
-    await go('/login'); await settle();
+  const only = process.env.SCREENS_ONLY;
+  for (const theme of only === 'mobile' ? [] : ['dark', 'light']) {
+    await viewport(width, height, false);
+    await signIn(theme);
     await shot(theme + '-login');
-    await type('input[autocomplete=username]', 'demo');
-    await type('input[autocomplete=current-password]', 'demo');
-    await evaluate(() => { document.querySelector('form').requestSubmit(); return true; });
-    await until(() => evaluate(() => location.pathname !== '/login'), 'login');
+    await submitLogin();
     const pages = [['dashboard', '/dashboard'], ['devices', '/devices'], ['sms', '/sms'], ['calls', '/calls'], ['channels', '/channels'], ['alerts', '/alerts'], ['settings', '/settings']];
     for (const [name, url] of pages) { await go(url); await settle(); await shot(theme + '-' + name); }
     await go('/devices'); await settle();
@@ -82,6 +97,19 @@ try {
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 });
     await delay(600); await shot(theme + '-palette');
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  }
+  for (const theme of only === 'desktop' ? [] : ['dark', 'light']) {
+    await viewport(390, 844, true);
+    await signIn(theme);
+    await shot('mobile-' + theme + '-login');
+    await submitLogin();
+    for (const [name, url] of [['dashboard', '/dashboard'], ['sms', '/sms'], ['access', '/access'], ['settings', '/settings']]) { await go(url); await settle(); await shot('mobile-' + theme + '-' + name); }
+    await go('/devices'); await settle();
+    const detail = await evaluate(() => { const a = document.querySelector('main a[href^="/devices/"]'); return a ? a.getAttribute('href') : null; });
+    if (detail) { await go(detail); await settle(); await shot('mobile-' + theme + '-device-detail'); }
+    await go('/dashboard'); await settle();
+    await evaluate(() => { document.querySelector('.sidebar-nav-toggle')?.click(); return true; }); await delay(400);
+    await shot('mobile-' + theme + '-navigation');
   }
 } finally {
   socket.close(); child.kill(); await delay(500);

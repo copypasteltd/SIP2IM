@@ -6,6 +6,21 @@
 
 ### 未发布 · Admin 视觉方案
 
+- 按设计稿逐项复查后修正后台：
+  - 顶栏：显示页面标题，详情页显示“设备 / 详情”路径；右侧依次为搜索、适配器状态、实时连接、语言和“发送短信”。
+  - 侧栏：品牌改为 SIP2IM，底部放账号、主题和退出。
+  - 仪表盘：按设计稿重排为告警条、六个指标卡（含小趋势线）、趋势图加平台通道（QQ / Telegram / SIP / SMPP）、最近短信与最近通话表格。
+  - 设备详情改为左右两栏；设置页左侧加分组目录。
+- 组件样式重做：下拉框统一箭头与边框；复选框、单选框、开关按设计令牌重绘；按钮高度、间距和危险按钮样式统一；表单在宽卡片中限制宽度。
+- 平台通道页重新排布：
+  - 顶部“来电平台”改为两张选择卡。
+  - QQ、Telegram 各一张卡片，分“运行状态 / 登录与配对 / 设置”三栏。
+  - 原来混在一起的“平台账号配置”拆进各自卡片：QQ 只有启用和私聊功能开关，Telegram 有桥接账号参数和私聊功能。两者分开保存，保存时另一平台的设置按服务器当前值原样回传，不会误改。
+- 移动端适配（≤ 860px）：
+  - 侧栏收为顶部“导航”菜单，账号、主题和退出也在菜单里；顶栏精简为图标。
+  - 指标卡两列，表格横向滚动，标签页横向滑动。
+  - 输入框 16px，避免 iOS 自动缩放；触控目标不小于 40px；支持安全区。
+- README 新增手机端截图与说明，并更新平台通道、仪表盘、设置的操作说明；截图脚本新增 14 张手机截图。
 - 管理后台按 Graphite 设计规范改版：替换全部设计令牌，提供深色、浅色两套主题，并可选择跟随系统（侧栏按钮或 设置 → 账号 → 主题）；侧栏导航加入线性图标与 `G` 前缀快捷键；新增 `Ctrl/⌘ K` 命令面板；按钮、表单、卡片、表格、状态、标签页、对话框、短信气泡和登录页按规范重绘；支持“减少动态效果”与打印样式。现有页面结构与业务逻辑不变。
 - 仪表盘新增“短信与通话趋势”图（24 小时 / 7 天 / 30 天，附读屏数据表）和“SIP / SMPP 接入”面板。Core 新增只读接口 `GET /api/dashboard/series`，从现有短信与通话记录按小时或按天汇总，可按时区对齐，不新增存储。
 - 合成演示补充接入管理、录音、平台账号配置和趋势数据；新增 `tools/demo/screens.mjs`，可自动截取深色、浅色两套主题共 32 张后台截图。README 新增“管理后台”一节，包含全部截图和各页面操作说明。
@@ -366,6 +381,25 @@
 
 ### Unreleased · Admin visual direction
 
+- Reviewed the console against the design reference and fixed the gaps:
+  - Top bar: shows the page title (a "Devices / Detail" trail on detail pages), then search, adapters, live connection, language and Send SMS.
+  - Sidebar: the brand reads SIP2IM, with account, theme and sign-out at the bottom.
+  - Dashboard: now follows the reference with an alert strip, six KPI tiles with sparklines, the activity chart beside the channel list (QQ / Telegram / SIP / SMPP), and recent SMS and call tables.
+  - Device detail uses two columns; settings gain a section index.
+- Controls redrawn:
+  - Selects share one chevron and border.
+  - Checkboxes, radios and switches follow the design tokens.
+  - Buttons share one height, spacing and danger style.
+  - Form fields keep a readable width in wide cards.
+- Channels page reorganised:
+  - Inbound-platform choice cards sit at the top.
+  - QQ and Telegram each get one card with Status, Sign-in and pairing, and Settings columns.
+  - The former mixed "platform account settings" form is split into each platform's card, with separate saves: QQ has its enable and private-chat switches, Telegram its bridge account and features. A save sends the other platform back exactly as the server stored it, so it is never changed by accident.
+- Phones (≤ 860 px):
+  - The sidebar becomes a Navigation menu that also holds account, theme and sign-out; the top bar is reduced to icons.
+  - KPI tiles use two columns; tables and tabs scroll sideways.
+  - Fields use 16 px text so iOS does not zoom; touch targets are at least 40 px; safe areas are respected.
+- README adds phone screenshots and updated Channels, Dashboard and Settings instructions; the capture script adds 14 phone screenshots.
 - The admin console now follows the Graphite specification: all design tokens are replaced, with dark and light themes plus a follow-the-system option (sidebar button or Settings → Account → Theme); sidebar navigation gains line icons and `G`-prefixed shortcuts; a `Ctrl/⌘ K` command palette is added; buttons, forms, cards, tables, status, tabs, dialogs, SMS bubbles and the sign-in page are redrawn to the specification; reduced motion and print styles are supported. Page structure and business logic are unchanged.
 - The dashboard has a new "SMS and call activity" chart (24 h / 7 days / 30 days, with a data table for screen readers) and a "SIP / SMPP access" panel. Core adds the read-only `GET /api/dashboard/series`, which aggregates the existing SMS and call records by hour or day, aligned to a requested time zone, with no new storage.
 - The synthetic demo now covers access management, recordings, platform account settings and chart data; the new `tools/demo/screens.mjs` captures 32 console screenshots in both themes. README gains an "Admin console" section with every screenshot and how to use each page.
