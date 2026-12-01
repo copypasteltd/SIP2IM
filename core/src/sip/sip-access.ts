@@ -33,8 +33,10 @@ interface SipCall {
   audio: number; bridgeChannel: number; peer: string | null; connected: boolean; startedAt: number; answeredAt: number | null; cellCallId?: string;
 }
 const APP = 'sip2im';
-// Q.850 causes map to SIP responses in chan_pjsip (17→486, 21→403, 28→484, 34→503, 19→480).
-const REASON: Record<string, string> = { busy: 'busy', rejected: 'normal', no_answer: 'no_answer', number_incomplete: 'number_incomplete', congestion: 'congestion', forbidden: 'normal' };
+// ARI hangup reasons; chan_pjsip maps them to SIP responses (rejected 403, number_incomplete 484, busy 486,
+// no_answer 480, congestion 503). Other causes end with the default response.
+const REASON: Record<string, string> = { busy: 'busy', rejected: 'rejected', no_answer: 'no_answer', timeout: 'no_answer', number_incomplete: 'number_incomplete',
+  congestion: 'congestion', unreachable: 'congestion', network_error: 'congestion', forbidden: 'rejected' };
 const CAUSE: Record<number, string> = { 16: 'normal', 17: 'busy', 18: 'no_answer', 19: 'no_answer', 21: 'rejected', 31: 'normal', 34: 'congestion' };
 const loginOf = (channelName: string) => /^PJSIP\/(.+)-[0-9a-f]+$/.exec(channelName)?.[1] ?? null;
 const userOf = (uri: string) => /^(?:"[^"]*"\s*)?<?(?:sips?|pjsip):([^@;>]+)/i.exec(uri.trim())?.[1] ?? uri;
@@ -219,7 +221,7 @@ export class SipAccess implements VoiceTransport {
     };
     const found = login ? await this.deps.repo.findCredential('sip', login) : null;
     const account = found?.account;
-    if (!account || !accountUsable(account) || !account.permissions.callOut) return refuse('normal', 'FORBIDDEN', account);
+    if (!account || !accountUsable(account) || !account.permissions.callOut) return refuse('rejected', 'FORBIDDEN', account);
     const hint = /^([12])\*(.+)$/.exec(exten);
     const dest = normalizeDestination(hint ? hint[2]! : exten);
     if (!dest || dest.kind !== 'e164' && dest.number.length < 3) return refuse('number_incomplete', 'INVALID_NUMBER', account);

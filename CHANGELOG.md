@@ -6,6 +6,8 @@
 
 ### 未发布 · SIP 外呼修复
 
+- README（中英文）新增“SIP 与 SMPP 接入”一节：接入参数、拨号规则与 SIP 响应码、SIP 标准支持表（RFC 3261、Digest、SDP、100rel、会话定时器、rport、RFC 4733、MESSAGE 等支持项，以及 TLS / SRTP、REFER、SUBSCRIBE、ICE、T.38、视频、IPv6 等不支持项）、SMPP v3.4 支持表、互通情况、音频链路与已知限制；同步更新状态、功能、部署（`sip2im-frpc`）、常见问题与风险。
+- 因无权限或账号停用而拒绝的 SIP 呼叫，现在返回 403（此前按普通挂断处理）；手机侧拒接、未接、忙、不可达分别映射为 403、480、486、503。
 - Android：桥接通话时不再切换到 `MODE_CALL_REDIRECT`。在该模式下，送往对方的音轨虽已接到 Telephony Tx，但本机（高通平台）的音频 HAL 并不把它混入通话，对方仍然听不到。现在通话保持 `MODE_IN_CALL`，音轨固定到 Telephony Tx，由 HAL 的“通话中音乐上行”（incall_music_uplink）通路混入通话；对方听到的是网关送来的声音加上网关手机麦克风采到的声音。
 - Android：送往对方的声音此前从手机听筒播出，而不是进入通话上行。手机音频策略记录显示，送往对方的音轨在切换到 `MODE_CALL_REDIRECT` 之前就已创建，因而被分配到听筒（之后又转到扬声器）。现在先切换模式再创建音轨，将其固定到 Telephony Tx；如果仍未走 Telephony Tx，则重建一次。
 - Android：桥接通话时不再把通话设为静音。电话系统的静音会作用到基带上行，连同经通话重定向注入的声音一起被静音，导致对方听不到网关一侧的声音（手机系统记录显示每次桥接都执行了 `MUTE_ON`）。重定向模式下手机麦克风本身已被注入的音轨取代。新 APK 已安装到网关手机。
@@ -358,6 +360,8 @@
 
 ### Unreleased · SIP outbound fix
 
+- README (both languages) has a new "SIP and SMPP access" section: connection settings, dialing rules and SIP responses, a SIP standards table (supported: RFC 3261, Digest, SDP, 100rel, session timers, rport, RFC 4733, MESSAGE and more; not supported: TLS / SRTP, REFER, SUBSCRIBE, ICE, T.38, video, IPv6), SMPP v3.4 support, interoperability results, the audio path and known limits; status, features, deployment (`sip2im-frpc`), troubleshooting and risks are updated.
+- SIP calls refused for missing permission or a disabled account now get 403 (previously a normal clearing); rejected, unanswered, busy and unreachable cellular outcomes map to 403, 480, 486 and 503.
 - Android: bridged calls no longer switch to `MODE_CALL_REDIRECT`. In that mode the track reached Telephony Tx, but this phone's (Qualcomm) audio HAL did not mix it into the call, so the far end still heard nothing. The call now stays in `MODE_IN_CALL` with the track pinned to Telephony Tx, which the HAL serves through its in-call music uplink path; the far end hears the gateway audio together with the gateway phone's own microphone.
 - Android: audio for the far end played out of the phone earpiece instead of the call uplink. The phone's audio policy log shows the track was created before switching to `MODE_CALL_REDIRECT` and was therefore assigned to the earpiece (and later the speaker). The mode is now switched first, the track is pinned to Telephony Tx, and it is rebuilt once if it still does not use Telephony Tx.
 - Android: bridged calls are no longer muted. Telecom mute reaches the modem uplink and silenced the audio injected through call redirection as well, so the far end heard nothing from the gateway side (the phone's telecom log shows `MUTE_ON` on every bridge). In redirection mode the phone microphone is already replaced by the injected track. The new APK is installed on the gateway phone.

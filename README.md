@@ -10,7 +10,7 @@
 
 > 项目决议见 [20261130 冲突解决文档](docs/20261130冲突解决文档.md)，当前迭代的计划、进度与风险见 [20261130 迭代目录](docs/20261130迭代/00-索引.md)。下文的“状态”以 [进度台账](docs/20261130迭代/08-进度变更控制与风险.md) 为准。
 
-**目录**：[当前状态](#当前状态) · [功能一览](#功能一览) · [系统架构](#系统架构) · [部署拓扑](#部署拓扑) · [核心流程](#核心流程) · [记录与隐私](#记录与隐私) · [快速开始](#快速开始) · [手机准备](#手机准备android--miui--hyperos) · [QQ 与 Telegram 指令](#qq-与-telegram-指令) · [常见问题](#常见问题) · [路线图](#路线图) · [目录结构](#目录结构) · [开发与测试](#开发与测试) · [文档导航](#文档导航)
+**目录**：[当前状态](#当前状态) · [功能一览](#功能一览) · [系统架构](#系统架构) · [部署拓扑](#部署拓扑) · [核心流程](#核心流程) · [记录与隐私](#记录与隐私) · [快速开始](#快速开始) · [手机准备](#手机准备android--miui--hyperos) · [QQ 与 Telegram 指令](#qq-与-telegram-指令) · [SIP 与 SMPP 接入](#sip-与-smpp-接入) · [常见问题](#常见问题) · [路线图](#路线图) · [目录结构](#目录结构) · [开发与测试](#开发与测试) · [文档导航](#文档导航)
 
 ### 当前状态
 
@@ -24,7 +24,8 @@
 | QQ | 文字（配对、指令、转发）与语音代码已上线；桥接账号当前被 QQ 风控（错误码 168），需要在手机 QQ 上恢复后再登录 |
 | Telegram | 文字与语音代码已上线；尚未在后台配置账号 |
 | 真实通话 | 来电桥接与外呼的代码已完成；按 D12，每次对外拨号都需用户单独批准，体系测试（S1–S7）尚未执行 |
-| SMPP / SIP 接入 | 已部署：SMPP 47870、SIP 47880（经 Asterisk），后台“接入管理”可管理账号、权限、调用记录与录音；已实测注册、绑定、鉴权失败和拒绝路径。按 D24 未做真实短信与通话测试；已经 FRP（JP01）对外开放在 `sip-core.mwm.mom` |
+| SIP 接入 | 已上线：经 FRP（JP01）对外开放在 `sip-core.mwm.mom:47880`。2026-12-01 用户用 MicroSIP 3.23.6 实测注册、经网关拨打手机号码，双方都能听到。蜂窝来电转 SIP 的代码已完成，尚未实测。支持范围见 [SIP 与 SMPP 接入](#sip-与-smpp-接入) |
+| SMPP 接入 | 已上线：`sip-core.mwm.mom:47870`。已用 node-smpp 做互通测试，并经公网实测绑定与鉴权；尚未发送真实短信 |
 
 ### 功能一览
 
@@ -65,7 +66,7 @@ mindmap
 | Telegram | Telethon 收发私聊；NTgCalls 私聊语音；后台填写 API ID / Hash 与手机号后登录 | 需要专用账号；会话文件保存在服务器 `secrets/` 中 |
 | 设备 | 绑定码与二维码绑定；前台服务常驻；Shizuku 每 5 分钟检查并只补缺失的权限与系统开关；SIM、短信与通话能力探测 | 设备重启后需手动启动 Shizuku（D14） |
 | 后台 | 设备、短信、通话记录、平台通道、平台账号配置、设置；每页顶部显示平台掉线提醒 | 单库单 Core，不是多副本架构 |
-| 对外接入 | SMPP v3.4 短信中心（发送、长短信、定时、查询、撤回、替换、收信与回执推送）；SIP 注册、呼出到蜂窝、蜂窝来电转 SIP、按键、SIP MESSAGE；多账号、权限、IP 白名单（可选）、全部调用记录；通话录音可开关、在后台管理 | 不加密（D16）；每台手机同一时间一通电话；每张 SIM 的接入短信队列有上限（后台可调） |
+| 对外接入 | SMPP v3.4 短信中心（发送、长短信、定时、查询、撤回、替换、收信与回执推送）；SIP 注册、经网关拨打手机号码、蜂窝来电转 SIP、按键、SIP MESSAGE 收发短信；多账号、分项权限、可选 IP 白名单（仅 SMPP）；全部调用记录；可选通话录音并在后台管理 | 不加密（D16）；每台手机同一时间一通电话；语音为 8 kHz 窄带；详见 [SIP 与 SMPP 接入](#sip-与-smpp-接入) |
 
 ### 系统架构
 
@@ -91,7 +92,8 @@ mindmap
 | `sip2im-adapter-telegram` | Telegram 适配器 | 本地 IPC |
 | `sip2im-qq-logclean.timer` | 每 5 分钟删除 QQ 自带的诊断日志 | — |
 | `sip2im-asterisk` | Asterisk 18.10：对外 SIP 接入（ARI、AMI 仅本机） | 47880 SIP（UDP+TCP）· 47900–47939 RTP · 47881 ARI · 47883 AMI |
-| （Core 内） | SMPP v3.4 服务端 | 47870（TCP） |
+| （Core 内） | SMPP v3.4 服务端；与 Asterisk 交换通话音频 | 47870（TCP）· 127.0.0.1:47882（UDP） |
+| `sip2im-frpc` | frpc 0.72.0：把 SMPP、SIP、RTP 端口经 JP01 的 frps 同号转发到公网 | 出站连接 |
 
 可在 draw.io 中编辑的图源：[deployment.drawio](docs/diagrams/deployment.drawio)。
 
@@ -211,6 +213,99 @@ node tools/demo/server.mjs
 
 手机收到短信时，会以“【短信】来自 号码（设备名）”的形式转发给你；漏接的来电也会提醒。
 
+### SIP 与 SMPP 接入
+
+网关自身就是 SIP 注册服务器和 SMPP 短信中心：软电话、IP 电话机、IP-PBX 或短信平台连到网关，再由网关通过手机的 SIM 卡拨打电话、收发短信。网关不会再向运营商的 SIP 中继注册。
+
+账号在后台 **接入管理 → 账号** 创建，SMPP 与 SIP 凭据分别开通，密码由系统生成且只显示一次。每个账号可单独开关五项权限：发短信、收短信、外呼、接听来电、SIP 短信。还可以限定可用的 SIM 卡，并设置有效期；SMPP 另可设 IP 白名单。手机来电要转到哪个 SIP 账号，在 **接入管理 → 来电分配** 中按 SIM 卡设置。
+
+#### 接入参数
+
+| 项目 | SIP | SMPP |
+| --- | --- | --- |
+| 地址 | `sip-core.mwm.mom:47880`（服务器与域都填这个） | `sip-core.mwm.mom:47870` |
+| 传输 | UDP、TCP；不支持 TLS（D16） | TCP；不支持 TLS（D16） |
+| 认证 | Digest（MD5），realm 为 `sip-core.mwm.mom` | `system_id` 最多 15 个字符，密码 8 个字符 |
+| 媒体 | RTP，端口 47900–47939；不支持 SRTP | — |
+| 编码 | PCMU（G.711 μ-law）、PCMA（G.711 A-law）、G.722；网关以单一编码应答 | GSM 7 位、IA5、Latin-1、UCS-2 |
+| 客户端 NAT | 不需要 STUN、ICE 或公网地址；服务器使用 rport、联系地址改写和对称 RTP | 经 PROXY 协议 v1 / v2 取得客户端真实地址 |
+| 同一账号 | 最多 5 个注册地址，服务器每 25 秒发 OPTIONS 保活 | 可同时绑定多个连接 |
+
+#### 拨号与响应
+
+| 拨号 | 含义 |
+| --- | --- |
+| `13800138000`、`+8613800138000`、`008613800138000` | 用账号的默认 SIM 卡拨出；没有默认卡时自动选择可用卡 |
+| `1*号码` / `2*号码` | 指定用卡槽 1 / 卡槽 2 拨出 |
+| `*43` / `*44` / `*45` | 诊断号码，不拨真实电话：Asterisk 内回声 / 经网关媒体通路回声 / 1 kHz 测试音 |
+| 紧急号码（110、112、119、120 等） | 不拨出 |
+
+| SIP 响应 | 何时出现 |
+| --- | --- |
+| `401` | 认证质询（正常流程） |
+| `183` → `200` | 手机开始拨号后先回 183，并把手机听到的回铃音转给客户端；被叫接听后回 200 |
+| `403` | 账号停用、过期或没有外呼权限；被叫拒接 |
+| `480` | 被叫未接听 |
+| `484` | 号码无效或是紧急号码 |
+| `486` | 这台手机正在通话，或被叫忙 |
+| `503` | 没有可用 SIM 卡、手机离线，或通话音频建立失败 |
+
+蜂窝来电转给 SIP 账号时，网关向该账号已注册的客户端发 INVITE，主叫号码就是来电号码，最多响铃 30 秒。客户端接听后，网关才接起手机来电；未接或拒接时，网关挂断这通来电。
+
+#### SIP 标准支持
+
+| 规范 | 内容 | 支持情况 |
+| --- | --- | --- |
+| RFC 3261 | REGISTER、INVITE、ACK、BYE、CANCEL、OPTIONS | 支持，UDP 与 TCP |
+| RFC 2617 / RFC 7616 | Digest 认证 | 支持 MD5；不支持 SHA-256 |
+| RFC 3264 / RFC 4566 | SDP 协商（offer/answer） | 支持，仅音频 |
+| RFC 3262 | 可靠临时响应（100rel / PRACK） | 支持 |
+| RFC 4028 | 会话定时器 | 支持 |
+| RFC 3581 | 对称响应路由（rport） | 支持 |
+| RFC 3550 | RTP / RTCP | 支持 |
+| RFC 4733 | 按键（telephone-event，即 RFC 2833） | 支持，按键会转到手机通话；也接受 SIP INFO 按键 |
+| RFC 3428 | MESSAGE 即时消息 | 支持：客户端发 MESSAGE 即用手机发短信；手机收到的短信以 MESSAGE 推给在线的客户端（需“SIP 短信”权限，客户端离线时不保存） |
+| RFC 3326 | Reason 头 | 支持 |
+| 呼叫保持（re-INVITE sendonly / inactive） | — | 可以协商，但不播放保持音乐，对方听到的是静音 |
+| RFC 3711 SRTP、RFC 5246 / 8446 TLS（SIPS） | 加密 | 不支持（D16） |
+| RFC 3515 REFER | 呼叫转接 | 不支持 |
+| RFC 6665 SUBSCRIBE / NOTIFY | 在线状态、BLF、语音信箱提示 | 不支持 |
+| RFC 8445 ICE、STUN、TURN | NAT 穿越 | 不需要，也不支持 |
+| T.38、视频 | 传真、视频通话 | 不支持 |
+| 向外注册 | 把网关注册到运营商或其他 PBX | 不适用：网关本身就是注册服务器；PBX 应把网关配置为可注册的中继或分机 |
+| IPv6 | — | 不支持 |
+
+#### SMPP v3.4 支持
+
+| 类别 | 支持 |
+| --- | --- |
+| 绑定 | `bind_transmitter`、`bind_receiver`、`bind_transceiver`、`unbind`、`enquire_link`、`generic_nack`；以 v5.0 绑定的客户端也接受，应答版本为 0x34。不支持 `outbind` |
+| 发送 | `submit_sm`、`data_sm`、`submit_multi`（逐个号码返回成败） |
+| 管理 | `query_sm`、`cancel_sm`、`replace_sm`（只能处理尚未下发给手机的短信） |
+| 推送 | `deliver_sm`：收到的短信、投递回执（`registered_delivery`）；客户端离线时保留 24 小时 |
+| 编码 | `data_coding` 0（GSM 7 位）、1（IA5）、3（Latin-1）、8（UCS-2）；二进制短信（2、4）不支持 |
+| 长短信 | UDH 8 位与 16 位拼接、SAR TLV、`message_payload`；60 秒内凑齐 |
+| 定时与有效期 | `schedule_delivery_time`、`validity_period`，支持绝对与相对时间，最长 30 天 |
+| 队列 | 每张 SIM 的接入短信排队上限默认 10 条，后台可调到 1–10000；超出时返回 `ESME_RMSGQFUL` |
+
+#### 互通情况
+
+| 客户端 | 结果 |
+| --- | --- |
+| MicroSIP 3.23.6（Windows） | 已实测（2026-12-01）：经公网注册，诊断号码，经网关拨打手机号码，双方都能听到 |
+| 自研 SIP 测试客户端 | 已实测：注册、认证失败记录、484、MESSAGE 权限拒绝、经网关回声音频内容 |
+| node-smpp 0.6 | 已实测：绑定、发送（中文、长短信、定时、群发）、查询、收信与回执推送 |
+| Linphone、Fanvil 话机、3CX、FreeSWITCH / FusionPBX、Jasmin、PlaySMS | 按标准应可接入，尚未实测 |
+
+#### 通话音频与已知限制
+
+- 音频经过的环节：SIP 客户端 ⇄ Asterisk（PCMU / PCMA / G.722）⇄ Core（G.711 μ-law，8 kHz）⇄ 网关手机（16 kHz PCM）。整条链路的语音是 8 kHz 窄带，选用 G.722 也不会变成宽带。
+- 手机一侧：对方的声音从通话下行采集；你的声音经高通平台的“通话中音乐上行”通道（Telephony Tx）送进通话。因此对方同时会听到网关手机麦克风收到的声音，建议把网关手机放在安静处。
+- 每台手机同一时间只有一通电话；不同手机互不影响。
+- 可选的通话录音在后台 **接入管理 → 设置** 开关，保存为 WAV（16 kHz 双声道：左声道为手机一侧，右声道为 SIP 一侧），不会自动删除，在 **录音管理** 中播放、下载和删除。
+- 所有 SIP / SMPP 调用（连接、认证失败、发送、查询、推送、注册、拨号、挂断）都记录在 **接入管理 → 调用记录**，可导出 CSV，按保留期清理。
+- Asterisk 18.10 的两处兼容性处理：不加载 `bridge_simple`（它会丢弃发往 SIP 的声音），转接改由 `bridge_softmix` 完成；网关与 Asterisk 之间使用 μ-law（Asterisk 不接收 slin16 外部媒体）。
+
 ### 常见问题
 
 | 现象 | 原因与处理 |
@@ -221,6 +316,9 @@ node tools/demo/server.mjs
 | 后台显示无 SIM，或短信能力“不支持” | 小米系统的“读取 SIM 卡信息”开关被关闭；网关会在 5 分钟内自动打开，也可以重新打开网关应用 |
 | 收不到短信转发 | 检查后台 **设置** 里的短信转发是否开启、是否已配对；网关会自动补授接收短信权限 |
 | 设备离线 | 网关应用被系统关闭了：打开一次“语音网关”；如果手机重启过，先启动 Shizuku |
+| SIP 客户端注册失败 | 核对服务器与域是否为 `sip-core.mwm.mom:47880`、账号是否启用、SIP 凭据是否已开通；后台 **调用记录** 会记下认证失败与来源地址 |
+| SIP 通话接通但没有声音 | 先拨 `*45` 听测试音，再拨 `*44` 听自己的回声：前者不通说明客户端到服务器的 RTP 被阻断（检查防火墙和 FRP 的 47900–47939/UDP）；后者不通说明网关音频通路有问题。真实通话可开启录音，按左右声道判断是哪一侧没有声音 |
+| SIP 拨号返回 403 / 484 / 486 / 503 | 见 [拨号与响应](#拨号与响应) |
 
 更详细的恢复步骤见 [使用与运维手册](docs/USAGE.md) 与 [平台登录恢复](docs/platform-login-recovery.md)。
 
@@ -261,7 +359,7 @@ gantt
 
 **关键路径**：恢复 QQ 账号 → 重新登录 → 真实短信发送确认 → 拨号清单批准 → S1–S7 体系测试。
 
-**风险**：QQ 账号风控会直接卡住关键路径（建议同时配置 Telegram 作为备用语音平台）；真实通话中可能出现上行注入听不到或混入本机麦克风；经 Cloudflare 中转可能增加通话时延。完整风险表见 [进度、变更控制与风险](docs/20261130迭代/08-进度变更控制与风险.md)。
+**风险**：QQ 账号风控会直接卡住关键路径（建议同时配置 Telegram 作为备用语音平台）；手机上行声音依赖高通的“通话中音乐上行”通道，换用其他手机型号时需要重新验证，且会混入网关手机麦克风的声音；经 Cloudflare 或 FRP 中转可能增加通话时延。完整风险表见 [进度、变更控制与风险](docs/20261130迭代/08-进度变更控制与风险.md)。
 
 ### 目录结构
 
@@ -299,7 +397,7 @@ node --test adapters/qq/test/   # QQ 适配器
 | 目的 | 入口 |
 | --- | --- |
 | 决议与本轮迭代 | [冲突解决文档](docs/20261130冲突解决文档.md) · [迭代索引](docs/20261130迭代/00-索引.md) · [开发路径](docs/20261130迭代/04-开发路径.md) · [进度台账](docs/20261130迭代/08-进度变更控制与风险.md) |
-| SIP / SMPP 对外接入 | [20261201 SIP / SMPP 接口接入适配方案](docs/20261201SIP-SMPP接口接入适配方案.md) |
+| SIP / SMPP 对外接入 | 本文 [SIP 与 SMPP 接入](#sip-与-smpp-接入) · [20261201 接入适配方案](docs/20261201SIP-SMPP接口接入适配方案.md)（第 17 节为实施记录） · [部署与运维](docs/20261130迭代/07-部署与运维.md) |
 | 使用与运维 | [使用与运维手册](docs/USAGE.md) · [部署与运维](docs/20261130迭代/07-部署与运维.md) · [平台登录恢复](docs/platform-login-recovery.md) |
 | 开发 | [仓库接入](AGENTS.md) · [贡献指南](CONTRIBUTING.md) · [实现说明](docs/IMPLEMENTATION.md) · [接口与数据变更](docs/20261130迭代/05-接口与数据变更.md) |
 | 测试与发布 | [测试与验收](docs/20261130迭代/06-测试与验收.md) · [发布检查清单](docs/RELEASE-CHECKLIST.md) · [变更记录](CHANGELOG.md) |
@@ -311,7 +409,7 @@ Turn an Android phone with a SIM card into an **SMS and phone gateway you contro
 
 > Decisions are in the [20261130 resolution charter](docs/20261130冲突解决文档.md); the current iteration's plan, progress and risks are in the [20261130 iteration folder](docs/20261130迭代/00-索引.md). The “status” below follows the [progress ledger](docs/20261130迭代/08-进度变更控制与风险.md).
 
-**Contents**: [Status](#status) · [Features](#features) · [Architecture](#architecture) · [Deployment topology](#deployment-topology) · [Core flows](#core-flows) · [Records and privacy](#records-and-privacy) · [Getting started](#getting-started) · [Phone setup](#phone-setup-android--miui--hyperos) · [QQ and Telegram commands](#qq-and-telegram-commands) · [Troubleshooting](#troubleshooting) · [Roadmap](#roadmap) · [Repository layout](#repository-layout) · [Development and testing](#development-and-testing) · [Documentation map](#documentation-map)
+**Contents**: [Status](#status) · [Features](#features) · [Architecture](#architecture) · [Deployment topology](#deployment-topology) · [Core flows](#core-flows) · [Records and privacy](#records-and-privacy) · [Getting started](#getting-started) · [Phone setup](#phone-setup-android--miui--hyperos) · [QQ and Telegram commands](#qq-and-telegram-commands) · [SIP and SMPP access](#sip-and-smpp-access) · [Troubleshooting](#troubleshooting) · [Roadmap](#roadmap) · [Repository layout](#repository-layout) · [Development and testing](#development-and-testing) · [Documentation map](#documentation-map)
 
 ### Status
 
@@ -325,7 +423,8 @@ As of 2026-12-01:
 | QQ | Text (pairing, commands, forwarding) and voice are deployed; the bridge account is currently restricted by QQ risk control (error 168) and must be recovered in mobile QQ before signing in again |
 | Telegram | Text and voice are deployed; no account is configured in the console yet |
 | Real calls | Inbound bridging and outbound calls are implemented; per D12 every outbound dial needs separate approval, and the system tests (S1–S7) have not run |
-| SMPP / SIP access | Deployed: SMPP on 47870 and SIP on 47880 (through Asterisk); the console's Access page manages accounts, permissions, call records and recordings. Registration, binds, authentication failures and refusal paths were checked on the server; per D24 no real SMS or calls were tested. Exposed publicly through FRP (JP01) at `sip-core.mwm.mom` |
+| SIP access | Live at `sip-core.mwm.mom:47880`, exposed through FRP (JP01). On 2026-12-01 the user tested registration and a call from MicroSIP 3.23.6 through the gateway to a mobile number; both parties heard each other. Cellular calls to SIP are implemented but not yet tested. See [SIP and SMPP access](#sip-and-smpp-access) |
+| SMPP access | Live at `sip-core.mwm.mom:47870`. Interoperability tested with node-smpp; binds and authentication verified over the public address; no real SMS sent yet |
 
 ### Features
 
@@ -366,7 +465,7 @@ mindmap
 | Telegram | Telethon private messages; NTgCalls private voice; sign in after entering API ID / hash and phone number in the console | Use a dedicated account; the session file stays in the server's `secrets/` |
 | Device | Binding codes and QR; foreground service; Shizuku checks every 5 minutes and repairs only missing permissions and system switches; SIM, SMS and call capability probes | After a phone reboot, start Shizuku by hand (D14) |
 | Console | Devices, SMS, call records, channels, platform accounts and settings; a banner on every page when a platform account is offline | One Core per database; not a multi-replica design |
-| External access | SMPP v3.4 message centre (submit, long SMS, scheduling, query, cancel, replace, inbound SMS and receipts); SIP registration, calls to cellular, cellular calls to SIP, DTMF and SIP MESSAGE; multiple accounts, permissions, optional IP allow lists and complete call records; optional call recording managed in the console | Unencrypted (D16); one call per phone at a time; an adjustable per-SIM queue limit for access SMS |
+| External access | SMPP v3.4 message centre (submit, long SMS, scheduling, query, cancel, replace, inbound SMS and receipts); SIP registration, calls through the gateway to mobile numbers, cellular calls to SIP, DTMF, SMS over SIP MESSAGE; multiple accounts, per-feature permissions, optional IP allow list (SMPP only); complete call records; optional call recording managed in the console | Unencrypted (D16); one call per phone at a time; narrowband 8 kHz voice; see [SIP and SMPP access](#sip-and-smpp-access) |
 
 ### Architecture
 
@@ -394,7 +493,8 @@ Each server component is a user-level systemd service under `~/sip2im`. Everythi
 | `sip2im-adapter-telegram` | Telegram adapter | local IPC |
 | `sip2im-qq-logclean.timer` | Deletes QQ's own diagnostic logs every 5 minutes | — |
 | `sip2im-asterisk` | Asterisk 18.10 for external SIP access (ARI and AMI local only) | 47880 SIP (UDP+TCP) · 47900–47939 RTP · 47881 ARI · 47883 AMI |
-| (in Core) | SMPP v3.4 server | 47870 (TCP) |
+| (in Core) | SMPP v3.4 server; exchanges call audio with Asterisk | 47870 (TCP) · 127.0.0.1:47882 (UDP) |
+| `sip2im-frpc` | frpc 0.72.0: forwards the SMPP, SIP and RTP ports through the frps on JP01 with identical public ports | outbound only |
 
 Editable draw.io source: [deployment.drawio](docs/diagrams/deployment.drawio).
 
@@ -512,6 +612,99 @@ Generate a pairing code under **Channels**, then send those 8 digits from your o
 
 Incoming SMS arrive as “【短信】来自 number (device)”; missed calls are reported too.
 
+### SIP and SMPP access
+
+The gateway is itself the SIP registrar and the SMPP message centre: softphones, IP phones, IP-PBXs and SMS platforms connect to the gateway, which places calls and sends or receives SMS through the phone's SIM cards. The gateway does not register to a carrier SIP trunk.
+
+Accounts are created under **Access → Accounts**, with separate SMPP and SIP credentials; passwords are generated and shown once. Each account has five permissions (send SMS, receive SMS, call out, answer inbound calls, SMS over SIP), allowed SIM cards and an optional expiry; SMPP accounts may also have an IP allow list. Which SIP account receives a phone's inbound calls is set per SIM under **Access → Inbound calls**.
+
+#### Connection settings
+
+| Item | SIP | SMPP |
+| --- | --- | --- |
+| Address | `sip-core.mwm.mom:47880` (use it as both server and domain) | `sip-core.mwm.mom:47870` |
+| Transport | UDP and TCP; no TLS (D16) | TCP; no TLS (D16) |
+| Authentication | Digest (MD5), realm `sip-core.mwm.mom` | `system_id` up to 15 characters, 8-character password |
+| Media | RTP on ports 47900–47939; no SRTP | — |
+| Codecs | PCMU (G.711 μ-law), PCMA (G.711 A-law), G.722; the gateway answers with a single codec | GSM 7-bit, IA5, Latin-1, UCS-2 |
+| Client NAT | No STUN, ICE or public address needed; the server uses rport, contact rewriting and symmetric RTP | The real client address is taken from PROXY protocol v1 / v2 |
+| Per account | Up to 5 registered contacts, kept alive by OPTIONS every 25 seconds | Several concurrent binds |
+
+#### Dialing and responses
+
+| Dial | Meaning |
+| --- | --- |
+| `13800138000`, `+8613800138000`, `008613800138000` | Dial with the account's default SIM, or any allowed SIM when none is set |
+| `1*number` / `2*number` | Dial with the SIM in slot 1 / slot 2 |
+| `*43` / `*44` / `*45` | Diagnostics that place no real call: echo inside Asterisk / echo through the gateway media path / 1 kHz tone |
+| Emergency numbers (110, 112, 119, 120, …) | Never dialed |
+
+| SIP response | When |
+| --- | --- |
+| `401` | Authentication challenge (normal) |
+| `183` → `200` | 183 as soon as the phone dials, carrying the ringback the phone hears; 200 when the callee answers |
+| `403` | Account disabled, expired or without call-out permission; the callee rejected the call |
+| `480` | The callee did not answer |
+| `484` | Invalid or emergency number |
+| `486` | The phone is already on a call, or the callee is busy |
+| `503` | No usable SIM, phone offline, or call audio could not be set up |
+
+For a cellular call routed to a SIP account, the gateway sends an INVITE to that account's registered clients with the caller's number as caller ID and rings for up to 30 seconds. The phone answers the cellular call only after a client answers; otherwise the cellular call is ended.
+
+#### SIP standards
+
+| Standard | Scope | Support |
+| --- | --- | --- |
+| RFC 3261 | REGISTER, INVITE, ACK, BYE, CANCEL, OPTIONS | Supported over UDP and TCP |
+| RFC 2617 / RFC 7616 | Digest authentication | MD5 supported; SHA-256 not supported |
+| RFC 3264 / RFC 4566 | SDP offer/answer | Supported, audio only |
+| RFC 3262 | Reliable provisional responses (100rel / PRACK) | Supported |
+| RFC 4028 | Session timers | Supported |
+| RFC 3581 | Symmetric response routing (rport) | Supported |
+| RFC 3550 | RTP / RTCP | Supported |
+| RFC 4733 | DTMF (telephone-event, formerly RFC 2833) | Supported and passed to the phone call; SIP INFO DTMF is also accepted |
+| RFC 3428 | MESSAGE | Supported: a MESSAGE from a client is sent as SMS; SMS received by the phone is pushed to online clients as MESSAGE (requires the SMS over SIP permission; nothing is stored for offline clients) |
+| RFC 3326 | Reason header | Supported |
+| Hold (re-INVITE sendonly / inactive) | — | Negotiated, but there is no music on hold; the other party hears silence |
+| RFC 3711 SRTP, RFC 5246 / 8446 TLS (SIPS) | Encryption | Not supported (D16) |
+| RFC 3515 REFER | Call transfer | Not supported |
+| RFC 6665 SUBSCRIBE / NOTIFY | Presence, BLF, message waiting | Not supported |
+| RFC 8445 ICE, STUN, TURN | NAT traversal | Not needed and not supported |
+| T.38, video | Fax, video calls | Not supported |
+| Outbound registration | Registering the gateway to a carrier or another PBX | Not applicable: the gateway is the registrar; configure it in a PBX as a registering trunk or extension |
+| IPv6 | — | Not supported |
+
+#### SMPP v3.4 support
+
+| Area | Support |
+| --- | --- |
+| Session | `bind_transmitter`, `bind_receiver`, `bind_transceiver`, `unbind`, `enquire_link`, `generic_nack`; clients binding as v5.0 are accepted and answered with 0x34. `outbind` is not supported |
+| Submit | `submit_sm`, `data_sm`, `submit_multi` (per-destination results) |
+| Manage | `query_sm`, `cancel_sm`, `replace_sm` (only for messages not yet handed to the phone) |
+| Push | `deliver_sm` for received SMS and delivery receipts (`registered_delivery`); kept for 24 hours while the client is offline |
+| Encoding | `data_coding` 0 (GSM 7-bit), 1 (IA5), 3 (Latin-1), 8 (UCS-2); binary messages (2, 4) are not supported |
+| Long SMS | 8- and 16-bit UDH concatenation, SAR TLVs, `message_payload`; parts are collected for 60 seconds |
+| Scheduling | `schedule_delivery_time` and `validity_period`, absolute and relative, up to 30 days |
+| Queue | Up to 10 queued access messages per SIM by default, adjustable from 1 to 10000; beyond that `ESME_RMSGQFUL` |
+
+#### Interoperability
+
+| Client | Result |
+| --- | --- |
+| MicroSIP 3.23.6 (Windows) | Tested 2026-12-01: registration over the public address, diagnostic numbers, a call through the gateway to a mobile number with audio both ways |
+| In-house SIP test client | Tested: registration, recorded authentication failures, 484, MESSAGE permission refusal, echoed audio content |
+| node-smpp 0.6 | Tested: binds, submit (Chinese, long SMS, scheduled, submit_multi), query, inbound SMS and receipt push |
+| Linphone, Fanvil phones, 3CX, FreeSWITCH / FusionPBX, Jasmin, PlaySMS | Expected to work by standard; not yet tested |
+
+#### Call audio and known limits
+
+- Audio path: SIP client ⇄ Asterisk (PCMU / PCMA / G.722) ⇄ Core (G.711 μ-law, 8 kHz) ⇄ gateway phone (16 kHz PCM). Voice is narrowband 8 kHz end to end; choosing G.722 does not make it wideband.
+- On the phone, the far end's voice is captured from the call downlink, and your voice enters the call through the Qualcomm in-call music uplink path (Telephony Tx). The far end therefore also hears the gateway phone's microphone; keep the phone somewhere quiet.
+- One call per phone at a time; different phones are independent.
+- Optional call recording is switched under **Access → Settings** and saved as WAV (16 kHz stereo: left is the phone side, right is the SIP side). Recordings are never deleted automatically and are played, downloaded and deleted under **Recordings**.
+- Every SIP / SMPP operation (connections, authentication failures, submits, queries, pushes, registrations, dials, hang-ups) is listed under **Access → Call records**, exportable as CSV and purged by the retention setting.
+- Two Asterisk 18.10 workarounds: `bridge_simple` is not loaded (it dropped audio towards SIP) and `bridge_softmix` bridges instead; the gateway exchanges μ-law with Asterisk because Asterisk does not accept slin16 external media.
+
 ### Troubleshooting
 
 | Symptom | Cause and fix |
@@ -522,6 +715,9 @@ Incoming SMS arrive as “【短信】来自 number (device)”; missed calls ar
 | No SIM, or SMS capability “unsupported” | Xiaomi's “read SIM info” switch was turned off; the gateway turns it back on within 5 minutes, or reopen the app |
 | Incoming SMS not forwarded | Check that SMS forwarding is on under **Settings** and that pairing exists; the gateway re-grants the receive permission automatically |
 | Device offline | The system stopped the gateway: open it once; after a reboot start Shizuku first |
+| SIP client cannot register | Check that server and domain are `sip-core.mwm.mom:47880`, the account is enabled and a SIP credential was issued; **Call records** lists authentication failures with the source address |
+| SIP call connects but is silent | Dial `*45` for a test tone, then `*44` to hear your own echo: if `*45` is silent, RTP between the client and the server is blocked (check firewalls and FRP for 47900–47939/UDP); if only `*44` is silent, the gateway media path is at fault. For real calls, turn on recording and check which channel is silent |
+| SIP dialing returns 403 / 484 / 486 / 503 | See [Dialing and responses](#dialing-and-responses) |
 
 See [Usage and operations](docs/USAGE.md) and [Platform login recovery](docs/platform-login-recovery.md) for detailed recovery.
 
@@ -562,7 +758,7 @@ gantt
 
 **Critical path**: recover the QQ account → sign in again → confirm a real SMS send → approve the dial list → S1–S7 system tests.
 
-**Risks**: QQ risk control blocks the critical path directly (configuring Telegram as a fallback voice platform is recommended); uplink injection may be inaudible or mixed with the phone microphone; relaying through Cloudflare may add call latency. Full list: [progress, change control and risks](docs/20261130迭代/08-进度变更控制与风险.md).
+**Risks**: QQ risk control blocks the critical path directly (configuring Telegram as a fallback voice platform is recommended); uplink audio relies on the Qualcomm in-call music uplink path, must be re-verified on other phone models and also carries the gateway phone's microphone; relaying through Cloudflare or FRP may add call latency. Full list: [progress, change control and risks](docs/20261130迭代/08-进度变更控制与风险.md).
 
 ### Repository layout
 
@@ -600,7 +796,7 @@ Known pre-existing test failures and their causes are listed in [testing and acc
 | Purpose | Entry |
 | --- | --- |
 | Decisions and this iteration | [Resolution charter](docs/20261130冲突解决文档.md) · [Iteration index](docs/20261130迭代/00-索引.md) · [Development path](docs/20261130迭代/04-开发路径.md) · [Progress ledger](docs/20261130迭代/08-进度变更控制与风险.md) |
-| External SIP / SMPP access | [20261201 SIP / SMPP access adaptation plan](docs/20261201SIP-SMPP接口接入适配方案.md) (Chinese) |
+| External SIP / SMPP access | [SIP and SMPP access](#sip-and-smpp-access) on this page · [20261201 access adaptation plan](docs/20261201SIP-SMPP接口接入适配方案.md) (Chinese; section 17 is the implementation record) · [Deployment and operations](docs/20261130迭代/07-部署与运维.md) (Chinese) |
 | Usage and operations | [Usage and operations](docs/USAGE.md) · [Deployment and operations](docs/20261130迭代/07-部署与运维.md) · [Platform login recovery](docs/platform-login-recovery.md) |
 | Development | [Repository intake](AGENTS.md) · [Contributing](CONTRIBUTING.md) · [Implementation](docs/IMPLEMENTATION.md) · [Interface and data changes](docs/20261130迭代/05-接口与数据变更.md) |
 | Testing and release | [Testing and acceptance](docs/20261130迭代/06-测试与验收.md) · [Release checklist](docs/RELEASE-CHECKLIST.md) · [Changelog](CHANGELOG.md) |
