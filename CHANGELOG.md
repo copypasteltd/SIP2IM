@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · SIP / SMPP 方案第三轮界定
+
+- 记录 D25–D29：录音不设保留期，由管理员在“录音管理”中删除或保留；FRPS 在用户公网服务器、FRPC 在本地；语音平台被占用时转 SIP；每张 SIM 待发队列上限 10 条；其余问题按建议默认。方案新增剩余问题 R1–R4，以及按使用广泛程度排序、附 GitHub 或官网地址的接入软件选单。
+
 ### 未发布 · SIP / SMPP 方案第二轮界定
 
 - 方案文档按用户界定更新：通话录音可选（D18）；不设额度、不限号码、不做封禁（D19）；按设备并发通话（D20）；支持定时发送（D21）；经 FRP 转发到 `sip-core.mwm.mom`（D22）；端口改为 SMPP 47870、SIP 47880、RTP 47900–47939（D23）；不做真实测试（D24）。新增第 16 节待界定事项与接入软件选单。
@@ -321,6 +325,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · SIP / SMPP plan, third round
+
+- Records D25–D29: recordings have no retention period and are kept or deleted by the administrator under Recordings; FRPS runs on the user’s public server and FRPC locally; a busy voice platform hands the call to SIP; each SIM queues at most 10 pending messages; all other questions take the suggested defaults. The plan adds remaining questions R1–R4 and a client software menu ranked by adoption, with GitHub or official links.
 
 ### Unreleased · SIP / SMPP plan, second round
 
