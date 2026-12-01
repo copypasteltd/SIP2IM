@@ -5,6 +5,7 @@ import {
   type AccessRepository, type CredentialKind,
 } from './repo.js';
 import type { AccessSessions } from './sessions.js';
+import { recordQuerySchema, toCsv, type ApiCallRecords } from './records.js';
 
 export interface AccessInfo {
   host: string; smppPort: number; sipPort: number; rtpStart: number; rtpEnd: number; realm: string;
@@ -14,6 +15,7 @@ export interface AccessRouteDeps {
   authenticate(token: string): Promise<string | null>;
   repo: AccessRepository;
   sessions: AccessSessions;
+  records: ApiCallRecords;
   info: AccessInfo;
   /** Called after any account, credential or route change (SIP configuration sync, session enforcement). */
   onChanged?(): void;
@@ -98,6 +100,24 @@ export function registerAccessRoutes(app: FastifyInstance, deps: AccessRouteDeps
     await deps.repo.setRoute(param(simId, params(req).simId), body.callTargetAccountId);
     await changed();
     return { data: await deps.repo.routes() };
+  }));
+  app.get('/api/access/records', guard(async req => {
+    try { return await deps.records.list(param(recordQuerySchema, req.query)); }
+    catch (e) { if (e instanceof Error && e.message === 'BAD_CURSOR') throw new AccessError('BAD_REQUEST'); throw e; }
+  }));
+  app.get('/api/access/records/export', guard(async (req, reply) => {
+    const query = param(recordQuerySchema.omit({ cursor: true, limit: true }), req.query);
+    const rows = [];
+    let cursor: string | undefined;
+    // Bounded export: at most 50 000 rows per file.
+    for (let page = 0; page < 250; page++) {
+      const result = await deps.records.list({ ...query, limit: 200, ...(cursor ? { cursor } : {}) });
+      rows.push(...result.data);
+      if (!result.nextCursor) break;
+      cursor = result.nextCursor;
+    }
+    return reply.header('Content-Type', 'text/csv; charset=utf-8')
+      .header('Content-Disposition', 'attachment; filename="sip2im-api-records.csv"').send(toCsv(rows));
   }));
   app.get('/api/access/settings', guard(async () => ({ data: await deps.repo.settings() })));
   app.put('/api/access/settings', guard(async req => ({ data: await deps.repo.updateSettings(param(settingsPatchSchema, req.body)) })));

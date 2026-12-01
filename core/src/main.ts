@@ -16,9 +16,11 @@ import { acquireCoreOwnership } from './db/ownership.js';
 import { TrackedInterval } from './tracked-interval.js';
 import { MediaTransport } from './media/transport.js';
 import { accessConfig, ConfigLoadError, loadConfig } from './config/load.js';
-import { AccessRepository } from './access/repo.js';
+import { AccessRepository, accountUsable } from './access/repo.js';
 import { AccessSessions } from './access/sessions.js';
 import { registerAccessRoutes } from './access/routes.js';
+import { ApiCallRecords } from './access/records.js';
+import { ApiSmsRepository } from './access/api-sms.js';
 import { createPool,transaction } from './db/pool.js';
 import { migrate } from './db/migrate.js';
 import { AuthService,tokenHash } from './auth/service.js';
@@ -195,9 +197,11 @@ registerPlatformConfig(app, {
 const access = accessConfig(config);
 const accessRepo = new AccessRepository(pool);
 const accessSessions = new AccessSessions();
+const apiRecords = new ApiCallRecords(pool);
+const apiSms = new ApiSmsRepository(pool);
 const accessChanged = new Set<() => void>();
 registerAccessRoutes(app, {
-  authenticate: token => auth.authenticate(token), repo: accessRepo, sessions: accessSessions,
+  authenticate: token => auth.authenticate(token), repo: accessRepo, sessions: accessSessions, records: apiRecords,
   info: { host: access.host, smppPort: access.smpp_port, sipPort: access.sip_port, rtpStart: access.rtp_start, rtpEnd: access.rtp_end,
     realm: access.sip_realm, smppEnabled: access.smpp_enabled, sipEnabled: access.sip_enabled },
   onChanged: () => { for (const listener of accessChanged) listener(); },
@@ -288,7 +292,7 @@ const dispatcher=new SmsDispatcher({
   prepare: task => {
     if(stopping.aborted)return null;
     const t=task as DispatchRecord;
-    if(t.origin!=='admin'&&t.origin!=='command')return null;
+    if(t.origin!=='admin'&&t.origin!=='command'&&t.origin!=='api')return null;
     const attached=t.origin==='command' && telegramSms ? adapterRuntime?.captureTelegramText(true)??null : null;
     if(t.origin==='command'&&(!attached||attached.accountId!==t.telegramAccountId))return null;
     const scope=attached && {accountId:attached.accountId,isCurrent:()=>{
@@ -546,6 +550,9 @@ transportLifecycle.defer(()=>dispatcher.stop(),{critical:true});
 const webReservations = new WebReservationMaintenance(pool);
 const presence=new TrackedInterval(10000,[
   ()=>stopping.aborted ? undefined : sweepRetention(pool, assertAdmission),
+  async()=>{if (!stopping.aborted) await apiRecords.purge((await accessRepo.settings()).recordRetentionDays);},
+  async()=>{if (stopping.aborted) return; for (const id of await apiSms.dueScheduledDevices()) smsRateRuntime?.request(id);},
+  async()=>{if (stopping.aborted) return; const usable = new Set((await accessRepo.list()).filter(a => accountUsable(a)).map(a => a.id)); accessSessions.enforce(id => usable.has(id));},
   ()=>stopping.aborted ? undefined : incomingOutbox.flush(),
   ()=>stopping.aborted ? undefined : telegramNotifications.suppressIneligible(),
   ()=>stopping.aborted ? undefined : telegramNotifications.planAlerts(),

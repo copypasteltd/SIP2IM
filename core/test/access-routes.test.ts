@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AccessError, type AccessAccount, type AccessRepository } from '../src/access/repo.js';
 import { registerAccessRoutes } from '../src/access/routes.js';
 import { AccessSessions } from '../src/access/sessions.js';
+import type { ApiCallRecords } from '../src/access/records.js';
 
 const ID = 'acc_01M8Q0000000000000000000AA';
 const SIM = 'sim_01M8NVCJEM7A85C9GP0NJMNCFF';
@@ -33,9 +34,11 @@ function setup() {
   };
   const sessions = new AccessSessions();
   const onChanged = vi.fn();
+  const records = { list: vi.fn(async (q: { cursor?: string }) => q.cursor === 'bad' ? Promise.reject(new Error('BAD_CURSOR'))
+    : ({ data: [{ id: 'rec_1', occurredAt: 0, protocol: 'smpp', operation: 'submit_sm', direction: 'in', accountName: 'erp', peerNumber: '=cmd', result: 'ok' }], nextCursor: null })) };
   const app = Fastify();
   registerAccessRoutes(app, {
-    authenticate: async t => t === 'ok' ? 'adm' : null, repo: repo as unknown as AccessRepository, sessions, onChanged,
+    authenticate: async t => t === 'ok' ? 'adm' : null, repo: repo as unknown as AccessRepository, sessions, onChanged, records: records as unknown as ApiCallRecords,
     info: { host: 'sip-core.example.test', smppPort: 47870, sipPort: 47880, rtpStart: 47900, rtpEnd: 47939, realm: 'sip-core.example.test', smppEnabled: false, sipEnabled: false },
   });
   return { app, repo, sessions, onChanged };
@@ -90,5 +93,11 @@ describe('access routes', () => {
     expect((await app.inject({ method: 'PUT', url: '/api/access/settings', headers: auth, payload: { smsQueueLimit: 0 } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: '/api/access/settings', headers: auth, payload: { smsQueueLimit: 25 } })).json().data.smsQueueLimit).toBe(25);
     expect((await app.inject({ method: 'GET', url: '/api/access/info', headers: auth })).json().data.smppPort).toBe(47870);
+    expect((await app.inject({ method: 'GET', url: '/api/access/records?protocol=smpp&limit=10', headers: auth })).json().data).toHaveLength(1);
+    expect((await app.inject({ method: 'GET', url: '/api/access/records?protocol=ftp', headers: auth })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/api/access/records?cursor=bad', headers: auth })).statusCode).toBe(400);
+    const csv = await app.inject({ method: 'GET', url: '/api/access/records/export', headers: auth });
+    expect(csv.headers['content-type']).toContain('text/csv');
+    expect(csv.body).toContain('"\'=cmd"');
   });
 });

@@ -3,7 +3,7 @@ import {transaction} from '../db/pool.js';
 import {replaySmsResults} from './results.js';
 import {scopedTelegramTask} from './telegram-command-authority.js';
 import type {QueuedSms} from './dispatch.js';
-export interface DispatchRecord extends QueuedSms {origin:'admin'|'command';telegramAccountId?:string|null;slot:number;subId:number|null;to:string;body:string}
+export interface DispatchRecord extends QueuedSms {origin:'admin'|'command'|'api';telegramAccountId?:string|null;slot:number;subId:number|null;to:string;body:string}
 export const SMS_QUEUE_PER_SIM = 8;
 export const SMS_QUEUED_DEVICE_PAGE = 32;
 
@@ -26,7 +26,7 @@ export class SmsQueueRepository {
       JOIN LATERAL (
        SELECT q.id,q.created_at,q.origin,m.peer,m.body FROM sms_message m JOIN sms_task q ON q.sms_message_id=m.id
         WHERE m.device_id=s.device_id AND m.sim_id=s.id AND m.direction='out' AND q.state='queued'
-        AND (q.origin='admin' OR (q.origin='command' AND NOT s.needs_review AND $3::text IS NOT NULL AND ${scopedTelegramTask}))
+        AND q.created_at<=now() AND (q.origin IN ('admin','api') OR (q.origin='command' AND NOT s.needs_review AND $3::text IS NOT NULL AND ${scopedTelegramTask}))
         ORDER BY q.created_at,q.id LIMIT $2
       ) t ON true
       WHERE s.device_id=$1 AND s.retired_at IS NULL
@@ -45,11 +45,11 @@ export class SmsQueueRepository {
  }
  async simState(id:string,deviceId:string):Promise<'ready'|'unknown'|'unavailable'>{const r=await this.pool.query("SELECT CASE WHEN last_seen_at < now()-interval '2 hours' THEN 'unknown' ELSE state END AS state FROM sim WHERE id=$1 AND device_id=$2 AND retired_at IS NULL",[id,deviceId]);const state=(r.rows[0] as {state:string}|undefined)?.state;return state==='ready'?'ready':state==='absent'||state==='locked'||!state?'unavailable':'unknown';} async canCommand(id:string):Promise<boolean>{const r=await this.pool.query('SELECT 1 FROM device WHERE id=$1 AND online=true AND enabled=true AND paused=false AND revoked_at IS NULL',[id]);return r.rowCount===1;} async failRetired():Promise<number>{return this.failQueued('retired');} async expire():Promise<number>{return this.failQueued('expired');}
  private async failQueued(reason:'retired'|'expired'):Promise<number>{return transaction(this.pool,async client=>{
-  const eligible=reason==='retired' ? "EXISTS (SELECT 1 FROM sms_message m JOIN sim s ON s.id=m.sim_id WHERE m.id=t.sms_message_id AND s.retired_at IS NOT NULL)" : "t.created_at<=now()-interval '24 hours'";
+  const eligible=reason==='retired' ? "EXISTS (SELECT 1 FROM sms_message m JOIN sim s ON s.id=m.sim_id WHERE m.id=t.sms_message_id AND s.retired_at IS NOT NULL)" : "(t.created_at<=now()-interval '24 hours' OR t.expires_at<=now())";
   const rows=await client.query<{id:string}>(`SELECT t.id FROM sms_task t WHERE t.state='queued' AND ${eligible} ORDER BY t.created_at,t.id FOR UPDATE OF t SKIP LOCKED LIMIT 100`);
   let changed=0;
   for(const row of rows.rows){
-   const updated=await client.query("UPDATE sms_task SET state='failed',error_code=$2,local_failure=true,updated_at=now() WHERE id=$1 AND state='queued' RETURNING id",[row.id,reason==='retired'?'SIM_NOT_READY':'DEVICE_OFFLINE']);
+   const updated=await client.query("UPDATE sms_task SET state='failed',error_code=CASE WHEN $2='DEVICE_OFFLINE' AND expires_at<=now() THEN 'EXPIRED' ELSE $2 END,local_failure=true,updated_at=now() WHERE id=$1 AND state='queued' RETURNING id",[row.id,reason==='retired'?'SIM_NOT_READY':'DEVICE_OFFLINE']);
    if(updated.rowCount===1){await replaySmsResults(client,row.id,true);changed++;}
   }
   return changed;
@@ -89,7 +89,7 @@ export class SmsQueueRepository {
       ${after === null ? 'AND $2::text IS NULL' : 'AND d.id > $2'} AND EXISTS (
         SELECT 1 FROM sms_task q JOIN sms_message m ON m.id=q.sms_message_id JOIN sim s ON s.id=m.sim_id
         WHERE m.device_id=d.id AND m.direction='out' AND q.state='queued' AND s.device_id=d.id AND s.retired_at IS NULL
-          AND (q.origin='admin' OR (q.origin='command' AND NOT s.needs_review AND $3::text IS NOT NULL AND ${scopedTelegramTask}))
+          AND q.created_at<=now() AND (q.origin IN ('admin','api') OR (q.origin='command' AND NOT s.needs_review AND $3::text IS NOT NULL AND ${scopedTelegramTask}))
       ) ORDER BY d.id LIMIT $1`,
    [limit,after,telegramAccountId],
   );

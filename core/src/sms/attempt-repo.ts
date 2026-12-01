@@ -16,7 +16,7 @@ export interface SmsAttemptClaim {
   slot: number;
   subId: number | null;
   commandId: string;
-  origin?: 'admin'|'command';
+  origin?: 'admin'|'command'|'api';
   telegram?: TelegramCommandScope;
 }
 type AttemptIdentity = Pick<SmsAttemptClaim, 'taskId' | 'deviceId' | 'commandId'>;

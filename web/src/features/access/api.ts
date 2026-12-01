@@ -13,6 +13,11 @@ export type AccessSession = { id: string; accountId: string; protocol: 'smpp' | 
 export type SimRoute = { simId: string; deviceId: string; deviceName: string; slot: number; number: string | null; callTargetAccountId: string | null };
 export type AccessSettings = { smsQueueLimit: number; recordRetentionDays: number; recordingEnabled: boolean };
 export type AccessInfo = { host: string; smppPort: number; sipPort: number; rtpStart: number; rtpEnd: number; realm: string; smppEnabled: boolean; sipEnabled: boolean };
+export type ApiRecord = { id: string; occurredAt: number; accountId: string | null; accountName: string | null; attemptedLogin: string | null;
+  protocol: 'smpp' | 'sip'; operation: string; direction: 'in' | 'out'; sourceIp: string | null; sourcePort: number | null; peerNumber: string | null;
+  simId: string | null; result: 'ok' | 'error'; resultCode: string | null; smsTaskId: string | null; smsMessageId: string | null; callSessionId: string | null;
+  durationMs: number | null; detail: string | null };
+export type RecordFilter = { protocol?: string; result?: string; accountId?: string; number?: string; operation?: string };
 export const permissionKeys = ['smsSend', 'smsReceive', 'callOut', 'callIn', 'sipMessage'] as const;
 
 const get = async <T>(path: string, signal?: AbortSignal) => (await request<T>(path, { signal, cache: 'no-store' })).data;
@@ -34,4 +39,10 @@ export const accessApi = {
   settings: (signal?: AbortSignal) => get<AccessSettings>('/api/access/settings', signal),
   saveSettings: async (body: Partial<AccessSettings>) => (await request<AccessSettings>('/api/access/settings', { method: 'PUT', body })).data,
   info: (signal?: AbortSignal) => get<AccessInfo>('/api/access/info', signal),
+  records: async (filter: RecordFilter, cursor: string | null, signal?: AbortSignal) => {
+    const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);
+    if (cursor) q.set('cursor', cursor);
+    q.set('limit', '50');
+    return request<ApiRecord[]>('/api/access/records?' + q.toString(), { signal, cache: 'no-store' });
+  },
 };

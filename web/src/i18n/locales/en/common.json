@@ -709,7 +709,8 @@
       "sessions": "Sessions",
       "routes": "Inbound calls",
       "settings": "Settings",
-      "info": "Connection info"
+      "info": "Connection info",
+      "records": "Call records"
     },
     "newAccount": "New account",
     "editAccount": "Edit account",
@@ -787,6 +788,19 @@
     "realm": "SIP realm",
     "noTls": "Encryption",
     "noTlsHelp": "No TLS / SRTP (D16); do not carry sensitive content over untrusted networks.",
-    "unknownAccount": "Unknown account"
+    "unknownAccount": "Unknown account",
+    "all": "All",
+    "result": "Result",
+    "resultOk": "OK",
+    "resultError": "Error",
+    "number": "Number",
+    "filter": "Filter",
+    "exportCsv": "Export CSV",
+    "noRecords": "No matching call records.",
+    "time": "Time",
+    "operation": "Operation",
+    "attempted": "Login attempt: {{login}}",
+    "prev": "Previous",
+    "next": "Next"
   }
 }

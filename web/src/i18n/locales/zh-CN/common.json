@@ -709,7 +709,8 @@
       "sessions": "在线会话",
       "routes": "来电分配",
       "settings": "设置",
-      "info": "接入信息"
+      "info": "接入信息",
+      "records": "调用记录"
     },
     "newAccount": "新建账号",
     "editAccount": "编辑账号",
@@ -787,6 +788,19 @@
     "realm": "SIP 认证域（realm）",
     "noTls": "加密",
     "noTlsHelp": "不使用 TLS / SRTP（D16），请勿在不可信网络上传输敏感内容。",
-    "unknownAccount": "未知账号"
+    "unknownAccount": "未知账号",
+    "all": "全部",
+    "result": "结果",
+    "resultOk": "成功",
+    "resultError": "失败",
+    "number": "号码",
+    "filter": "筛选",
+    "exportCsv": "导出 CSV",
+    "noRecords": "没有符合条件的调用记录。",
+    "time": "时间",
+    "operation": "操作",
+    "attempted": "尝试登录：{{login}}",
+    "prev": "上一页",
+    "next": "下一页"
   }
 }

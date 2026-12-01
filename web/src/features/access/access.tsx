@@ -3,8 +3,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { accessApi, type AccessSettings } from './api';
 import { AccountsTab, simLabel } from './accounts';
+import { RecordsTab } from './records';
 
-const tabs = ['accounts', 'sessions', 'routes', 'settings', 'info'] as const;
+const tabs = ['accounts', 'sessions', 'records', 'routes', 'settings', 'info'] as const;
 type Tab = typeof tabs[number];
 
 function SessionsTab() {
@@ -104,6 +105,7 @@ export function AccessPage() {
     <section className="panel" role="tabpanel">
       {tab === 'accounts' && <AccountsTab/>}
       {tab === 'sessions' && <SessionsTab/>}
+      {tab === 'records' && <RecordsTab/>}
       {tab === 'routes' && <RoutesTab/>}
       {tab === 'settings' && <SettingsTab/>}
       {tab === 'info' && <InfoTab/>}

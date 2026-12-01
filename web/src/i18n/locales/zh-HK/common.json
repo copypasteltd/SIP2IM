@@ -709,7 +709,8 @@
       "sessions": "在線會話",
       "routes": "來電分配",
       "settings": "設定",
-      "info": "接入資訊"
+      "info": "接入資訊",
+      "records": "調用記錄"
     },
     "newAccount": "新增帳號",
     "editAccount": "編輯帳號",
@@ -787,6 +788,19 @@
     "realm": "SIP 認證域（realm）",
     "noTls": "加密",
     "noTlsHelp": "不使用 TLS / SRTP（D16），請勿在不可信網絡上傳輸敏感內容。",
-    "unknownAccount": "未知帳號"
+    "unknownAccount": "未知帳號",
+    "all": "全部",
+    "result": "結果",
+    "resultOk": "成功",
+    "resultError": "失敗",
+    "number": "號碼",
+    "filter": "篩選",
+    "exportCsv": "匯出 CSV",
+    "noRecords": "沒有符合條件的調用記錄。",
+    "time": "時間",
+    "operation": "操作",
+    "attempted": "嘗試登入：{{login}}",
+    "prev": "上一頁",
+    "next": "下一頁"
   }
 }
