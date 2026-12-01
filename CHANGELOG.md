@@ -6,6 +6,7 @@
 
 ### 未发布 · SIP 外呼修复
 
+- Android：送往对方的声音此前从手机听筒播出，而不是进入通话上行。手机音频策略记录显示，送往对方的音轨在切换到 `MODE_CALL_REDIRECT` 之前就已创建，因而被分配到听筒（之后又转到扬声器）。现在先切换模式再创建音轨，将其固定到 Telephony Tx；如果仍未走 Telephony Tx，则重建一次。
 - Android：桥接通话时不再把通话设为静音。电话系统的静音会作用到基带上行，连同经通话重定向注入的声音一起被静音，导致对方听不到网关一侧的声音（手机系统记录显示每次桥接都执行了 `MUTE_ON`）。重定向模式下手机麦克风本身已被注入的音轨取代。新 APK 已安装到网关手机。
 - 修复网关送往 Asterisk 的通话声音全部丢失：Asterisk 18.10 的外部媒体通道不接收 slin16（没有任何负载类型能被识别为 slin16），而“slin”通道实际按 μ-law 传输。Core 改为与 Asterisk 以 G.711 μ-law（负载类型 0，8 kHz，20 ms）交换音频，并按 20 ms 重组收到的数据包；已用 `*44` 经 Core 回声实测 440 Hz 测试音原样返回。
 - 后台“接入管理 → 设置”中的通话录音已在服务器上开启。
@@ -356,6 +357,7 @@
 
 ### Unreleased · SIP outbound fix
 
+- Android: audio for the far end played out of the phone earpiece instead of the call uplink. The phone's audio policy log shows the track was created before switching to `MODE_CALL_REDIRECT` and was therefore assigned to the earpiece (and later the speaker). The mode is now switched first, the track is pinned to Telephony Tx, and it is rebuilt once if it still does not use Telephony Tx.
 - Android: bridged calls are no longer muted. Telecom mute reaches the modem uplink and silenced the audio injected through call redirection as well, so the far end heard nothing from the gateway side (the phone's telecom log shows `MUTE_ON` on every bridge). In redirection mode the phone microphone is already replaced by the injected track. The new APK is installed on the gateway phone.
 - Fixed all gateway audio towards Asterisk being lost: Asterisk 18.10 external media does not accept slin16 (no payload type maps back to it), and a "slin" channel is actually carried as μ-law. Core now exchanges G.711 μ-law (payload type 0, 8 kHz, 20 ms) with Asterisk and regroups received packets into 20 ms frames; a 440 Hz tone echoed through Core via `*44` returns unchanged.
 - Call recording is switched on in the server's Access settings.

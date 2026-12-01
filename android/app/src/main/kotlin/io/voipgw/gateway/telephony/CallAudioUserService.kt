@@ -237,17 +237,23 @@ private class AudioBridge(base: Context?, private val url: String, private val t
 
     fun start(): Boolean {
         if (!url.startsWith("ws://") && !url.startsWith("wss://")) return false
-        for (candidate in intArrayOf(16000, 8000)) {
-            rate = candidate
-            if (open()) break
-            close()
-        }
-        if (record == null || track == null) return false
+        // The audio policy routes a call-assistant track to Telephony Tx only if MODE_CALL_REDIRECT is
+        // already active when the track is created; a track created in MODE_IN_CALL plays out of the
+        // earpiece and the far end hears nothing. Switch the mode first, then open the streams.
         val audio = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         try {
             previousMode = audio?.mode ?: AudioManager.MODE_NORMAL
             audio?.mode = AudioManager.MODE_CALL_REDIRECT
         } catch (_: Exception) { }
+        for (candidate in intArrayOf(16000, 8000)) {
+            rate = candidate
+            if (open()) break
+            close()
+        }
+        if (record == null || track == null) {
+            try { audio?.mode = previousMode } catch (_: Exception) { }
+            return false
+        }
         val client = OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).build()
         socket = client.newWebSocket(Request.Builder().url(url).header("Authorization", "Bearer " + token).build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -264,17 +270,35 @@ private class AudioBridge(base: Context?, private val url: String, private val t
         })
         running = true
         record?.startRecording(); track?.play()
+        ensureTelephonyRoute()
         thread = Thread({ pump() }, "call-audio").apply { start() }
         return true
     }
 
     private fun frameBytes() = rate / 50 * 2
 
+    /** Rebuilds the track once if the policy still routed it to a local output instead of Telephony Tx. */
+    private fun ensureTelephonyRoute() {
+        if (routedToTelephony(track)) return
+        try { track?.stop() } catch (_: Exception) { }
+        try { track?.release() } catch (_: Exception) { }
+        track = try { buildTrack() } catch (_: Exception) { null }
+        track?.play()
+    }
+
+    private fun routedToTelephony(t: AudioTrack?): Boolean {
+        if (t == null) return false
+        for (i in 0 until 10) {
+            val device = t.routedDevice
+            if (device != null) return device.type == android.media.AudioDeviceInfo.TYPE_TELEPHONY
+            SystemClock.sleep(30)
+        }
+        return false
+    }
+
     private fun open(): Boolean = try {
         val inFormat = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate)
             .setChannelMask(AudioFormat.CHANNEL_IN_MONO).build()
-        val outFormat = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate)
-            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
         val recordAttributes = AudioAttributes.Builder().also {
             AudioAttributes.Builder::class.java.getMethod("setInternalCapturePreset", Int::class.javaPrimitiveType).invoke(it, 3) // VOICE_DOWNLINK
         }.build()
@@ -284,6 +308,13 @@ private class AudioBridge(base: Context?, private val url: String, private val t
         context?.let { recordBuilder.setContext(it) }
         record = recordBuilder.build().takeIf { it.state == AudioRecord.STATE_INITIALIZED }
 
+        track = buildTrack()
+        record != null && track != null
+    } catch (_: Exception) { false }
+
+    private fun buildTrack(): AudioTrack? {
+        val outFormat = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
         val trackAttributes = AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).also {
             AudioAttributes.Builder::class.java.getMethod("setSystemUsage", Int::class.javaPrimitiveType).invoke(it, 17) // USAGE_CALL_ASSISTANT
         }.build()
@@ -293,9 +324,16 @@ private class AudioBridge(base: Context?, private val url: String, private val t
         if (context != null) try {
             AudioTrack.Builder::class.java.getMethod("setContext", Context::class.java).invoke(trackBuilder, context)
         } catch (_: NoSuchMethodException) { }
-        track = trackBuilder.build().takeIf { it.state == AudioTrack.STATE_INITIALIZED }
-        record != null && track != null
-    } catch (_: Exception) { false }
+        val built = trackBuilder.build().takeIf { it.state == AudioTrack.STATE_INITIALIZED } ?: return null
+        // Pin the track to Telephony Tx when the shell can see that port; the policy otherwise decides.
+        try {
+            val audio = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            audio?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                ?.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_TELEPHONY }
+                ?.let { built.setPreferredDevice(it) }
+        } catch (_: Exception) { }
+        return built
+    }
 
     private fun pump() {
         val size = frameBytes()
