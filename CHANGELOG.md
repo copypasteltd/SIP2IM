@@ -4,6 +4,10 @@
 
 ## 简体中文
 
+### 未发布 · SIP / SMPP 方案第四轮界定
+
+- 记录 D30–D33：接入短信队列上限在后台可调（默认 10）；录音不做磁盘空间检测；接入软件暂定各类排名第 2、3 的方案并附接入参数说明；FRPC 在 Local-server 由用户运行，语音平台被占用且无 SIP 目标时来电留给手机。
+
 ### 未发布 · SIP / SMPP 方案第三轮界定
 
 - 记录 D25–D29：录音不设保留期，由管理员在“录音管理”中删除或保留；FRPS 在用户公网服务器、FRPC 在本地；语音平台被占用时转 SIP；每张 SIM 待发队列上限 10 条；其余问题按建议默认。方案新增剩余问题 R1–R4，以及按使用广泛程度排序、附 GitHub 或官网地址的接入软件选单。
@@ -325,6 +329,10 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · SIP / SMPP plan, fourth round
+
+- Records D30–D33: the API SMS queue limit is adjustable in the console (default 10); recordings get no disk-space checks; client software is provisionally the second and third ranked options in each category, with connection parameters; FRPC runs on Local-server under the user’s control, and a busy voice platform without a SIP target leaves the call to the phone.
 
 ### Unreleased · SIP / SMPP plan, third round
 
