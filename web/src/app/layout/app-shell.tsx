@@ -1,6 +1,6 @@
-import { useId } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Status } from '../../components/ui/status';
 import { useConnection } from '../../realtime/use-admin-socket';
@@ -11,8 +11,49 @@ import { retireLocaleForSignOut, useSessionLocale } from '../session-locale';
 import { AlertNavLink } from './alert-nav-indicator';
 import { SidebarNavigation } from './sidebar-navigation';
 import { AccountBanner } from './account-banner';
+import { Icon, type IconName } from '../../components/ui/icon';
+import { CommandPalette, type PaletteRoute } from './command-palette';
+import { cycleTheme, resolvedTheme, subscribeTheme, themePreference } from '../../lib/theme';
 
 const routes = ['dashboard','devices','sms','calls','channels','access','commands','alerts','settings'] as const;
+// Icons and "G <key>" shortcuts (Graphite design spec §8.6).
+const navMeta: Record<typeof routes[number], { icon: IconName; key: string }> = {
+  dashboard: { icon: 'dashboard', key: 'd' }, devices: { icon: 'devices', key: 'v' }, sms: { icon: 'sms', key: 's' }, calls: { icon: 'calls', key: 'c' },
+  channels: { icon: 'channels', key: 'p' }, access: { icon: 'access', key: 'a' }, commands: { icon: 'commands', key: 'm' }, alerts: { icon: 'alerts', key: 'l' },
+  settings: { icon: 'settings', key: ',' },
+};
+const paletteRoutes: PaletteRoute[] = routes.map(route => ({ route, ...navMeta[route] }));
+const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+function useShortcuts(openPalette: () => void) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    let pendingG = 0;
+    function onKey(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') { event.preventDefault(); openPalette(); return; }
+      if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented || typing(event.target)) return;
+      if (event.key === 'g' || event.key === 'G') { pendingG = performance.now(); return; }
+      if (pendingG && performance.now() - pendingG < 1200) {
+        pendingG = 0;
+        const match = routes.find(route => navMeta[route].key === event.key.toLowerCase());
+        if (match) { event.preventDefault(); navigate('/' + match); }
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [navigate, openPalette]);
+}
+
+function ThemeToggle() {
+  const { t } = useTranslation();
+  const preference = useSyncExternalStore(subscribeTheme, themePreference, () => 'system' as const);
+  const shown = resolvedTheme(preference);
+  const label = t('shell.theme.' + preference);
+  return <button type="button" className="icon-button" onClick={() => { cycleTheme(); }}
+    aria-label={t('shell.toggleTheme') + ': ' + label} title={t('shell.toggleTheme') + ': ' + label}>
+    <Icon name={preference === 'system' ? 'system' : shown === 'dark' ? 'moon' : 'sun'}/>
+  </button>;
+}
 const adapters = ['qq', 'telegram'] as const;
 type Health = { adapters?: Partial<Record<typeof adapters[number], string>> };
 
@@ -22,6 +63,8 @@ export function AppShell() {
   const locale = useSessionLocale();
   const { session, version, signingOut, feedback } = locale;
   const feedbackId = useId();
+  const [palette, setPalette] = useState(false);
+  useShortcuts(() => setPalette(true));
   const health = useQuery({ queryKey: ['health'], queryFn: ({ signal }) => request<Health>('/api/health', { auth: false, signal }), refetchInterval: 30_000 });
 
   async function signOut() {
@@ -43,12 +86,18 @@ export function AppShell() {
     }
   }
   return <div className="shell"><a className="skip" href="#main">{t('skip')}</a>
-    <aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true"/><div><strong>{t('brand')}</strong><small>{t('subtitle')}</small></div></div>
+    <aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true">S</span><div><strong>{t('brand')}</strong><small>{t('subtitle')}</small></div></div>
       <SidebarNavigation>{routes.map(route => route === 'alerts'
         ? <AlertNavLink key={route} session={session} version={version} enabled={!signingOut}/>
-        : <NavLink className="nav-link" key={route} to={'/' + route}>{t(route)}</NavLink>)}</SidebarNavigation>
+        : <NavLink className="nav-link" key={route} to={'/' + route}><Icon name={navMeta[route].icon}/><span className="nav-text">{t(route)}</span>
+          <kbd className="nav-kbd" aria-hidden="true">G {navMeta[route].key.toUpperCase()}</kbd></NavLink>)}</SidebarNavigation>
+      <div className="sidebar-footer"><span className="avatar" aria-hidden="true">{(session?.username ?? '?').slice(0, 1).toUpperCase()}</span>
+        <span className="sidebar-user">{session?.username}</span><ThemeToggle/></div>
     </aside>
-    <div className="workspace"><header className="status-bar"><div className="status-items">
+    <div className="workspace"><header className="status-bar">
+      <button type="button" className="palette-trigger" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K Meta+K">
+        <Icon name="search"/><span>{t('shell.paletteHint')}</span><kbd aria-hidden="true">Ctrl K</kbd></button>
+      <div className="status-items">
       {adapters.map(platform => {
         const reported = health.isError ? undefined : health.data?.data?.adapters?.[platform];
         return <span key={platform}>{platform === 'qq' ? 'QQ' : 'Telegram'} <Status semantic={reported === 'online' ? 'ok' : 'unk'}>{t(reported === 'online' ? 'capability.adapterReachable' : reported === 'offline' ? 'capability.adapterNotReachable' : 'capability.adapterNotObserved')}</Status></span>;
@@ -63,5 +112,6 @@ export function AppShell() {
       </label><button type="button" className="secondary" disabled={signingOut} onClick={() => { void signOut(); }}>{t(signingOut ? 'auth.signingOut' : 'auth.logout')}</button>
     </div>{feedback && <p id={feedbackId} className={locale.error ? 'form-error' : undefined} role={locale.error ? 'alert' : 'status'}>{t(feedback)}</p>}</div></header>
     <AccountBanner/><main id="main" tabIndex={-1}><Outlet/></main></div>
+    <CommandPalette routes={paletteRoutes} open={palette} onClose={() => setPalette(false)}/>
   </div>;
 }

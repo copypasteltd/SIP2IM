@@ -594,6 +594,7 @@
     "earlyMediaThresholdDbfs": "早期媒體閾值（dBFS）"
   },
   "account": {
+    "system": "跟隨系統",
     "interface": "介面",
     "theme": "主題",
     "light": "淺色",
@@ -815,5 +816,38 @@
     "incomplete": "錄音不完整",
     "play": "播放",
     "download": "下載"
+  },
+  "shell": {
+    "palette": "指令面板",
+    "paletteHint": "搜尋或跳轉",
+    "paletteEmpty": "沒有相符的結果",
+    "sendSms": "發送短訊",
+    "toggleTheme": "切換主題",
+    "theme": {
+      "system": "跟隨系統",
+      "light": "淺色",
+      "dark": "深色"
+    }
+  },
+  "dashboardTrend": {
+    "title": "短訊與通話趨勢",
+    "smsIn": "收短訊",
+    "smsOut": "發短訊",
+    "calls": "通話",
+    "time": "時間",
+    "range": "時間範圍",
+    "ranges": {
+      "24h": "24 小時",
+      "7d": "7 天",
+      "30d": "30 天"
+    },
+    "unavailable": "趨勢數據暫不可用。"
+  },
+  "dashboardAccess": {
+    "title": "SIP / SMPP 接入",
+    "disabled": "未啟用",
+    "connected": "{{count}} 個在線",
+    "sipHint": "SIP 客戶端註冊數",
+    "smppHint": "SMPP 綁定連線數"
   }
 }

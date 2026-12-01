@@ -51,7 +51,7 @@ export function RecordingsTab() {
       <button type="button" className="secondary danger" disabled={!selected.size || remove.isPending} onClick={() => del([...selected])}>
         {t('accessPage.deleteSelected', { count: selected.size })}</button>
     </div>
-    {playing && <audio controls autoPlay src={playing.url} aria-label={t('accessPage.player')}/>}
+    {playing && <audio controls autoPlay src={playing.url} aria-label={t('accessPage.player')}><track kind="captions"/></audio>}
     {list.isPending ? <p role="status">{t('loading')}</p> : list.isError ? <p role="alert">{t('loadError')}</p> : rows.length === 0 ? <p>{t('accessPage.noRecordings')}</p> :
       <table className="table"><thead><tr><th><input type="checkbox" aria-label={t('accessPage.selectAll')} checked={rows.every(r => selected.has(r.id))}
         onChange={e => setSelected(e.target.checked ? new Set(rows.map(r => r.id)) : new Set())}/></th>

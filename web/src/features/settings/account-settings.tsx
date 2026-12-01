@@ -1,4 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
+import { useSyncExternalStore } from 'react';
+import { setThemePreference, subscribeTheme, themePreference, type ThemePreference } from '../../lib/theme';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { request } from '../../api/client';
@@ -29,7 +31,7 @@ export function AccountSettings() {
   const { t } = useTranslation();
   const [oldPassword, setOld] = useState('');
   const [newPassword, setNew] = useState('');
-  const [theme, setTheme] = useState(localStorage.getItem('voip.theme') ?? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  const theme = useSyncExternalStore(subscribeTheme, themePreference, () => 'system' as const);
   const password = useMutation({ retry: false, networkMode: 'always', mutationFn: async () => {
     const session = activeSession();
     await request('/api/auth/password', { method: 'PUT', body: { oldPassword, newPassword } });
@@ -39,8 +41,8 @@ export function AccountSettings() {
   function savePassword(event: FormEvent) { event.preventDefault(); password.mutate(); }
   return <><AccountLocaleSettings/>
     <section className="panel"><h2>{t('account.theme')}</h2>
-      <label className="field">{t('account.theme')}<select value={theme} onChange={event => { const value = event.currentTarget.value; setTheme(value); localStorage.setItem('voip.theme', value); document.documentElement.dataset.theme = value; }}>
-        <option value="light">{t('account.light')}</option><option value="dark">{t('account.dark')}</option>
+      <label className="field">{t('account.theme')}<select value={theme} onChange={event => { setThemePreference(event.currentTarget.value as ThemePreference); }}>
+        <option value="system">{t('account.system')}</option><option value="light">{t('account.light')}</option><option value="dark">{t('account.dark')}</option>
       </select></label>
     </section>
     <form className="panel" onSubmit={savePassword}><h2>{t('account.changePassword')}</h2>

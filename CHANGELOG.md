@@ -6,6 +6,9 @@
 
 ### 未发布 · Admin 视觉方案
 
+- 管理后台按 Graphite 设计规范改版：替换全部设计令牌，提供深色、浅色两套主题，并可选择跟随系统（侧栏按钮或 设置 → 账号 → 主题）；侧栏导航加入线性图标与 `G` 前缀快捷键；新增 `Ctrl/⌘ K` 命令面板；按钮、表单、卡片、表格、状态、标签页、对话框、短信气泡和登录页按规范重绘；支持“减少动态效果”与打印样式。现有页面结构与业务逻辑不变。
+- 仪表盘新增“短信与通话趋势”图（24 小时 / 7 天 / 30 天，附读屏数据表）和“SIP / SMPP 接入”面板。Core 新增只读接口 `GET /api/dashboard/series`，从现有短信与通话记录按小时或按天汇总，可按时区对齐，不新增存储。
+- 合成演示补充接入管理、录音、平台账号配置和趋势数据；新增 `tools/demo/screens.mjs`，可自动截取深色、浅色两套主题共 32 张后台截图。README 新增“管理后台”一节，包含全部截图和各页面操作说明。
 - 新增 [Graphite 设计规范](docs/design/20261201-Graphite设计规范.md)：在 20 个风格方向中选定“极简暗色 Linear 风”，并补齐亮色主题。内容包括主题机制（系统 / 亮 / 暗）、色阶与语义令牌、状态色与图表色、逐项对比度核验、字体、间距、动效、布局、组件、页面应用、无障碍要求、实施阶段与旧令牌映射。附可直接使用的令牌文件 `docs/design/graphite-tokens.css`、参考页及明暗两张渲染截图；尚未改动前端代码。
 ### 未发布 · SIP 外呼修复
 
@@ -363,6 +366,9 @@
 
 ### Unreleased · Admin visual direction
 
+- The admin console now follows the Graphite specification: all design tokens are replaced, with dark and light themes plus a follow-the-system option (sidebar button or Settings → Account → Theme); sidebar navigation gains line icons and `G`-prefixed shortcuts; a `Ctrl/⌘ K` command palette is added; buttons, forms, cards, tables, status, tabs, dialogs, SMS bubbles and the sign-in page are redrawn to the specification; reduced motion and print styles are supported. Page structure and business logic are unchanged.
+- The dashboard has a new "SMS and call activity" chart (24 h / 7 days / 30 days, with a data table for screen readers) and a "SIP / SMPP access" panel. Core adds the read-only `GET /api/dashboard/series`, which aggregates the existing SMS and call records by hour or day, aligned to a requested time zone, with no new storage.
+- The synthetic demo now covers access management, recordings, platform account settings and chart data; the new `tools/demo/screens.mjs` captures 32 console screenshots in both themes. README gains an "Admin console" section with every screenshot and how to use each page.
 - Added the [Graphite design specification](docs/design/20261201-Graphite设计规范.md) (Chinese): "minimal dark, Linear-like" was chosen from 20 directions and given a matching light theme. It covers the theme mechanism (system / light / dark), color scales and semantic tokens, status and chart colors, a contrast check for every pairing, type, spacing, motion, layout, components, page patterns, accessibility, implementation phases and the mapping from the old tokens. A ready-to-use token file `docs/design/graphite-tokens.css`, a reference page and light and dark renders are included; front-end code is not changed yet.
 ### Unreleased · SIP outbound fix
 

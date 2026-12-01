@@ -594,6 +594,7 @@
     "earlyMediaThresholdDbfs": "Early media threshold (dBFS)"
   },
   "account": {
+    "system": "System",
     "interface": "Interface",
     "theme": "Theme",
     "light": "Light",
@@ -815,5 +816,38 @@
     "incomplete": "incomplete",
     "play": "Play",
     "download": "Download"
+  },
+  "shell": {
+    "palette": "Command palette",
+    "paletteHint": "Search or jump to",
+    "paletteEmpty": "No matches",
+    "sendSms": "Send SMS",
+    "toggleTheme": "Toggle theme",
+    "theme": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    }
+  },
+  "dashboardTrend": {
+    "title": "SMS and call activity",
+    "smsIn": "SMS in",
+    "smsOut": "SMS out",
+    "calls": "Calls",
+    "time": "Time",
+    "range": "Time range",
+    "ranges": {
+      "24h": "24 h",
+      "7d": "7 days",
+      "30d": "30 days"
+    },
+    "unavailable": "Activity data is unavailable."
+  },
+  "dashboardAccess": {
+    "title": "SIP / SMPP access",
+    "disabled": "Disabled",
+    "connected": "{{count}} online",
+    "sipHint": "Registered SIP clients",
+    "smppHint": "Bound SMPP connections"
   }
 }

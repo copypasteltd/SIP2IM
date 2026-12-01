@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { accessRoute } from './access.mjs';
 import { activeDevices, bindingId, bindingRecordId, dashboard, fixtureId, locales, platforms, publicDevice, seedDemo, syntheticNumber, threads } from './fixtures.mjs';
 
 export const HOST = '127.0.0.1';
@@ -538,6 +539,8 @@ export function makeDemoApi({ now = Date.now, port = DEFAULT_PORT, onEvent = () 
       queryKeys(query, ['limit', 'cursor']);
       return page([], query, 25, 25);
     }
+    const access = accessRoute(state, method, path, query, now, data, fail);
+    if (access !== undefined) return access;
     return records(method, path, query);
   }
 

@@ -594,6 +594,7 @@
     "earlyMediaThresholdDbfs": "早期媒体阈值（dBFS）"
   },
   "account": {
+    "system": "跟随系统",
     "interface": "界面",
     "theme": "主题",
     "light": "浅色",
@@ -815,5 +816,38 @@
     "incomplete": "录音不完整",
     "play": "播放",
     "download": "下载"
+  },
+  "shell": {
+    "palette": "命令面板",
+    "paletteHint": "搜索或跳转",
+    "paletteEmpty": "没有匹配的结果",
+    "sendSms": "发送短信",
+    "toggleTheme": "切换主题",
+    "theme": {
+      "system": "跟随系统",
+      "light": "浅色",
+      "dark": "深色"
+    }
+  },
+  "dashboardTrend": {
+    "title": "短信与通话趋势",
+    "smsIn": "收短信",
+    "smsOut": "发短信",
+    "calls": "通话",
+    "time": "时间",
+    "range": "时间范围",
+    "ranges": {
+      "24h": "24 小时",
+      "7d": "7 天",
+      "30d": "30 天"
+    },
+    "unavailable": "趋势数据暂不可用。"
+  },
+  "dashboardAccess": {
+    "title": "SIP / SMPP 接入",
+    "disabled": "未启用",
+    "connected": "{{count}} 个在线",
+    "sipHint": "SIP 客户端注册数",
+    "smppHint": "SMPP 绑定连接数"
   }
 }

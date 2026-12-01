@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { Icon } from '../../components/ui/icon';
 import { useQuery } from '@tanstack/react-query';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -52,7 +53,7 @@ export function AlertNavLink({ session, version, enabled }: { session: Session |
 
   return <>
     <NavLink className="nav-link" to="/alerts" aria-describedby={descriptionId}>
-      {t('alerts')}
+      <Icon name="alerts"/><span className="nav-text">{t('alerts')}</span>
       <span className="nav-alert-count" data-observed={Boolean(confirmed)} aria-hidden="true">
         {confirmed ? (confirmed.overflow ? '99+' : confirmed.count) : '—'}
       </span>

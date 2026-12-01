@@ -1,3 +1,2 @@
-.brand-mark{width:30px;height:30px;flex:none;border-radius:50%;background:radial-gradient(circle,var(--nav-bg) 0 4px,var(--nav-active-text) 5px 8px,var(--nav-bg) 9px 11px,var(--nav-active-text) 12px 15px)}
-.nav-link:before{content:"";width:12px;height:12px;flex:none;border-radius:50%;background:var(--nav-bg);border:3px solid var(--nav-active-text)}
-.nav-link[aria-current=page]:before{background:var(--primary)}
+/* Graphite: icons are inline SVG (components/ui/icon.tsx); the brand mark is a lime tile. */
+.brand-mark{inline-size:28px;block-size:28px;flex:none;border-radius:var(--radius-sm);background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font:700 13px/1 var(--font-mono)}

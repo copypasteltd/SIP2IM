@@ -21,6 +21,8 @@ let client: QueryClient | undefined;
 function mount(narrow: boolean) {
   const media = Object.assign(new EventTarget(), { matches: narrow });
   vi.stubGlobal('matchMedia', vi.fn((query: string) => {
+    // The theme toggle follows the system colour scheme; it never drives the navigation breakpoint.
+    if (query === '(prefers-color-scheme: light)') return { matches: false, addEventListener: () => {}, removeEventListener: () => {} };
     expect(query).toBe('(max-width: 860px)');
     return media;
   }));

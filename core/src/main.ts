@@ -87,6 +87,7 @@ import { WebCalls } from './calls/web-calls.js';
 import { DashboardRepository } from './dashboard/repo.js';
 import { DashboardService } from './dashboard/service.js';
 import { registerDashboardRoute } from './dashboard/routes.js';
+import { registerDashboardSeries } from './dashboard/series.js';
 const lifecycle = new Lifecycle();
 const transportLifecycle = new Lifecycle();
 let closeApp: (() => Promise<void>) | undefined;
@@ -282,7 +283,7 @@ const settings = new SettingsService({
   publish: value => hub.publish('settings.updated', value),
 }, effect => app.log.error({ effect }, 'Settings effect failed'));
 lifecycle.defer(() => settings.drain(), { critical: true });
-registerSettingsPut(app,settings,t=>auth.authenticate(t));registerChannelRoutes(app,settings,channels,t=>auth.authenticate(t),pairingPort);registerOperations(app,pool,t=>auth.authenticate(t),assertAdmission);registerDashboardRoute(app,new DashboardService(new DashboardRepository(pool)),t=>auth.authenticate(t));const smsRepo=new SmsRepository(pool);
+registerSettingsPut(app,settings,t=>auth.authenticate(t));registerChannelRoutes(app,settings,channels,t=>auth.authenticate(t),pairingPort);registerOperations(app,pool,t=>auth.authenticate(t),assertAdmission);registerDashboardSeries(app,{pool,authenticate:t=>auth.authenticate(t)});registerDashboardRoute(app,new DashboardService(new DashboardRepository(pool)),t=>auth.authenticate(t));const smsRepo=new SmsRepository(pool);
 const smsQueue=new SmsQueueRepository(pool);
 const maintenanceInvalidation=new SmsMaintenanceInvalidation(pool,(type,data)=>hub.publish(type,data));
 transportLifecycle.defer(()=>maintenanceInvalidation.stop(),{critical:true});

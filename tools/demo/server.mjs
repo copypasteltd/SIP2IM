@@ -11,7 +11,7 @@ const notice = '<aside id="voip-demo-banner" aria-label="Synthetic demo / 合成
   '<strong>Synthetic demo / 合成演示</strong>' +
   '<span>Simulated records only. No real SMS, calls, or devices. · 仅模拟记录。无真实短信、通话或设备。</span>' +
   '<span class="demo-sign-in">Public demo sign-in · 演示登录 <b>demo / demo</b></span></aside>';
-const knownPage = /^\/(?:login|dashboard|devices(?:\/[^/]+)?|sms(?:\/[^/]+)?|calls(?:\/[^/]+)?|channels|commands(?:\/.*)?|alerts(?:\/.*)?|settings|audit(?:\/.*)?)?\/?$/;
+const knownPage = /^\/(?:login|dashboard|devices(?:\/[^/]+)?|sms(?:\/[^/]+)?|calls(?:\/[^/]+)?|channels|access|commands(?:\/.*)?|alerts(?:\/.*)?|settings|audit(?:\/.*)?)?\/?$/;
 const assetPath = /^\/assets\/[A-Za-z0-9_.-]+$/;
 const contentTypes = {
   '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
