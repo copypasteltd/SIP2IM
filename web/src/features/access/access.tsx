@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { accessApi, type AccessSettings } from './api';
 import { AccountsTab, simLabel } from './accounts';
 import { RecordsTab } from './records';
+import { RecordingsTab } from './recordings';
 
-const tabs = ['accounts', 'sessions', 'records', 'routes', 'settings', 'info'] as const;
+const tabs = ['accounts', 'sessions', 'records', 'recordings', 'routes', 'settings', 'info'] as const;
 type Tab = typeof tabs[number];
 
 function SessionsTab() {
@@ -106,6 +107,7 @@ export function AccessPage() {
       {tab === 'accounts' && <AccountsTab/>}
       {tab === 'sessions' && <SessionsTab/>}
       {tab === 'records' && <RecordsTab/>}
+      {tab === 'recordings' && <RecordingsTab/>}
       {tab === 'routes' && <RoutesTab/>}
       {tab === 'settings' && <SettingsTab/>}
       {tab === 'info' && <InfoTab/>}

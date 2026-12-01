@@ -710,7 +710,8 @@
       "routes": "来电分配",
       "settings": "设置",
       "info": "接入信息",
-      "records": "调用记录"
+      "records": "调用记录",
+      "recordings": "录音管理"
     },
     "newAccount": "新建账号",
     "editAccount": "编辑账号",
@@ -801,6 +802,18 @@
     "operation": "操作",
     "attempted": "尝试登录：{{login}}",
     "prev": "上一页",
-    "next": "下一页"
+    "next": "下一页",
+    "recordingsHelp": "经网关桥接的通话录音（需在“设置”中开启）。录音不会自动删除，请按需删除。",
+    "deleteSelected": "删除所选（{{count}}）",
+    "confirmDeleteRecordings": "删除 {{count}} 条录音？删除后无法恢复，通话记录会保留。",
+    "player": "录音播放器",
+    "noRecordings": "没有录音。",
+    "selectAll": "全选",
+    "selectOne": "选择 {{id}}",
+    "via": "设备 / 方向",
+    "duration": "时长",
+    "incomplete": "录音不完整",
+    "play": "播放",
+    "download": "下载"
   }
 }

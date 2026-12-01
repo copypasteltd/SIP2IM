@@ -710,7 +710,8 @@
       "routes": "來電分配",
       "settings": "設定",
       "info": "接入資訊",
-      "records": "調用記錄"
+      "records": "調用記錄",
+      "recordings": "錄音管理"
     },
     "newAccount": "新增帳號",
     "editAccount": "編輯帳號",
@@ -801,6 +802,18 @@
     "operation": "操作",
     "attempted": "嘗試登入：{{login}}",
     "prev": "上一頁",
-    "next": "下一頁"
+    "next": "下一頁",
+    "recordingsHelp": "經網關橋接的通話錄音（需在「設定」中開啟）。錄音不會自動刪除，請按需刪除。",
+    "deleteSelected": "刪除所選（{{count}}）",
+    "confirmDeleteRecordings": "刪除 {{count}} 條錄音？刪除後無法恢復，通話記錄會保留。",
+    "player": "錄音播放器",
+    "noRecordings": "沒有錄音。",
+    "selectAll": "全選",
+    "selectOne": "選擇 {{id}}",
+    "via": "裝置 / 方向",
+    "duration": "時長",
+    "incomplete": "錄音不完整",
+    "play": "播放",
+    "download": "下載"
   }
 }

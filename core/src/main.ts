@@ -22,6 +22,9 @@ import { registerAccessRoutes } from './access/routes.js';
 import { ApiCallRecords } from './access/records.js';
 import { ApiSmsRepository } from './access/api-sms.js';
 import { SmppServer } from './smpp/server.js';
+import { SipAccess } from './sip/sip-access.js';
+import { CallRecorder } from './media/recorder.js';
+import { registerRecordingRoutes } from './access/recordings.js';
 import { verifyPassword } from './auth/service.js';
 import { createPool,transaction } from './db/pool.js';
 import { migrate } from './db/migrate.js';
@@ -208,6 +211,8 @@ registerAccessRoutes(app, {
     realm: access.sip_realm, smppEnabled: access.smpp_enabled, sipEnabled: access.sip_enabled },
   onChanged: () => { for (const listener of accessChanged) listener(); },
 });
+registerRecordingRoutes(app, { authenticate: token => auth.authenticate(token), pool, dir: access.recordings_dir });
+const recorder = new CallRecorder(pool, access.recordings_dir, async () => (await accessRepo.settings()).recordingEnabled);
 // An upgraded socket can keep the HTTP server open. Close the transports
 // in preClose, then let Fastify await the remaining HTTP requests.
 app.addHook('preClose', () => transportLifecycle.close());
@@ -489,10 +494,26 @@ const wsCloser=websocketServerCloser(ws);
 transportLifecycle.defer(()=>wsCloser.wait(),{critical:true});
 const media=new MediaTransport(t=>binding.authenticate(t),
  (_sessionId, _legId, event) => app.log.warn({ event }, 'Media leg diagnostic'));
+const sipAccess = access.sip_enabled && access.ari_password && access.ami_password ? new SipAccess({
+  pool, repo: accessRepo, sessions: accessSessions, records: apiRecords, sms: apiSms, bridge: () => callBridge,
+  wake: deviceId => smsRateRuntime?.request(deviceId), realm: access.sip_realm, mediaPort: access.media_port,
+  ari: { port: access.ari_port, user: access.ari_user, password: access.ari_password },
+  ami: { port: access.ami_port, user: access.ami_user, password: access.ami_password },
+  accountsFile: access.asterisk_etc + '/pjsip_accounts.conf',
+}) : undefined;
+const noSip = { ready: () => false, call: async () => ({ ok: false, error: 'unavailable' }), sendAudio: () => {} };
 callBridge = new CallBridge({
   voicePlatform: async () => (await settings.get()).inboundPlatform,
   pairedUserId: async platform => (await pool.query<{id:string}>("SELECT platform_user_id AS id FROM paired_user WHERE platform=$1 AND revoked_at IS NULL LIMIT 1", [platform])).rows[0]?.id ?? null,
-  voice: platform => textRuntime.voice(platform),
+  voice: platform => platform === 'sip' ? (sipAccess ?? noSip) : textRuntime.voice(platform),
+  inboundTarget: async (deviceId, slot) => slot === null || !sipAccess ? null : (await pool.query<{ userId: string; accountId: string }>(
+    `SELECT c.login AS "userId",a.id AS "accountId" FROM sim s JOIN api_route r ON r.sim_id=s.id JOIN api_account a ON a.id=r.call_target_account_id
+       JOIN api_credential c ON c.account_id=a.id AND c.kind='sip'
+      WHERE s.device_id=$1 AND s.slot=$2 AND s.retired_at IS NULL AND a.enabled AND a.perm_call_in AND (a.expires_at IS NULL OR a.expires_at>now())`,
+    [deviceId, slot])).rows[0] ?? null,
+  cellAnswered: (platform, id) => { if (platform === 'sip') void sipAccess?.answer(id); },
+  ended: call => { void sipAccess?.ended(call).catch(() => {}); },
+  recording: callId => recorder.open(callId),
   capture: deviceId => commands.captureCallAttachment(deviceId),
   provisionDeviceLeg: (sessionId, legId, deviceId, current) => media.provision(sessionId, legId, { kind: 'device', deviceId, current }).leg,
   releaseLeg: (sessionId, legId) => { try { media.revoke(sessionId, legId); } catch { /* best effort */ } },
@@ -505,6 +526,11 @@ callBridge = new CallBridge({
   notify: ({ kind, from }) => { void qqText?.notifyCall(kind, from).catch(() => {}); },
 });
 transportLifecycle.defer(()=>callBridge?.close(),{critical:true});
+if (sipAccess) {
+  await sipAccess.start();
+  accessChanged.add(() => { void sipAccess.sync(); });
+  transportLifecycle.defer(() => sipAccess.stop(), { critical: true });
+}
 qqText = new QqText({
   pool, features: { smsCommands: qqAccount.smsCommandsEnabled, smsForward: qqAccount.smsForwardEnabled },
   send: (userId, text) => textRuntime.sendText('qq', userId, text),

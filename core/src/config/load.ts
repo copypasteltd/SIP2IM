@@ -36,6 +36,9 @@ export const configSchema = z.object({
    sip_realm: z.string().min(1).optional(),
    ari_port: port.default(47881), ari_user: z.string().min(1).default('sip2im'), ari_password: z.string().min(1).optional(),
    media_port: port.default(47882),
+   ami_port: port.default(47883), ami_user: z.string().min(1).default('sip2im'), ami_password: z.string().min(1).optional(),
+   asterisk_etc: z.string().min(1).optional(),
+   recordings_dir: z.string().min(1).optional(),
  }).strict().optional(),
 });
 export type Config = z.infer<typeof configSchema>;
@@ -50,13 +53,14 @@ const safePaths = new Set([
   'adapters.telegram.sms_forward_enabled','adapters.telegram.alert_push_enabled',
   'log','log.level','test','test.probe_api','test.probe_answer_inbound',
   'access','access.host','access.smpp_enabled','access.smpp_port','access.sip_enabled','access.sip_port','access.rtp_start','access.rtp_end',
-  'access.sip_realm','access.ari_port','access.ari_user','access.media_port',
+  'access.sip_realm','access.ari_port','access.ari_user','access.media_port','access.ami_port','access.ami_user','access.asterisk_etc','access.recordings_dir',
 ]);
 
 /** Access settings with defaults applied (the section itself is optional). */
 export function accessConfig(config: Config) {
   const a = config.access ?? configSchema.shape.access.unwrap().parse({});
-  return { ...a, sip_realm: a.sip_realm ?? a.host };
+  return { ...a, sip_realm: a.sip_realm ?? a.host, asterisk_etc: a.asterisk_etc ?? config.paths.run.replace(/\/$/, '') + '/asterisk/etc',
+    recordings_dir: a.recordings_dir ?? config.paths.run.replace(/\/$/, '').replace(/\/[^/]+$/, '') + '/recordings' };
 }
 
 export class ConfigLoadError extends Error {

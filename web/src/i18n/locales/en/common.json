@@ -710,7 +710,8 @@
       "routes": "Inbound calls",
       "settings": "Settings",
       "info": "Connection info",
-      "records": "Call records"
+      "records": "Call records",
+      "recordings": "Recordings"
     },
     "newAccount": "New account",
     "editAccount": "Edit account",
@@ -801,6 +802,18 @@
     "operation": "Operation",
     "attempted": "Login attempt: {{login}}",
     "prev": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "recordingsHelp": "Recordings of calls bridged by the gateway (turn recording on under Settings). Recordings are never deleted automatically.",
+    "deleteSelected": "Delete selected ({{count}})",
+    "confirmDeleteRecordings": "Delete {{count}} recordings? This cannot be undone; the call records stay.",
+    "player": "Recording player",
+    "noRecordings": "No recordings.",
+    "selectAll": "Select all",
+    "selectOne": "Select {{id}}",
+    "via": "Device / direction",
+    "duration": "Duration",
+    "incomplete": "incomplete",
+    "play": "Play",
+    "download": "Download"
   }
 }
