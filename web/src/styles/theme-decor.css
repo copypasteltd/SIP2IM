@@ -1,2 +1,2 @@
-/* Graphite: icons are inline SVG (components/ui/icon.tsx); the brand mark is a lime tile. */
-.brand-mark{inline-size:28px;block-size:28px;flex:none;border-radius:var(--radius-sm);background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font:700 13px/1 var(--font-mono)}
+/* SIP2IM logo (T13 clay concept, docs/media/brand). Icons elsewhere are inline SVG (components/ui/icon.tsx). */
+.brand-mark{inline-size:28px;block-size:28px;flex:none;border-radius:7px;display:block;object-fit:cover}

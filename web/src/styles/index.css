@@ -239,7 +239,7 @@ dialog[open]{animation:pop var(--duration-slow) var(--ease-out)}
 .palette-list li kbd{margin-inline-start:auto}
 .palette-empty{color:var(--fg-subtle);cursor:default!important}
 .login{position:relative;max-width:380px;margin:14vh auto;background:var(--bg-surface);padding:var(--space-8);border:1px solid var(--border-default);border-radius:var(--radius-lg);box-shadow:var(--shadow-raised)}
-.login::before{content:"S";display:grid;place-items:center;inline-size:40px;block-size:40px;margin-bottom:var(--space-4);border-radius:var(--radius-md);background:var(--accent);color:var(--accent-fg);font:700 18px/1 var(--font-mono)}
+.login::before{content:"";display:block;inline-size:56px;block-size:56px;margin-bottom:var(--space-4);border-radius:14px;background:url("/sip2im-icon-192.png") center/cover no-repeat}
 .login h1{font-size:var(--text-xl);margin-bottom:var(--space-4)}
 .login .button,.login button{inline-size:100%;margin-top:var(--space-2);height:var(--control-height-lg)}
 body:has(.login){background:radial-gradient(60rem 30rem at 50% -10%,color-mix(in srgb,var(--accent) 7%,transparent),transparent 70%),var(--bg-canvas)}

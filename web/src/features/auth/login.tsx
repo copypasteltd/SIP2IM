@@ -72,7 +72,7 @@ export function Login() {
   return <main className="login"><h1>{t('login')}</h1>
     {notice&&<p role={notice==='logout-unconfirmed'?'alert':'status'}>{t(notice==='logout-unconfirmed'?'auth.logoutUnconfirmed':'auth.passwordChanged')}</p>}
     <label className="field">{t('language')}<select value={i18n.language} onChange={e=>{void i18n.changeLanguage(e.target.value);}}>
-      <option value="zh-CN">简体中文</option><option value="zh-HK">繁體中文（香港）</option><option value="en">English</option>
+      <option value="zh-CN">简体中文</option><option value="zh-HK">繁體中文（香港）</option><option value="en">English</option><option value="ru">Русский</option>
     </select></label>
     <form onSubmit={event=>{void submit(event);}}>
       <label className="field">{t('auth.username')}<input autoComplete="username" disabled={busy} required value={username} onChange={e=>{setUsername(e.target.value);setError(null);}}/></label>

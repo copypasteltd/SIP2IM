@@ -12,7 +12,8 @@ const notice = '<aside id="voip-demo-banner" aria-label="Synthetic demo / 合成
   '<span>Simulated records only. No real SMS, calls, or devices. · 仅模拟记录。无真实短信、通话或设备。</span>' +
   '<span class="demo-sign-in">Public demo sign-in · 演示登录 <b>demo / demo</b></span></aside>';
 const knownPage = /^\/(?:login|dashboard|devices(?:\/[^/]+)?|sms(?:\/[^/]+)?|calls(?:\/[^/]+)?|channels|access|commands(?:\/.*)?|alerts(?:\/.*)?|settings|audit(?:\/.*)?)?\/?$/;
-const assetPath = /^\/assets\/[A-Za-z0-9_.-]+$/;
+// Built bundles plus the brand icons Vite copies from web/public to the dist root.
+const assetPath = /^\/(?:assets\/[A-Za-z0-9_.-]+|favicon(?:-\d+)?\.(?:ico|png)|apple-touch-icon\.png|sip2im-(?:mark|icon-\d+)\.png)$/;
 const contentTypes = {
   '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',

@@ -6,6 +6,9 @@
 
 ### 未发布 · Admin 视觉方案
 
+- 标志定稿为方案 T13（黏土风：电话听筒 → Telegram 纸飞机），产品统一命名 SIP2IM。后台新增网页图标（favicon、Apple 触控图标、192/512 图标），侧栏和登录页使用该标志；页面标题改为 SIP2IM。素材与原始概念图放在 `docs/media/brand/`。
+- 后台新增俄语界面（Русский），共 854 条文案，补充俄语复数形式；顶栏、登录页和 设置 → 界面 均可切换。Core 的 `PUT /api/auth/locale` 接受 `ru`。多语言检查脚本改为同时核对四种语言的键和 `{{占位符}}`，并要求俄语复数齐全。机器人回复语言仍为简中、繁中、英文三种。
+- 合成演示开放品牌图标路径、支持俄语；截图脚本新增 3 张俄语截图；README 加入标志、俄语截图和四语言说明。
 - Android 网关应用按选定的“浅色大状态环”方案改版，应用名改为 **SIP2IM**：
   - 三个标签页：**状态**（大状态环、连接 / 权限 / Shizuku 小卡片、绑定、暂停开关）、**检查**（汇总“N 项正常 · M 项需处理”，并按权限、后台与电池、Shizuku、结束记录分卡显示，每行带状态点）、**设置**（外观、语言、短信、绑定、关于）。
   - 新增明暗主题：跟随系统 / 浅色 / 深色，状态栏和导航栏随主题变色。
@@ -388,6 +391,9 @@
 
 ### Unreleased · Admin visual direction
 
+- The logo is concept T13 (clay style: phone handset → Telegram paper plane), and the product is named SIP2IM throughout. The console gains a favicon, Apple touch icon and 192/512 icons, uses the mark in the sidebar and on the sign-in page, and its page title is now SIP2IM. Assets and the original concept are in `docs/media/brand/`.
+- The console adds a Russian interface (Русский): 854 strings with Russian plural forms, selectable in the top bar, on the sign-in page and under Settings → Interface. Core's `PUT /api/auth/locale` accepts `ru`. The locale check now compares keys and `{{placeholders}}` across all four languages and requires the Russian plural forms. The bot reply language stays Simplified Chinese, Traditional Chinese or English.
+- The synthetic demo serves the brand icons and supports Russian; the capture script adds 3 Russian screenshots; README adds the logo, Russian screenshots and the four-language note.
 - The Android gateway app follows the chosen "light status ring" scheme and is renamed **SIP2IM**:
   - Three tabs: **Status** (large status ring, connection / permission / Shizuku tiles, binding, pause switch), **Checks** (an "N OK · M need attention" summary, then cards for permissions, background and battery, Shizuku and exit history, each row with a status dot) and **Settings** (appearance, language, SMS, binding, about).
   - New light and dark themes: System / Light / Dark, with matching status and navigation bars.

@@ -19,7 +19,7 @@ function AccountLocaleSettings() {
     <label className="field">{t('language')}
       <select value={value} disabled={locale.disabled} aria-describedby={locale.feedback ? feedbackId : undefined}
         onChange={event => setDraft({ version: locale.version, writeId: locale.writeId, value: event.currentTarget.value })}>
-        <option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-HK" lang="zh-HK">繁體中文（香港）</option><option value="en" lang="en">English</option>
+        <option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-HK" lang="zh-HK">繁體中文（香港）</option><option value="en" lang="en">English</option><option value="ru" lang="ru">Русский</option>
       </select>
     </label>
     <button type="submit" className="secondary" disabled={locale.disabled}>{t('action.save')}</button>

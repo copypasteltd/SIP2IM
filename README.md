@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/media/brand/sip2im-logo.png" width="200" alt="SIP2IM"></p>
+
 # SIP2IM · 安卓短信与电话网关
 
 [简体中文](#简体中文) · [English](#english)
@@ -226,6 +228,16 @@ node tools/demo/server.mjs
 
 <a href="docs/media/admin/mobile-light-login.png"><img src="docs/media/admin/mobile-light-login.png" width="180" alt="手机 登录"></a> <a href="docs/media/admin/mobile-light-dashboard.png"><img src="docs/media/admin/mobile-light-dashboard.png" width="180" alt="手机 仪表盘"></a> <a href="docs/media/admin/mobile-light-navigation.png"><img src="docs/media/admin/mobile-light-navigation.png" width="180" alt="手机 导航菜单"></a> <a href="docs/media/admin/mobile-dark-sms.png"><img src="docs/media/admin/mobile-dark-sms.png" width="180" alt="手机 短信"></a> <a href="docs/media/admin/mobile-dark-access.png"><img src="docs/media/admin/mobile-dark-access.png" width="180" alt="手机 接入管理"></a> <a href="docs/media/admin/mobile-dark-settings.png"><img src="docs/media/admin/mobile-dark-settings.png" width="180" alt="手机 设置"></a> <a href="docs/media/admin/mobile-light-device-detail.png"><img src="docs/media/admin/mobile-light-device-detail.png" width="180" alt="手机 设备详情"></a>
 
+#### 俄语界面
+
+后台支持简体中文、繁體中文（香港）、English、Русский 四种界面语言。俄语界面示例（仪表盘、平台通道、设置）：
+
+<a href="docs/media/admin/ru-dark-dashboard.png"><img src="docs/media/admin/ru-dark-dashboard.png" width="280" alt="Русский dashboard"></a> <a href="docs/media/admin/ru-dark-channels.png"><img src="docs/media/admin/ru-dark-channels.png" width="280" alt="Русский channels"></a> <a href="docs/media/admin/ru-dark-settings.png"><img src="docs/media/admin/ru-dark-settings.png" width="280" alt="Русский settings"></a>
+
+#### 标志
+
+产品与应用统一命名为 **SIP2IM**，标志采用选型方案 T13（黏土风：电话听筒 → Telegram 纸飞机）。后台的网页图标、侧栏标志和登录页标志都来自这一标志；素材在 [docs/media/brand/](docs/media/brand/)。
+
 #### 通用操作
 
 | 操作 | 方法 |
@@ -233,7 +245,7 @@ node tools/demo/server.mjs
 | 登录 | 打开后台地址，输入管理员账号与密码；连续输错会临时锁定并显示倒计时 |
 | 切换主题 | 侧栏左下角按钮依次切换 跟随系统 → 浅色 → 深色；或在 **设置 → 主题** 中选择。选择保存在本浏览器 |
 | 退出 / 账号 | 侧栏左下角显示当前管理员，旁边是主题与退出按钮（手机上在“导航”菜单里） |
-| 切换语言 | 顶栏 **界面语言**：简体中文、繁體中文（香港）、English；登录后的选择会保存到账号 |
+| 切换语言 | 顶栏地球图标旁的语言菜单：简体中文、繁體中文（香港）、English、Русский；也可在 **设置 → 界面** 或登录页切换。登录后的选择会保存到账号 |
 | 命令面板 | `Ctrl K`（macOS 为 `⌘ K`）或点击顶栏搜索框：输入页面名称跳转，或执行“发送短信”“切换主题” |
 | 快捷键 | 先按 `G` 再按：`D` 仪表盘、`V` 设备、`S` 短信、`C` 通话、`P` 平台通道、`A` 接入管理、`M` 指令记录、`L` 告警、`,` 设置。在输入框里不触发 |
 | 连接状态 | 顶栏右侧显示 QQ、Telegram 适配器与实时连接状态；实时连接断开时页面数据标记为“未知”，不会显示过期数字 |
@@ -264,7 +276,7 @@ node tools/demo/server.mjs
 ```sh
 npm --prefix web run build --workspaces=false
 node tools/demo/server.mjs                     # 另开一个终端
-node tools/demo/screens.mjs "<Chrome 或 Edge 可执行文件路径>"   # 输出到 docs/media/admin/（桌面 32 张 + 手机 14 张）
+node tools/demo/screens.mjs "<Chrome 或 Edge 可执行文件路径>"   # 输出到 docs/media/admin/（桌面 32 张 + 俄语 3 张 + 手机 14 张）
 ```
 
 ### 手机准备（Android / MIUI / HyperOS）
@@ -706,6 +718,16 @@ At 860 px or narrower the sidebar folds into the "Navigation" menu at the top, w
 
 <a href="docs/media/admin/mobile-light-login.png"><img src="docs/media/admin/mobile-light-login.png" width="180" alt="Phone Sign-in"></a> <a href="docs/media/admin/mobile-light-dashboard.png"><img src="docs/media/admin/mobile-light-dashboard.png" width="180" alt="Phone Dashboard"></a> <a href="docs/media/admin/mobile-light-navigation.png"><img src="docs/media/admin/mobile-light-navigation.png" width="180" alt="Phone Navigation menu"></a> <a href="docs/media/admin/mobile-dark-sms.png"><img src="docs/media/admin/mobile-dark-sms.png" width="180" alt="Phone SMS"></a> <a href="docs/media/admin/mobile-dark-access.png"><img src="docs/media/admin/mobile-dark-access.png" width="180" alt="Phone Access"></a> <a href="docs/media/admin/mobile-dark-settings.png"><img src="docs/media/admin/mobile-dark-settings.png" width="180" alt="Phone Settings"></a> <a href="docs/media/admin/mobile-light-device-detail.png"><img src="docs/media/admin/mobile-light-device-detail.png" width="180" alt="Phone Device detail"></a>
 
+#### Russian interface
+
+The console supports four interface languages: 简体中文, 繁體中文（香港）, English and Русский. Russian examples (dashboard, channels, settings):
+
+<a href="docs/media/admin/ru-dark-dashboard.png"><img src="docs/media/admin/ru-dark-dashboard.png" width="280" alt="Russian dashboard"></a> <a href="docs/media/admin/ru-dark-channels.png"><img src="docs/media/admin/ru-dark-channels.png" width="280" alt="Russian channels"></a> <a href="docs/media/admin/ru-dark-settings.png"><img src="docs/media/admin/ru-dark-settings.png" width="280" alt="Russian settings"></a>
+
+#### Logo
+
+Product and app are both named **SIP2IM**. The logo is concept T13 (clay style: phone handset → Telegram paper plane); the favicon, sidebar mark and sign-in mark all derive from it. Assets live in [docs/media/brand/](docs/media/brand/).
+
 #### Everyday use
 
 | Task | How |
@@ -713,7 +735,7 @@ At 860 px or narrower the sidebar folds into the "Navigation" menu at the top, w
 | Sign in | Open the console URL and enter the administrator account; repeated failures lock sign-in briefly with a countdown |
 | Theme | The button at the bottom left cycles System → Light → Dark; or choose under **Settings → Theme**. The choice is kept in this browser |
 | Account / sign out | The bottom of the sidebar shows the administrator with the theme and sign-out buttons (inside the Navigation menu on phones) |
-| Language | **Interface language** in the top bar: 简体中文, 繁體中文（香港）, English; after sign-in it is saved to the account |
+| Language | The language menu next to the globe in the top bar: 简体中文, 繁體中文（香港）, English, Русский; also under **Settings → Interface** and on the sign-in page. After sign-in the choice is saved to the account |
 | Command palette | `Ctrl K` (`⌘ K` on macOS) or the search box in the top bar: type a page name to jump, or run "Send SMS" / "Toggle theme" |
 | Shortcuts | Press `G` then: `D` dashboard, `V` devices, `S` SMS, `C` calls, `P` channels, `A` access, `M` commands, `L` alerts, `,` settings. Ignored while typing in a field |
 | Connection state | The top bar shows the QQ and Telegram adapters and the live connection; while it is down, page data is marked unknown instead of showing stale numbers |
@@ -744,7 +766,7 @@ At 860 px or narrower the sidebar folds into the "Navigation" menu at the top, w
 ```sh
 npm --prefix web run build --workspaces=false
 node tools/demo/server.mjs                     # in another terminal
-node tools/demo/screens.mjs "<path to Chrome or Edge>"   # writes docs/media/admin/ (32 desktop + 14 phone)
+node tools/demo/screens.mjs "<path to Chrome or Edge>"   # writes docs/media/admin/ (32 desktop + 3 Russian + 14 phone)
 ```
 
 ### Phone setup (Android / MIUI / HyperOS)

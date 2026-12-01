@@ -98,6 +98,27 @@ try {
     await delay(600); await shot(theme + '-palette');
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   }
+  // Russian interface: switch the header language select like a user would.
+  if (only !== 'mobile') {
+    await viewport(width, height, false);
+    await signIn('dark');
+    await submitLogin();
+    await evaluate(() => {
+      const select = document.querySelector('.topbar-locale select');
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'ru');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    });
+    await until(() => evaluate(() => document.documentElement.lang === 'ru'), 'russian');
+    for (const [name, url] of [['dashboard', '/dashboard'], ['channels', '/channels'], ['settings', '/settings']]) { await go(url); await settle(); await shot('ru-dark-' + name); }
+    await evaluate(() => {
+      const select = document.querySelector('.topbar-locale select');
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'zh-CN');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    });
+    await until(() => evaluate(() => document.documentElement.lang === 'zh-CN'), 'chinese again');
+  }
   for (const theme of only === 'desktop' ? [] : ['dark', 'light']) {
     await viewport(390, 844, true);
     await signIn(theme);

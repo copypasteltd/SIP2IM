@@ -2,7 +2,7 @@ const minute = 60_000;
 
 // NANP reserves 555-0100 through 555-0199 for fictional use.
 export const demoNumber = /^(?:\+1)?20255501[0-9]{2}$/;
-export const locales = ['zh-CN', 'zh-HK', 'en'];
+export const locales = ['zh-CN', 'zh-HK', 'en', 'ru'];
 export const platforms = ['qq', 'telegram'];
 export const bindingId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const fixtureId = (prefix, ordinal) => prefix + '_' + String(ordinal).padStart(26, '0');

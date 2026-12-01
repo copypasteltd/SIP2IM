@@ -104,7 +104,7 @@ export function AppShell() {
     }
   }
   return <div className="shell"><a className="skip" href="#main">{t('skip')}</a>
-    <aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true">S</span><div><strong>{t('brand')}</strong><small>{t('subtitle')}</small></div></div>
+    <aside className="sidebar"><div className="brand"><img className="brand-mark" src="/sip2im-mark.png" alt="" width="28" height="28"/><div><strong>{t('brand')}</strong><small>{t('subtitle')}</small></div></div>
       <SidebarNavigation>{routes.map(route => route === 'alerts'
         ? <AlertNavLink key={route} session={session} version={version} enabled={!signingOut}/>
         : <NavLink className="nav-link" key={route} to={'/' + route}><Icon name={navMeta[route].icon}/><span className="nav-text">{t(route)}</span>
@@ -130,7 +130,7 @@ export function AppShell() {
       <div className="topbar-locale">        <label className="language"><Icon name="globe"/><span className="sr-only">{t('language')}</span>
           <select value={locale.language} disabled={locale.disabled} aria-describedby={feedback ? feedbackId : undefined}
             onChange={event => { locale.save(event.currentTarget.value); }}>
-            <option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-HK" lang="zh-HK">繁體中文（香港）</option><option value="en" lang="en">English</option>
+            <option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-HK" lang="zh-HK">繁體中文（香港）</option><option value="en" lang="en">English</option><option value="ru" lang="ru">Русский</option>
           </select>
         </label>
         {feedback && <p id={feedbackId} className={locale.error ? 'form-error' : 'metric-caption'} role={locale.error ? 'alert' : 'status'}>{t(feedback)}</p>}
