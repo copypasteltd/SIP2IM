@@ -4,6 +4,11 @@
 
 ## 简体中文
 
+### 未发布 · SIP 外呼修复
+
+- 修复 SIP 外呼一律失败（调用记录为 `MEDIA_FAILED`）：Asterisk 的外部媒体通道模块 `chan_rtp` 依赖 `res_rtp_multicast`，后者未加载导致 `chan_rtp` 未能加载。
+- Core 重启后立即从 Asterisk 读取当前注册，SIP 账号不必等到下次注册刷新才被视为在线。
+
 ### 未发布 · 公网接入与发短信路径
 
 - 新增 `deploy/frpc-setup.sh`：在服务器上以用户级服务 `sip2im-frpc` 运行 frpc 0.72.0（按发布校验和校验，无日志），把 SMPP、SIP 与 RTP 端口经 FRP 同号转发到公网；SIP 保活间隔改为 25 秒，以维持 FRP 的 UDP 映射。
@@ -343,6 +348,11 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · SIP outbound fix
+
+- Fixed SIP outbound calls always failing (`MEDIA_FAILED` in call records): Asterisk's external media module `chan_rtp` depends on `res_rtp_multicast`, which was not loaded, so `chan_rtp` did not load.
+- After a Core restart the current registrations are read from Asterisk at once, so SIP accounts count as online without waiting for their next registration refresh.
 
 ### Unreleased · Public access and SMS send path
 

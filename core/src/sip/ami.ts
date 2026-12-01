@@ -8,7 +8,7 @@ export class AmiClient {
   private buffer = '';
   private stopped = false;
   private retry: ReturnType<typeof setTimeout> | undefined;
-  constructor(private readonly opts: { port: number; user: string; password: string; onEvent(event: AmiEvent): void }) {}
+  constructor(private readonly opts: { port: number; user: string; password: string; onEvent(event: AmiEvent): void; onReady?(): void }) {}
 
   start(): void {
     if (this.stopped || this.socket) return;
@@ -27,6 +27,7 @@ export class AmiClient {
         const event: AmiEvent = {};
         for (const line of block.split('\r\n')) { const i = line.indexOf(': '); if (i > 0) event[line.slice(0, i)] = line.slice(i + 2); }
         if (event.Event) { try { this.opts.onEvent(event); } catch { /* handler errors are ignored */ } }
+        else if (event.Response === 'Success' && event.Message === 'Authentication accepted') { try { this.opts.onReady?.(); } catch { /* ignored */ } }
       }
     });
     const down = () => {

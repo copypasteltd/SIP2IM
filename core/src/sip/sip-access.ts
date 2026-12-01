@@ -51,7 +51,8 @@ export class SipAccess implements VoiceTransport {
   private polling = false;
   constructor(private readonly deps: SipAccessDeps) {
     this.ari = new AriClient({ ...deps.ari, app: APP, onEvent: e => void this.onAri(e).catch(() => {}), onConnected: up => { if (up) void this.sync(); } });
-    this.ami = new AmiClient({ ...deps.ami, onEvent: e => this.onAmi(e) });
+    // After every (re)login, read the current registrations: Core may have restarted while clients stayed registered.
+    this.ami = new AmiClient({ ...deps.ami, onEvent: e => this.onAmi(e), onReady: () => this.amiContacts() });
     this.media = new ExternalMedia((channel, frame) => this.onMediaAudio(channel, frame));
   }
 
