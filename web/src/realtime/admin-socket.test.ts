@@ -38,6 +38,13 @@ function fixture(ownsSession = () => true) {
 const step = { platform: 'telegram', challengeId: '00000000-0000-4000-8000-000000000001', step: 'code', qrPngBase64: null, hint: null };
 const firstFrames = [{ type: 'auth', token: 'fixture-token' }, { type: 'ping' }];
 
+it('refreshes original SMS records on a forwarding result hint without sending or replaying',()=>{
+ const client=new QueryClient(),invalidate=vi.spyOn(client,'invalidateQueries');
+ syncEvent(client,'sms.forward.updated');
+ expect(invalidate).toHaveBeenCalledExactlyOnceWith({queryKey:['sms']});
+ expect(useLoginSteps.getState().steps).toEqual({});
+});
+
 it('authenticates first, clears retired prompts, and refreshes once on reconnect without replay', () => {
   const { sockets, invalidate, states, stop, advance } = fixture();
   try {

@@ -1,10 +1,11 @@
 import { useEffect, useId, useState, useSyncExternalStore } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Status } from '../../components/ui/status';
 import { useConnection } from '../../realtime/use-admin-socket';
-import { ApiError, request } from '../../api/client';
+import { ApiError } from '../../api/client';
+import { projectBusinessHealth, useBusinessChannels } from '../../api/business-health';
+import '../../features/channels/channel-readback.css';
 import { api } from '../../api/endpoints';
 import { clearSession, useSession } from '../../stores/session';
 import { retireLocaleForSignOut, useSessionLocale } from '../session-locale';
@@ -72,7 +73,6 @@ function useDepth() {
 }
 
 const adapters = ['qq', 'telegram'] as const;
-type Health = { adapters?: Partial<Record<typeof adapters[number], string>> };
 
 export function AppShell() {
   const { t } = useTranslation();
@@ -83,7 +83,7 @@ export function AppShell() {
   const [palette, setPalette] = useState(false);
   const depth = useDepth();
   useShortcuts(() => setPalette(true));
-  const health = useQuery({ queryKey: ['health'], queryFn: ({ signal }) => request<Health>('/api/health', { auth: false, signal }), refetchInterval: 30_000 });
+  const health = useBusinessChannels();
 
   async function signOut() {
     if (!session || !retireLocaleForSignOut(session, version)) return;
@@ -116,14 +116,20 @@ export function AppShell() {
             title={t(signingOut ? 'auth.signingOut' : 'auth.logout')} onClick={() => { void signOut(); }}><Icon name="logout"/></button></div>
       </div>
     </aside>
-    <div className="workspace" data-depth={depth}><header className="status-bar">
+    <div className="workspace" data-depth={depth}><header className="status-bar business-health-bar">
       <TopbarTitle/>
       <button type="button" className="palette-trigger" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K Meta+K" aria-label={t('shell.palette')}>
         <Icon name="search"/><span>{t('shell.paletteHint')}</span><kbd aria-hidden="true">Ctrl K</kbd></button>
       <div className="status-items">
       {adapters.map(platform => {
-        const reported = health.isError ? undefined : health.data?.data?.adapters?.[platform];
-        return <span key={platform} className="adapter-chip"><span className="adapter-name">{platform === 'qq' ? 'QQ' : 'Telegram'}</span> <Status semantic={reported === 'online' ? 'ok' : 'unk'}>{t(reported === 'online' ? 'capability.adapterReachable' : reported === 'offline' ? 'capability.adapterNotReachable' : 'capability.adapterNotObserved')}</Status></span>;
+        const projection = projectBusinessHealth(health.rows.find(row => row.platform === platform), health.stale);
+        const name = platform === 'qq' ? 'QQ' : 'Telegram';
+        return <span key={platform} className="adapter-chip business-health-chip" role="group" aria-label={t('businessHealth.platformStatus', { name })}>
+          <span className="adapter-name">{name}</span>
+          <Status semantic={projection.transport === 'connected' ? 'ok' : 'unk'}>{t('businessHealth.transport.' + projection.transport)}</Status>
+          <Status semantic={projection.semantic}>{t('businessHealth.state.' + projection.state)}</Status>
+          {projection.health && projection.stale && <span>{t('businessHealth.staleShort')}</span>}
+        </span>;
       })}
       <span className={'connection live-pill' + (connection === 'connected' ? ' is-live' : '')}><Status semantic={connection === 'connected' ? 'ok' : 'warn'}>{t(connection === 'connected' ? 'connectionEstablished' : connection === 'connecting' ? 'capability.connecting' : 'disconnected')}</Status></span>
       </div>

@@ -38,6 +38,9 @@ def verify_payload(directory, source_commit, apksigner=None, aapt=None, policy=N
         fail('Expected the official APK certificate SHA-256')
     if not isinstance(policy, dict) or policy.get('version') != version or policy.get('apkCertificateSha256', '').lower() != certificate:
         fail('APK certificate does not match the trusted main release policy')
+    apk_version_code = policy.get('apkVersionCode')
+    if type(apk_version_code) is not int or not 1 <= apk_version_code <= 2100000000:
+        fail('Trusted main release policy requires a valid apkVersionCode')
     artifacts = info.get('artifacts')
     if not isinstance(artifacts, list) or not artifacts:
         fail('Missing artifact inventory')
@@ -139,7 +142,7 @@ def verify_payload(directory, source_commit, apksigner=None, aapt=None, policy=N
         fail('Separate Web/backend payload is incomplete')
     apk_meta = load_json(root / 'release-apk.json')
     apk_name = f'SIP2IM-v{version}-android.apk'
-    if apk_meta.get('version') != version or apk_meta.get('versionCode') != 4 or apk_meta.get('package') != 'io.voipgw.gateway' or apk_meta.get('artifact') != apk_name or apk_meta.get('sha256') != expected[apk_name] or apk_meta.get('certificateSha256', '').lower() != certificate or apk_meta.get('debuggable') is not False or apk_meta.get('verified') is not True:
+    if apk_meta.get('version') != version or type(apk_meta.get('versionCode')) is not int or apk_meta.get('versionCode') != apk_version_code or apk_meta.get('package') != 'io.voipgw.gateway' or apk_meta.get('artifact') != apk_name or apk_meta.get('sha256') != expected[apk_name] or apk_meta.get('certificateSha256', '').lower() != certificate or apk_meta.get('debuggable') is not False or apk_meta.get('verified') is not True:
         fail('APK official metadata mismatch')
     if not apksigner or not aapt:
         fail('Trusted apksigner and aapt are required to verify the actual APK')
@@ -149,7 +152,7 @@ def verify_payload(directory, source_commit, apksigner=None, aapt=None, policy=N
         fail('APK signing certificate differs from the official release key')
     badging = subprocess.run([aapt, 'dump', 'badging', str(root / apk_name)], check=True, capture_output=True, text=True, timeout=60).stdout
     package_line = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
-    if not package_line or package_line.groups() != ('io.voipgw.gateway', '4', version) or 'application-debuggable' in badging:
+    if not package_line or package_line.groups() != ('io.voipgw.gateway', str(apk_version_code), version) or 'application-debuggable' in badging:
         fail('APK package/version/debuggable bytes differ from official metadata')
     return {'ok': True, 'version': version, 'tag': info['tag'], 'sourceCommit': source_commit, 'apkCertificateSha256': certificate, 'native': native_results, 'assets': len(expected)}
 

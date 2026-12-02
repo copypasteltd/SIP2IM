@@ -36,6 +36,7 @@ function fixture(kind:Kind,options:{consent?:boolean;samePair?:boolean;ack?:Prom
     if(statement.startsWith('SELECT CASE')&&statement.includes("key='alert_push_interval_sec'"))return result({seconds:1800});
     if(statement.startsWith('UPDATE telegram_notification'))return result({alert_id:kind==='alert'?alertId:null,settled:now});
     if(statement.startsWith('UPDATE alert SET pushed_at'))return result({});
+    if(statement.startsWith('UPDATE sms_message m SET telegram_forward_result'))return result({});
     throw new Error('Unexpected notification fixture query');
   });
   const release=vi.fn(()=>{order.push('release');});

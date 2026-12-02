@@ -1,4 +1,5 @@
-import type { AdapterAccountReadback, AdapterPlatform, AdapterTextAttachment, TelegramNotificationKind } from './adapter-manager.js';
+import type { AdapterAccountReadback, AdapterPlatform, AdapterTextAttachment, AdapterQqTextAttachment, TelegramNotificationKind } from './adapter-manager.js';
+import { projectBusinessHealth, sameBusinessScope, type BusinessHealthSnapshot } from './business-health.js';
 
 type LaneStatus = 'disabled' | 'unsupported' | 'unavailable' | 'local_ready' | 'unknown';
 type PairedLaneStatus = LaneStatus | 'needs_pairing';
@@ -23,6 +24,8 @@ export interface ChannelReadbackOptions {
     smsForwardEnabled: boolean;
     alertPushEnabled: boolean;
   };
+  captureQqText?(): Pick<AdapterQqTextAttachment, 'accountId'|'authEpoch'|'scope'|'isCurrent'> | null;
+  businessHealthCurrent?(platform: AdapterPlatform): BusinessHealthSnapshot | null;
   /** QQ private-text toggles (D05/D10). Omitted means both lanes are off. */
   qq?: { smsCommandsEnabled: boolean; smsForwardEnabled: boolean };
   observeAdapter(platform: AdapterPlatform): {
@@ -44,6 +47,7 @@ type Lane = 'pairing' | 'smsCommands' | 'smsForwarding' | 'alertPush';
 
 /** Project present local admission prerequisites, not an authorization or delivery result. */
 export function beginChannelFeatureReadback(options: ChannelReadbackOptions) {
+  const qqCapture = options.captureQqText?.() ?? null;
   const { telegram } = options;
   const textEnabled = options.adapterEnabled.telegram && telegram.textEnabled;
   const enabled: Record<Lane, boolean> = {
@@ -66,7 +70,7 @@ export function beginChannelFeatureReadback(options: ChannelReadbackOptions) {
     const adapterReachability = !adapterEnabled ? 'disabled' : observation?.reachability === 'online' ? 'reachable' :
       observation?.reachability === 'offline' ? 'unavailable' : 'unknown';
     const accountLogin = !adapterEnabled ? 'disabled' : observation?.account ?? 'unknown';
-    if (platform === 'qq') return qqReadback(options, adapterReachability, accountLogin, policy);
+    if (platform === 'qq') return qqReadback(options, adapterReachability, accountLogin, policy, qqCapture);
 
     const configuration = (name: Lane) => platform !== 'telegram' ? 'unsupported' : !enabled[name] ? 'disabled' :
       telegram.accountId === null ? 'unavailable' : undefined;
@@ -95,13 +99,13 @@ export function beginChannelFeatureReadback(options: ChannelReadbackOptions) {
   };
 }
 
-/** QQ private text needs no Telegram-style attachment capture: login, pairing and toggles decide readiness. */
+/** QQ local prerequisites also require the very same captured account/auth attachment across the DB read. */
 function qqReadback(options: ChannelReadbackOptions, adapterReachability: ChannelFeatureReadback['adapterReachability'],
-    accountLogin: ChannelFeatureReadback['accountLogin'], policy: ChannelPolicyObservation): ChannelFeatureReadback {
+    accountLogin: ChannelFeatureReadback['accountLogin'], policy: ChannelPolicyObservation, capture: Pick<AdapterQqTextAttachment,'accountId'|'isCurrent'> | null): ChannelFeatureReadback {
   const enabled = options.adapterEnabled.qq;
   const toggles = options.qq ?? { smsCommandsEnabled: false, smsForwardEnabled: false };
   const local: LaneStatus = adapterReachability === 'unknown' ? 'unknown'
-    : adapterReachability === 'reachable' && accountLogin === 'logged_in' && policy.pinnedChannelLoggedIn === true ? 'local_ready' : 'unavailable';
+    : adapterReachability === 'reachable' && accountLogin === 'logged_in' && policy.pinnedChannelLoggedIn === true ? (capture?.isCurrent() ? 'local_ready' : 'unknown') : 'unavailable';
   const pair = policy.scopedPair === true ? undefined : policy.scopedPair === false ? 'needs_pairing' as const : 'unknown' as const;
   const consent = policy.forwardConsent === 'current' ? undefined : policy.forwardConsent === 'disabled' ? 'consent_disabled' as const : 'unknown' as const;
   return {
@@ -112,5 +116,22 @@ function qqReadback(options: ChannelReadbackOptions, adapterReachability: Channe
     smsForwarding: !enabled || !toggles.smsForwardEnabled ? 'disabled' : consent ?? pair ?? local,
     alertPush: 'unsupported',
     voice: 'disabled_unverified',
+  };
+}
+
+/** Capture before DB observation; neither an HTTP refresh nor raw online extends evidence lifetime. */
+export function beginChannelBusinessHealthReadback(options:ChannelReadbackOptions) {
+  const qq=options.captureQqText?.() ?? null;
+  const before={qq:options.businessHealthCurrent?.('qq') ?? null,telegram:options.businessHealthCurrent?.('telegram') ?? null};
+  return (platform:AdapterPlatform,policy:ChannelPolicyObservation,persisted:unknown) => {
+    const enabled=options.adapterEnabled[platform], observed=enabled?options.observeAdapter(platform):undefined;
+    const snapshot=options.businessHealthCurrent?.(platform) ?? null, held=before[platform];
+    const captured=platform==='qq' ? !!qq && qq.isCurrent() && (!snapshot || (snapshot.accountId===qq.accountId && (qq.scope===null || sameBusinessScope(snapshot.scope,qq.scope)))) : true;
+    const unchanged=!!held && !!snapshot && held.revision===snapshot.revision && held.authRevision===snapshot.authRevision;
+    const transport=!enabled?'disabled' as const:observed?.reachability==='online'?'connected' as const:observed?.reachability==='offline'?'disconnected' as const:observed?'handshaking' as const:'unknown' as const;
+    return projectBusinessHealth({snapshot,persisted,transport,reportedState:observed?.account ?? 'unknown',isCurrent:unchanged && captured,
+      smsCommandsEnabled:platform==='qq'?options.qq?.smsCommandsEnabled===true:options.telegram.textEnabled&&options.telegram.smsCommandsEnabled,
+      smsForwardingEnabled:platform==='qq'?options.qq?.smsForwardEnabled===true:options.telegram.textEnabled&&options.telegram.smsForwardEnabled,
+      paired:policy.scopedPair,consent:policy.forwardConsent==='current'?true:policy.forwardConsent==='disabled'?false:null});
   };
 }

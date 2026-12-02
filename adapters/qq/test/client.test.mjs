@@ -41,7 +41,7 @@ test('in-flight command survives reconnect without duplicate execution or stale 
   const second = client.receive(message, newSocket);
   assert.equal(calls, 1); resolve(); await Promise.all([first, second]);
   assert.equal(oldFrames.length, 0); assert.equal(newFrames.length, 1);
-  assert.equal(JSON.parse(newFrames[0].subarray(5)).payload.refId, message.id);
+  assert.deepEqual(JSON.parse(newFrames[0].subarray(5)).payload,{refId:message.id,ok:false,error:'TIMEOUT_UNKNOWN'});
 });
 
 test('fake receives duplicate command only once', async () => {

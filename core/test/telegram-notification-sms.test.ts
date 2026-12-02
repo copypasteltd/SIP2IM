@@ -33,6 +33,7 @@ function fixture(options: Fixture = {}) {
     if (sql.includes('FROM sms_message m WHERE m.event_id=$1')) return result(1, [{ matches: options.prior === 'duplicate' }]);
     if (sql.startsWith('INSERT INTO sms_message') && options.historyError) throw options.historyError;
     if (/^INSERT INTO (sms_message|sms_incoming_admin_outbox|alert)\b/.test(sql)) return result(1);
+    if (sql.startsWith('UPDATE sms_message m SET telegram_forward_result')) return result(options.noticeRows??1);
     if (sql.startsWith('INSERT INTO telegram_notification')) {
       if (options.noticeError) throw options.noticeError;
       return result(options.noticeRows ?? 1);

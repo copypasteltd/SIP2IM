@@ -14,6 +14,8 @@ const values = {
 type Feature = keyof typeof values;
 export type ChannelFeatureReadback = { [K in Feature]: (typeof values)[K][number] };
 export const channelFeatures = Object.keys(values) as Feature[];
+// These are local configuration/record checks, not business authentication evidence.
+export const channelSupportingFeatures = ['pairing', 'pairingIssue', 'alertPush', 'voice'] as const;
 
 type FeatureStatus = ChannelFeatureReadback[Feature] | 'unknown';
 

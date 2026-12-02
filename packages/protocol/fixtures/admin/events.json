@@ -1,7 +1,17 @@
 [
   {
-    "valid": {"type":"device.invalidated","ts":1,"data":{"deviceId":"dev_01ARZ3NDEKTSV4RRFFQ69G5FAV"}},
-    "invalid": {"type":"device.invalidated","ts":1,"data":{}}
+    "valid": {
+      "type": "device.invalidated",
+      "ts": 1,
+      "data": {
+        "deviceId": "dev_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+      }
+    },
+    "invalid": {
+      "type": "device.invalidated",
+      "ts": 1,
+      "data": {}
+    }
   },
   {
     "valid": {
@@ -375,6 +385,38 @@
       "type": "settings.updated",
       "ts": 1,
       "data": {}
+    }
+  },
+  {
+    "valid": {
+      "type": "telegram.notification.updated",
+      "ts": 1,
+      "data": {
+        "kind": "sms"
+      }
+    },
+    "invalid": {
+      "type": "telegram.notification.updated",
+      "ts": 1,
+      "data": {
+        "kind": "bad"
+      }
+    }
+  },
+  {
+    "valid": {
+      "type": "sms.forward.updated",
+      "ts": 1,
+      "data": {
+        "platform": "qq"
+      }
+    },
+    "invalid": {
+      "type": "sms.forward.updated",
+      "ts": 1,
+      "data": {
+        "platform": "bad"
+      }
     }
   }
 ]

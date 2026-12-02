@@ -1,4 +1,127 @@
 {
+  "businessHealth": {
+    "platformStatus": "{{name}} connection and business status",
+    "authentication": "Sending authentication",
+    "delivery": "Recipient delivery",
+    "deliveryUnobserved": "Delivery not observed",
+    "observedAt": "Evidence observed",
+    "kernelCode": "Kernel result {{code}}",
+    "staleShort": "Stale snapshot",
+    "staleHelp": "Current observation is stale or unavailable. The last known failure remains; nothing was retried.",
+    "refreshFailed": "Refresh failed. Retaining the last known channel evidence.",
+    "refresh": "Refresh channel status",
+    "loginAckNotice": "A sign-in acknowledgment only starts the process. Recovery remains unconfirmed until fresh authentication evidence; no test message or old message is sent.",
+    "state": {
+      "unknown": "Business status not observed",
+      "stale": "Business observation stale",
+      "disabled": "Business disabled",
+      "unavailable": "Business unavailable",
+      "reauth_required": "Blocked · reauthentication required",
+      "blocked": "Business blocked",
+      "needs_revalidation": "Recovery needs validation",
+      "recently_accepted": "Upstream recently accepted · delivery unconfirmed"
+    },
+    "transport": {
+      "disabled": "IPC disabled",
+      "disconnected": "IPC disconnected",
+      "handshaking": "IPC handshaking",
+      "connected": "IPC connected",
+      "unknown": "IPC not observed"
+    },
+    "reportedState": {
+      "reported_online": "Account reports online (not authentication proof)",
+      "logged_out": "Account reports signed out",
+      "login_pending": "Account sign-in pending",
+      "unknown": "Account state not observed",
+      "stale": "Account observation stale"
+    },
+    "authenticationState": {
+      "unknown": "Authentication not verified",
+      "reauth_required": "Reauthentication required",
+      "needs_revalidation": "New authentication · validation needed",
+      "recently_accepted": "Recent upstream acceptance only",
+      "unavailable": "Authentication unavailable"
+    },
+    "lane": {
+      "disabled": "Disabled by configuration",
+      "unsupported": "Not supported",
+      "blocked": "Blocked",
+      "eligible_unverified": "Eligible · operational result unverified",
+      "observed_operational": "Recent upstream acceptance · delivery unconfirmed",
+      "unknown": "Not observed",
+      "stale": "Observation stale"
+    },
+    "action": {
+      "reauthenticate": "Reauthenticate",
+      "check_adapter": "Check adapter connection",
+      "check_api_credentials": "Check API credentials",
+      "none": "No action recommended"
+    },
+    "reason": {
+      "NONE": "No reason recorded",
+      "STARTUP_UNVERIFIED": "Startup does not verify sending",
+      "STATUS_UNVERIFIED": "Online report does not verify sending",
+      "QQ_AUTH_REQUIRED": "QQ rejected authentication (w21); reauthenticate",
+      "API_CREDENTIALS": "Local API credentials were rejected; check API authorization",
+      "PERMISSION_DENIED": "Upstream permission denied",
+      "RECIPIENT_REJECTED": "The recipient request was rejected",
+      "RATE_LIMITED": "Upstream rate limit reached",
+      "UNSUPPORTED": "This operation is not supported",
+      "TRANSPORT_ERROR": "Transport outcome uncertain",
+      "PROTOCOL_ERROR": "Upstream response could not be verified",
+      "UNKNOWN_RESULT": "Outcome not verified",
+      "UPSTREAM_ACCEPTED": "Upstream accepted; recipient delivery unconfirmed",
+      "AUTHENTICATION_PENDING": "Authentication is still pending",
+      "AUTHENTICATION_COMPLETED": "New authentication observed; future business requires validation",
+      "ACCOUNT_CHANGED": "Account changed; previous evidence does not apply",
+      "SCOPE_CHANGED": "Connection or authentication scope changed",
+      "AUTH_LATCHED": "Known authentication failure remains blocked",
+      "ADAPTER_UNAVAILABLE": "Adapter connection unavailable",
+      "PERSISTENCE_UNCONFIRMED": "Health persistence unconfirmed",
+      "LEGACY_UNVERIFIED": "This Core or adapter has no versioned business evidence",
+      "POLICY_DISABLED": "Disabled by configuration",
+      "RECOVERY_UNCONFIRMED": "Recovery has not been confirmed",
+      "DEADLINE_EXCEEDED": "Observation deadline exceeded",
+      "NEEDS_PAIRING": "Current scoped pairing required",
+      "CONSENT_REQUIRED": "Current forwarding consent required"
+    }
+  },
+  "smsForwarding": {
+    "title": "Platform forwarding results",
+    "stageLabel": "Evidence stage",
+    "observedAt": "Result recorded",
+    "noRetry": "No automatic retry. Refreshing or signing in will not resend this message.",
+    "state": {
+      "not_observed": "Forwarding not observed (not queued)",
+      "suppressed": "Not handed off (suppressed)",
+      "rejected": "Upstream rejected this request",
+      "unknown": "Handoff outcome unknown",
+      "accepted": "Upstream accepted; delivery unconfirmed"
+    },
+    "stage": {
+      "admission": "Local admission",
+      "handoff": "Handoff started",
+      "settled": "Result settled",
+      "recovery": "Interrupted attempt reconciled"
+    },
+    "reason": {
+      "disabled": "Forwarding was disabled",
+      "not_paired": "No current pairing",
+      "not_ready": "Business prerequisites not confirmed",
+      "identity_changed": "Account or authentication scope changed",
+      "ownership_lost": "Core ownership was lost",
+      "reauth_required": "Reauthentication required",
+      "auth_failed": "Authentication rejected",
+      "unsupported": "Not supported",
+      "upstream_rejected": "Upstream explicitly rejected the request",
+      "transport_unknown": "Transport result unknown",
+      "commit_unknown": "Result persistence unconfirmed",
+      "interrupted_before_handoff": "Interrupted before handoff",
+      "interrupted_after_handoff": "Interrupted after handoff; outcome unknown",
+      "accepted": "Matching upstream acceptance recorded",
+      "unknown": "No verified reason"
+    }
+  },
   "platformAccounts": {
     "enabled": "Enable Telegram",
     "apiId": "API ID (from my.telegram.org)",

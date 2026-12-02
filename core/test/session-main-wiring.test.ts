@@ -84,10 +84,10 @@ it('wakes SMS only for a committed snapshot on the current attachment and before
  const js=ts.transpileModule('const onEvent='+initializer+';\nreturn onEvent;', {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const controller=new AbortController();
  const gates=Array.from({length:3},()=>({entered:deferred<void>(),commit:deferred<'inserted'>()}));
- const events={handle:vi.fn(async()=>{const gate=gates[events.handle.mock.calls.length-1]!;gate.entered.resolve(undefined);return gate.commit.promise;})};
+ const events={handleWithProjection:vi.fn(async()=>{const gate=gates[events.handleWithProjection.mock.calls.length-1]!;gate.entered.resolve(undefined);const outcome=await gate.commit.promise;return {outcome,snapshotProjected:true};})};
  const request=vi.fn();
- const onEvent=new Function('stopping','makeDeviceEventProducer','events','smsRateRuntime','flushIncoming','flushSmsTasks',js)(
-  controller.signal,makeDeviceEventProducer,events,{request},vi.fn(),vi.fn(),
+ const onEvent=new Function('stopping','makeDeviceEventProducer','events','smsRateRuntime','flushIncoming','flushSmsTasks','invalidateDevice',js)(
+  controller.signal,makeDeviceEventProducer,events,{request},vi.fn(),vi.fn(),vi.fn(),
  ) as ConstructorParameters<typeof DeviceSessions>[0]['onEvent'];
  const id='dev_01ARZ3NDEKTSV4RRFFQ69G5FAV';
  const sessions=new DeviceSessions({authenticate:async()=>({id,enabled:true}),heartbeat:async()=>{},onEvent,heartbeatSec:30,locale:'en'});

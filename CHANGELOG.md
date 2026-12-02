@@ -4,6 +4,15 @@
 
 ## 简体中文
 
+### 0.1.1 · 2026-12-03 · 业务健康修复（集成待验）
+
+- 分层健康接口：旧 `/api/health` 仅保留 DB / IPC 兼容并标明 legacy scope，不作为业务监控总绿；`/livez` 看进程，`/readyz` 看 Core DB / ownership（200 / 503）。鉴权 `/api/business-health` 与 `/api/channels` 的 `businessHealth` 使用同一投影。
+- QQ 结果保留有界结构化错误；确认 w21 / kernel -10003 在当前渠道持久阻断同账号新外发，重启、普通 online、旧成功或登录 / 启动 ACK 不清除。恢复要求匹配原操作 / 账号 / 连接的新鲜公开 QR 完成证据，之后仍业务待验证；无定期真实探测、无自动补发，真实账号恢复属单独运维。
+- 迁移 0037 为每渠道固定当前健康，0038 为原收信 QQ / Telegram 固定结果投影，迁移总数 **38**。旧 NULL 是未观测、不是待发；新意图 single handoff / noRetry，不新增日志、投递台账或消息副本（D08）。
+- 顶栏、全局提示、仪表盘、渠道页和短信详情对齐四语 Graphite 明暗 / 移动端语义；旧已启用 QQ adapter 缺业务证据为 unknown / legacy，不绿。受理不等于送达、文本不外推语音。
+- 成品目标统一 0.1.1：Bun Linux / Windows、Web、后端源码和正式 APK **versionCode 5**。APK 仅版本元数据变化，沿用正式证书，可升级同证书正式 code 4；debug 不兼容，不卸载 / 清数据。v0.1.0 报告与资产保留历史。
+- 已确认实际 Node 22.23.5：Protocol **41/41**、QQ **94/94**；Core **193 files / 1389 cases = 1383 pass / 6 条件 skip，exit 0**。真实专用 PG 新装与 36→38 升级各 1 integration 通过（不重复加主套件）；最终 Linux / Windows 二进制各 **54** 原生检查、同 Linux 二进制 **38** 合成业务端到端检查通过。8 个 Web 健康画面已采集。Web 最终 **49 files / 339 cases 全通过，exit 0**，类型 / 四语检查通过；**APK 与归档 / 发布仍待确认**；见[本版验收](<docs/RELEASE-0.1.1.md>)与[发布说明](<docs/RELEASE-NOTES-0.1.1.md>)，不宣称真实 QQ 或生产恢复。
+
 ### 0.1.0 · 2026-12-02 · 首次正式发行
 
 - 新增四语首次安装向导与内置安装指南：本机初始化口令、只读数据库连接测试、空库迁移、Argon2id 管理员初始化及持久完成围栏。首次安装沿用实际监听地址和端口，完成后关闭所有安装写入口；配置故障与数据库故障不重开安装。
@@ -409,6 +418,15 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### 0.1.1 · 2026-12-03 · Business health repair (integration pending)
+
+- Layer health: legacy `/api/health` stays DB / IPC-only with a legacy scope, not all-business monitoring; `/livez` is process-only and `/readyz` checks Core DB / ownership (200 / 503). Authenticated `/api/business-health` and per-channel `businessHealth` share one projection.
+- QQ keeps bounded structured results. Confirmed w21 / kernel -10003 durably blocks same-account new outbound actions; restart, online, old success and login / start ACK cannot clear it. Recovery requires fresh public-QR completion for the original operation / account / connection and remains business-unverified. No periodic real-message probe or old-message resend; live account recovery is separate operations.
+- 0037 stores fixed current channel health; 0038 adds fixed QQ / Telegram results to original received SMS, totaling **38 migrations**. Legacy NULL is unobserved, not queued; new intents are single handoff / noRetry. No new log, delivery ledger or body copy (D08).
+- Header, banner, dashboard, channels and SMS details align four-language Graphite light / dark / mobile semantics. An enabled old QQ adapter without evidence is unknown / legacy, never green. Acceptance is not delivery and text does not establish voice.
+- Version 0.1.1 aligns Bun Linux / Windows, Web, backend source and release APK **code 5**. Android changes version metadata only, retains the release certificate and can upgrade same-certificate release code 4. Debug is incompatible: never uninstall or clear data. v0.1.0 reports and assets remain historical.
+- Confirmed actual Node 22.23.5: Protocol 41/41, QQ 94/94; Core 193 files / 1389 cases: 1383 pass / 6 conditional skips, exit 0. Two real-PG integrations passed separately; final Linux / Windows binaries each passed 54 checks, and the same Linux binary passed 38 synthetic business checks. Eight Web health views were captured. Final Web passed 49 files / 339 cases, exit 0, with types and four-language checks passing. APK and archives / publication remain pending; see [acceptance](<docs/RELEASE-0.1.1.md>). No production recovery is claimed.
 
 ### 0.1.0 · 2026-12-02 · First formal release
 

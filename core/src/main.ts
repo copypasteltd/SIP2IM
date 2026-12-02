@@ -67,6 +67,7 @@ import { DeviceConfigSync } from './settings/device-config.js';
 import { SettingsService } from './settings/service.js';
 import { ChannelRepository } from './channels/repo.js';
 import { AdapterRuntime } from './channels/adapter-runtime.js';
+import { BusinessHealthStore } from './channels/business-health.js';
 import { AdapterAdmissionRejected } from './channels/adapter-manager.js';
 import { LoginOperationRepository, PersistentLoginOperations } from './channels/login-persistent.js';
 import { registerChannelRoutes, type PairingIssuer } from './channels/routes.js';
@@ -131,12 +132,13 @@ const telegramTextAccount=telegramConfig.enabled && telegramConfig.text_enabled=
   telegramConfig.session_mode==='persistent' && telegramConfig.account_id!==undefined ? String(telegramConfig.account_id) : null;
 const telegramForward=telegramTextAccount!==null && telegramConfig.sms_forward_enabled===true;
 const telegramAlertPush=telegramTextAccount!==null && telegramConfig.alert_push_enabled===true;
-const auth=new AuthService(new PgAuthRepository(pool));const binding=new BindingRepository(pool);const status=new DeviceStatusRepository(pool);const events=new DeviceEvents(pool,{telegramForwardAccount:telegramForward?telegramTextAccount??undefined:undefined});const deviceAdmin=new DeviceAdminRepository(pool);const smsCreate=new SmsCreateRepository(pool);const simRepo=new SimRepository(pool);const smsHistory=new SmsHistory(pool);const smsHistoryOptions=new SmsHistoryOptions(pool);const settingsRepo=new SettingsRepository(pool);const channels=new ChannelRepository(pool);const calls=new CallReadRepository(pool);const deviceDetail=new DeviceDetailRepository(pool, deviceAdmin, shizuku?.devices);
+const auth=new AuthService(new PgAuthRepository(pool));const binding=new BindingRepository(pool);const status=new DeviceStatusRepository(pool);const deviceAdmin=new DeviceAdminRepository(pool);const smsCreate=new SmsCreateRepository(pool);const simRepo=new SimRepository(pool);const smsHistory=new SmsHistory(pool);const smsHistoryOptions=new SmsHistoryOptions(pool);const settingsRepo=new SettingsRepository(pool);const channels=new ChannelRepository(pool);const calls=new CallReadRepository(pool);const deviceDetail=new DeviceDetailRepository(pool, deviceAdmin, shizuku?.devices);
 let adapterRuntime: AdapterRuntime | undefined;
 const telegramPairing=telegramTextAccount===null ? null : new TelegramPairingStore(pool);
 const telegramSms=telegramPairing && telegramConfig.sms_commands_enabled===true ? new TelegramSmsCommandStore(pool) : null;
 const telegramSmsFeedback=telegramSms ? new TelegramSmsFeedback(pool) : null;
 const qqAccount=describeOverlay(await readPlatformOverlay(platformConfigPath(process.env.VOIPGW_CONFIG ?? '/etc/voip-gateway/config.toml')).catch(()=>({telegram:{},qq:{}}))).qq;
+const events=new DeviceEvents(pool,{telegramForwardAccount:telegramForward?telegramTextAccount??undefined:undefined,qqForwardIntent:()=>{if(!config.adapters.qq.enabled||!qqAccount.smsForwardEnabled)return null;return adapterRuntime?.qqForwardIntentScope()??{suppressedReason:'not_ready'};}});
 const qqPairing=new PairingService(new PairingRepository(pool));
 const qqReady=()=>config.adapters.qq.enabled && adapterRuntime?.manager.accountReadback('qq')==='logged_in';
 const pairingPort:PairingIssuer|undefined={
@@ -163,6 +165,8 @@ const listChannels = () => channels.listWithFeatures({
     smsForwardEnabled: telegramConfig.sms_forward_enabled === true, alertPushEnabled: telegramConfig.alert_push_enabled === true },
   qq: { smsCommandsEnabled: qqAccount.smsCommandsEnabled, smsForwardEnabled: qqAccount.smsForwardEnabled },
   observeAdapter: platform => adapterRuntime?.observeAdapter(platform),
+  captureQqText: () => adapterRuntime?.captureQqText() ?? null,
+  businessHealthCurrent: platform => adapterRuntime?.businessHealthCurrent(platform) ?? null,
   captureTelegramText: (requireSms, notificationKind) => adapterRuntime?.captureTelegramText(requireSms, notificationKind) ?? null,
 });
 const app=createServer({inspectSmsIdempotency:key=>new SmsIdempotencyRepository(pool).find(key),login:(u,p)=>auth.login(u,p),authenticate:t=>auth.authenticate(t),admin:async id=>{const r=await pool.query('SELECT username,locale FROM admin WHERE id=$1',[id]);return (r.rows[0] as {username:string;locale:string}|undefined)??null;},logout:async token=>{await pool.query('DELETE FROM admin_session WHERE token_hash=$1',[tokenHash(token)]);adminSessions.revokeToken(token);webCalls?.revokeOwner(tokenHash(token).toString('hex'));},changePassword:async(u,o,n)=>{const changed=await auth.changePassword(u,o,n);if(changed){adminSessions.revokeAll();webCalls?.revokeAllOwners();}return changed;},setLocale:async(id,locale)=>{await pool.query('UPDATE admin SET locale=$2,updated_at=now() WHERE id=$1',[id,locale]);},createCode:()=>binding.createCode(),bind:i=>binding.bind(i),
@@ -178,6 +182,7 @@ const app=createServer({inspectSmsIdempotency:key=>new SmsIdempotencyRepository(
     }
     return result;
   },
+  liveness:()=>!stopping.aborted,readiness:async()=>{if(stopping.aborted)return false;try{ownership.assertHeld();await pool.query('SELECT 1');ownership.assertHeld();return !stopping.aborted;}catch{return false;}},
   health:async()=>{try{await pool.query('SELECT 1');return true;}catch{return false;}},adapterHealth:()=>({qq:adapterRuntime?.manager.status('qq')??'unknown',telegram:adapterRuntime?.manager.status('telegram')??'unknown'}),getSettings:()=>settings.get(),listChannels,listCalls:f=>calls.list(f),callDetail:id=>calls.detail(id),callSummary:id=>calls.summary(id),callEvents:(id,limit,cursor)=>calls.eventPage(id,limit,cursor),listSms:f=>smsHistory.list(f),findSmsThread:identity=>smsHistory.findThread(identity),historyDevices:f=>smsHistoryOptions.devices(f),historySims:f=>smsHistoryOptions.sims(f),listThreads:(id,limit,cursor)=>smsHistory.threads(id,limit,cursor),createSms:async(key,simId,to,body)=>{const result=await smsCreate.create(key,simId,to,body);if(result&&!result.conflict)smsRateRuntime?.request(result.deviceId);return result;},
   setSimNumber:async(id,number,kind,expectedNumber,authority)=>{
     const result=await simRepo.setNumber(id,number,kind,expectedNumber,authority);
@@ -371,7 +376,10 @@ await telegramNotifications.recoverInterrupted();
 if(stopping.aborted)return;
 let callBridge: CallBridge | undefined;
 let qqText: QqText | undefined;
+const businessHealthStore=new BusinessHealthStore(pool,{ownsDatabase:()=>{try{ownership.assertHeld();return true;}catch{return false;}}});
+await businessHealthStore.init();
 const textRuntime=new AdapterRuntime({
+  businessHealth:businessHealthStore,
   qqText: { accept: payload => qqText ? qqText.accept(payload) : Promise.resolve(false) },
   voice: { onCallState: (platform, state) => callBridge?.onPlatformState(platform, state), onAudio: (platform, channel, frame) => callBridge?.onPlatformAudio(platform, channel, frame) },
   repository: channels, adapters: config.adapters, stopping,
@@ -539,11 +547,16 @@ if (sipAccess) {
 }
 qqText = new QqText({
   pool, features: { smsCommands: qqAccount.smsCommandsEnabled, smsForward: qqAccount.smsForwardEnabled },
-  send: (userId, text) => textRuntime.sendText('qq', userId, text),
+  capture: () => textRuntime.captureQqText(),
+  currentScope:()=>textRuntime.qqForwardIntentScope(),
+  assertAdmission, assertOwnership:()=>ownership.assertHeld(),
+  publish:()=>hub.publish('sms.forward.updated',{platform:'qq'},()=>!stopping.aborted),
   createSms: (key, simId, to, body) => smsCreate.create(key, simId, to, body),
   wakeDevice: deviceId => smsRateRuntime?.request(deviceId),
   callCommand: payload => callBridge?.onCommand('qq', payload) ?? false,
 });
+await qqText.recoverInterrupted();
+transportLifecycle.defer(()=>qqText!.stop(),{critical:true});
 transportLifecycle.defer(async()=>{
   const errors:unknown[]=[];
   try { media.close(); } catch(error) { errors.push(error); }

@@ -229,7 +229,7 @@ it('rechecks generation and config admission at send time, including after attac
 it('wires authoritative readback, commit invalidation, retry tick, and a drained stop into Core', async () => {
   const source = await readFile(new URL('../src/main.ts', import.meta.url), 'utf8');
   expect(source).toMatch(/new DeviceConfigSync\(async \(\) => \{\s*const \{ heartbeatSec, botLocale \} = await settingsRepo\.get\(\);/);
-  expect(source).toMatch(/await settingsRepo\.update\(patch, expected\);[\s\S]*?deviceConfigSync\.invalidate\(\)/);
+  expect(source).toMatch(/await settingsRepo\.update\(patch,expected,audit,assertAdmission\);[\s\S]*?deviceConfigSync\.invalidate\(\)/);
   expect(source).toContain("transactionOutcome(error);\n      if (outcome && (Object.hasOwn(patch, 'heartbeatSec') || Object.hasOwn(patch, 'botLocale'))) deviceConfigSync.invalidate();");
   expect(source).toContain('()=>stopping.aborted ? undefined : deviceConfigSync.refresh(),');
   expect(source).toContain('transportLifecycle.defer(() => deviceConfigSync.stop(), { critical: true });');

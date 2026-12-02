@@ -134,7 +134,7 @@ export class PersistentLoginOperations {
     try {
       ack = await send(async late => {
         if (late.ok) await this.repository.recordTerminal(platform, token, 'ack');
-      });
+      },token);
     }
     catch (error) {
       const rejection = knownLocalRejection(error);

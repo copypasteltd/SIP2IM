@@ -27,8 +27,10 @@ function fixture() {
   const hub={stop:vi.fn()}, settings={drain:vi.fn()}, browserCalls={stop:vi.fn()};
   const dispatcher={stop:vi.fn()}, incomingOutbox={stop:vi.fn()}, maintenanceInvalidation={stop:vi.fn()}, adapterRuntime={close:vi.fn()};
   const rejectWorker={stop:vi.fn()}, stopSessions=vi.fn(), media={close:vi.fn(),drain:vi.fn()};
+  const qqText={stop:vi.fn()}, textRuntime=adapterRuntime;
+  const smpp={close:vi.fn()},notificationSends={stop:vi.fn()},pairingReplies={stop:vi.fn()},smsFeedback={stop:vi.fn()},callBridge={close:vi.fn()},sipAccess={stop:vi.fn()};
   const wsCloser={start:vi.fn(),wait:vi.fn()}, presence={stop:vi.fn()}, activeSmsRateRuntime={stop:vi.fn()}, deviceConfigSync={stop:vi.fn()};
-  return {pool,ownership,hub,settings,browserCalls,dispatcher,incomingOutbox,maintenanceInvalidation,adapterRuntime,rejectWorker,stopSessions,media,wsCloser,presence,activeSmsRateRuntime,deviceConfigSync};
+  return {pool,ownership,hub,settings,browserCalls,dispatcher,incomingOutbox,maintenanceInvalidation,adapterRuntime,rejectWorker,stopSessions,media,wsCloser,presence,activeSmsRateRuntime,deviceConfigSync,qqText,textRuntime,smpp,notificationSends,pairingReplies,smsFeedback,callBridge,sipAccess};
 }
 const deferred=()=>{let resolve!:()=>void; const promise=new Promise<void>(r=>{resolve=r;}); return {promise,resolve};};
 
@@ -41,6 +43,13 @@ describe('main lifecycle wiring',()=>{
     expect(f.pool.end).not.toHaveBeenCalled(); expect(f.ownership.close).not.toHaveBeenCalled();
     gate.resolve(); await closing;
     expect(f.pool.end).toHaveBeenCalledOnce(); expect(f.ownership.close).toHaveBeenCalledOnce();
+  });
+  it('drains QQ forwarding before closing its adapter, database and ownership',async()=>{
+    const f=fixture(),gate=deferred();f.qqText.stop.mockReturnValue(gate.promise as never);
+    const closing=(await wire(f)).close();
+    await vi.waitFor(()=>expect(f.qqText.stop).toHaveBeenCalledOnce());
+    expect(f.textRuntime.close).not.toHaveBeenCalled();expect(f.pool.end).not.toHaveBeenCalled();
+    gate.resolve();await closing;expect(f.qqText.stop.mock.invocationCallOrder[0]!).toBeLessThan(f.textRuntime.close.mock.invocationCallOrder[0]!);expect(f.pool.end).toHaveBeenCalledOnce();
   });
   it('waits for media authentication drain before ending the pool',async()=>{
     const f=fixture(), gate=deferred(); f.media.drain.mockReturnValue(gate.promise as never);
@@ -69,7 +78,7 @@ describe('main lifecycle wiring',()=>{
   });
   it('guards the pool during partial startup cleanup',async()=>{
     const f=fixture(); f.adapterRuntime.close.mockImplementation(()=>{throw new Error('partial startup cleanup');});
-    const lifecycle=await wire(f,'adapterRuntime.close()');
+    const lifecycle=await wire(f,'textRuntime.close()');
     await expect(lifecycle.close()).rejects.toBeInstanceOf(AggregateError);
     expect(f.pool.end).not.toHaveBeenCalled(); expect(f.ownership.close).not.toHaveBeenCalled();
     expect(f.incomingOutbox.stop).toHaveBeenCalledOnce();

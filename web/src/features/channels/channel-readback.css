@@ -10,3 +10,21 @@
 .channel-readback dt,
 .channel-readback dd { overflow-wrap: anywhere; }
 .channel-readback .status { white-space: normal; }
+.business-health-evidence { display: inline-flex; flex-wrap: wrap; gap: .25rem .75rem; overflow-wrap: anywhere; }
+.business-health-reason { display: block; margin-block-start: .25rem; color: var(--fg-muted); overflow-wrap: anywhere; }
+.business-health-bar .status-items { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+.status-items .business-health-chip { display: inline-flex; height: auto; min-height: 24px; max-width: 100%; min-width: 0; flex-wrap: wrap; padding-block: .25rem; }
+.channel-readback.business-health-readback { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
+.status-items .business-health-chip .status { font-size: var(--text-xs); gap: .25rem; }
+.account-banner .status { white-space: normal; }
+.sms-forwarding-details { margin-block: .5rem; font-size: var(--text-sm); }
+.sms-forwarding-details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.sms-forwarding-result { display: contents; }
+@media (max-width: 860px) {
+  .business-health-bar { flex-wrap: wrap; }
+  .business-health-bar .status-items { order: 3; flex-basis: 100%; justify-content: flex-start; }
+  .status-items .business-health-chip { display: inline-flex; max-width: 100%; border: 0; padding-inline: 0; }
+  .business-health-chip .adapter-name { font-weight: var(--weight-semibold); }
+  .channel-readback.business-health-readback { grid-template-columns: minmax(0, 1fr) !important; }
+  .channel-readback dd { margin-block-end: .5rem; }
+}

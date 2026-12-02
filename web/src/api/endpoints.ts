@@ -27,7 +27,29 @@ export type SmsThread = {
   sim?: { id: string; deviceId: string; slot: number; number: string | null; retired: boolean } | null;
 };
 export type TelegramNotificationState = 'pending' | 'sending' | 'accepted' | 'failed' | 'unknown' | 'suppressed';
-export type SmsMessage = { id: string; direction: string; body: string; peer: string; occurredAt: number; task: { state: string; updatedAt: number } | null; telegramForwardState?: TelegramNotificationState | null };
+export const smsForwardReasons = ['disabled', 'not_paired', 'not_ready', 'identity_changed', 'ownership_lost', 'reauth_required', 'auth_failed', 'unsupported', 'upstream_rejected', 'transport_unknown', 'commit_unknown', 'interrupted_before_handoff', 'interrupted_after_handoff', 'accepted', 'unknown'] as const;
+export type SmsForwardReason = typeof smsForwardReasons[number];
+export type SmsForwardProjection = {
+  schemaVersion: 1; state: 'not_observed' | 'suppressed' | 'rejected' | 'unknown' | 'accepted';
+  reason: SmsForwardReason | null; stage: 'admission' | 'handoff' | 'settled' | 'recovery' | null;
+  settledAt: string | null; noRetry: true;
+};
+export function readSmsForwardProjection(value: unknown): SmsForwardProjection | null {
+  if (value == null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) return { schemaVersion: 1, state: 'unknown', reason: 'unknown', stage: null, settledAt: null, noRetry: true };
+  const row = value as Record<string, unknown>;
+  if (row.schemaVersion !== 1 || row.noRetry !== true || typeof row.state !== 'string' || !['not_observed', 'suppressed', 'rejected', 'unknown', 'accepted'].includes(row.state)) {
+    return { schemaVersion: 1, state: 'unknown', reason: 'unknown', stage: null, settledAt: null, noRetry: true };
+  }
+  return {
+    schemaVersion: 1, state: row.state as SmsForwardProjection['state'],
+    reason: row.reason === null ? null : smsForwardReasons.includes(row.reason as SmsForwardReason) ? row.reason as SmsForwardReason : 'unknown',
+    stage: typeof row.stage === 'string' && ['admission', 'handoff', 'settled', 'recovery'].includes(row.stage) ? row.stage as SmsForwardProjection['stage'] : null,
+    settledAt: typeof row.settledAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(row.settledAt) && Number.isFinite(Date.parse(row.settledAt)) ? row.settledAt : null,
+    noRetry: true,
+  };
+}
+export type SmsMessage = { id: string; direction: string; body: string; peer: string; occurredAt: number; task: { state: string; updatedAt: number } | null; telegramForwardState?: TelegramNotificationState | null; forwarding?: { qq: SmsForwardProjection | null; telegram: SmsForwardProjection | null } };
 const page = async <T>(url: string, signal?: AbortSignal): Promise<Page<T>> => { const result = await request<T[]>(url, { signal }); return { data: result.data, nextCursor: result.nextCursor ?? null }; };
 export const api = { login: (username: string, password: string) => request<{ token: string; expiresAt: number; admin: { username: string; locale: string } }>('/api/auth/login', { method: 'POST', body: { username, password }, auth: false }), logout: (signal?: AbortSignal) => request<object>('/api/auth/logout', { method: 'POST', signal }), devices: (cursor?: string, signal?: AbortSignal, filters: DeviceFilters = {}) => page<Device>('/api/devices?' + new URLSearchParams({ limit: '50', ...(filters.q ? { q: filters.q } : {}), ...(filters.online !== undefined ? { online: String(filters.online) } : {}), ...(cursor ? { cursor } : {}) }), signal), device: (id: string, signal?: AbortSignal) => request<DeviceDetail>('/api/devices/' + encodeURIComponent(id), { signal }), threads: (cursor?: string, signal?: AbortSignal) => page<SmsThread>('/api/sms/threads?limit=50' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal), smsThread: async (threadKey: string, signal?: AbortSignal) => {
   const {data} = await request<SmsThread>('/api/sms/thread?' + new URLSearchParams({threadKey}), {signal});

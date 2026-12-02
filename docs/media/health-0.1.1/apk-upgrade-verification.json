@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "package": "io.voipgw.gateway.preview",
+  "from": {
+    "version": "0.1.0",
+    "versionCode": 4
+  },
+  "to": {
+    "version": "0.1.1",
+    "versionCode": 5
+  },
+  "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d",
+  "installMode": "adb install -r; no uninstall or data clear",
+  "checks": [
+    "same release certificate verified separately",
+    "version4 to5 confirmed",
+    "firstInstallTime unchanged",
+    "application UID unchanged",
+    "credential-encrypted data inode unchanged",
+    "English preference preserved",
+    "Dark appearance preference preserved",
+    "no normal gateway install or data touched"
+  ],
+  "uiChange": "version metadata only"
+}

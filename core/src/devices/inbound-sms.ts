@@ -2,6 +2,7 @@ import type pg from 'pg';
 import {ulid} from 'ulid';
 import {enqueueTelegramSmsForward} from '../channels/telegram-notification-sms.js';
 import {enqueueIncomingSms} from '../sms/incoming-outbox.js';
+import {prepareQqSmsForward,prepareTelegramSmsForward,type SmsForwardIntent} from '../channels/sms-forward-results.js';
 import {isParsedSmsEnvelope, MAX_STORED_PEER, storableSmsEnvelope, type ParsedSmsEnvelope} from './sms-envelope.js';
 
 export type InboundSmsOutcome = 'inserted' | 'duplicate' | 'rejected';
@@ -41,7 +42,7 @@ async function sameStoredMessage(client: pg.PoolClient, deviceId: string, event:
  * blocks the device queue (D08). Only a genuine event-ID collision with different content is refused.
  */
 export async function persistInboundSms(client: pg.PoolClient, deviceId: string, input: unknown,
-    telegramForwardAccount?: string): Promise<InboundSmsOutcome> {
+    telegramForwardAccount?: string, options: {qqForwardIntent?:SmsForwardIntent} = {}): Promise<InboundSmsOutcome> {
   if (!isParsedSmsEnvelope(input)) return 'rejected';
   const event = storableSmsEnvelope(input);
   const p = event.payload;
@@ -88,6 +89,10 @@ export async function persistInboundSms(client: pg.PoolClient, deviceId: string,
     if (message.rowCount !== 1) throw new Error('SMS_HISTORY_NOT_WRITTEN');
   }
   await enqueueIncomingSms(client,event.id);
-  if (telegramForwardAccount !== undefined) await enqueueTelegramSmsForward(client,telegramForwardAccount,smsId);
+  if (options.qqForwardIntent) await prepareQqSmsForward(client,smsId,options.qqForwardIntent);
+  if (telegramForwardAccount !== undefined) {
+    await enqueueTelegramSmsForward(client,telegramForwardAccount,smsId);
+    await prepareTelegramSmsForward(client,smsId);
+  }
   return 'inserted';
 }

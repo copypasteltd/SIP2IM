@@ -1,39 +1,44 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { management, type Channel } from '../../api/management';
-import { useConnection } from '../../realtime/use-admin-socket';
+import type { Channel } from '../../api/management';
+import { projectBusinessHealth, useBusinessChannels, type BusinessProjection } from '../../api/business-health';
+import { Status } from '../../components/ui/status';
 
-const down = new Set(['logged_out', 'login_pending', 'offline', 'banned', 'error']);
-
-/** Problems the operator must act on, derived from the adapter heartbeat (account state) on every page. */
+/** Only versioned evidence can establish a business problem; legacy flags remain unknown. */
 type Problem = { channel: Channel; kind: 'adapter' | 'account' };
 export function accountProblems(channels: Channel[]): Problem[] {
   return channels.flatMap((channel): Problem[] => {
-    const readback = channel.featureReadback;
-    if (!readback || readback.adapterReachability === 'disabled') return [];
-    if (readback.adapterReachability === 'unavailable') return [{ channel, kind: 'adapter' }];
-    return readback.adapterReachability === 'reachable' && down.has(readback.accountLogin) ? [{ channel, kind: 'account' }] : [];
+    const projection = projectBusinessHealth(channel);
+    if (projection.semantic === 'err') return [{ channel, kind: 'account' }];
+    if (projection.state === 'unavailable') return [{ channel, kind: 'adapter' }];
+    return [];
   });
 }
 
-export function AccountBanner() {
+/** Fixed reasons and safe numeric codes only: never render adapter exception text. */
+export function BusinessHealthEvidence({ projection }: { projection: BusinessProjection }) {
   const { t, i18n } = useTranslation();
-  // Read only over a live admin connection, like the alert indicator; a stale page shows no banner.
-  const connected = useConnection(s => s.state === 'connected');
-  const query = useQuery({ queryKey: ['channels', 'readback'], queryFn: ({ signal }) => management.channels(signal), refetchInterval: 15_000, enabled: connected });
-  // Ignore anything that is not a channel list (a partial or unexpected response must not break the shell).
-  const problems = connected && Array.isArray(query.data?.data) ? accountProblems(query.data.data) : [];
+  const at = projection.observedAt;
+  return <span className="business-health-evidence">
+    {projection.reason !== 'NONE' && <span>{t('businessHealth.reason.' + projection.reason)}</span>}
+    {projection.kernelResult !== undefined && <span>{t('businessHealth.kernelCode', { code: projection.kernelResult })}</span>}
+    {at !== null && <span>{t('businessHealth.observedAt')}: <time dateTime={new Date(at).toISOString()}>{new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23' }).format(at)}</time></span>}
+    {projection.stale && <span>{t('businessHealth.staleHelp')}</span>}
+  </span>;
+}
+
+export function AccountBanner() {
+  const { t } = useTranslation();
+  const query = useBusinessChannels();
+  const problems = accountProblems(query.rows);
   if (problems.length === 0) return null;
-  const time = (ms: number) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'medium' }).format(ms);
-  return <div className="account-banner" role="alert">{problems.map(({ channel, kind }) => {
+  return <div className="account-banner" role="alert">{problems.map(({ channel }) => {
+    const projection = projectBusinessHealth(channel, query.stale);
     const name = channel.platform === 'qq' ? 'QQ' : 'Telegram';
-    const since = typeof channel.stateSince === 'number' ? t('accountBanner.since', { time: time(channel.stateSince) }) : '';
-    const state = kind === 'adapter' ? t('accountBanner.adapter', { name })
-      : t('accountBanner.account', { name, state: t('channelState.' + (channel.featureReadback?.accountLogin ?? channel.state)) });
     return <p key={channel.platform}>
-      <strong>{state}</strong>{since}{kind === 'account' && channel.stateDetail ? t('accountBanner.reason', { reason: channel.stateDetail }) : ''}{' '}
-      <Link to="/channels">{t('accountBanner.action')}</Link>
+      <strong>{name}: <Status semantic={projection.semantic}>{t('businessHealth.state.' + projection.state)}</Status></strong>{' '}
+      <BusinessHealthEvidence projection={projection}/>{' '}
+      <Link to="/channels">{t(projection.action !== 'none' ? 'businessHealth.action.' + projection.action : 'accountBanner.action')}</Link>
     </p>;
   })}</div>;
 }

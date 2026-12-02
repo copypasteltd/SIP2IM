@@ -1,13 +1,13 @@
 import type pg from 'pg';
 import { transaction } from '../db/pool.js';
 import { raiseAlert, resolveAlert, type AlertEvent } from '../alerts/episodes.js';
-import { beginChannelFeatureReadback, type ChannelPolicyObservation, type ChannelReadbackOptions } from './feature-readback.js';
+import { beginChannelFeatureReadback, beginChannelBusinessHealthReadback, type ChannelPolicyObservation, type ChannelReadbackOptions } from './feature-readback.js';
 
 type Platform = 'qq' | 'telegram';
 type ReportedState = { state: string; selfId: string | null; alias: string | null; detail?: string | null };
 export type ChannelWriteFence = { isCurrent?: () => boolean };
 export type ChannelObservationOptions = ChannelWriteFence & { observeOutage?: boolean | 'persisted-login' };
-export type ChannelAccountOptions = ChannelObservationOptions & { initialLoginSupport?: boolean };
+export type ChannelAccountOptions = ChannelObservationOptions & { initialLoginSupport?: boolean; authenticationBlocked?: boolean };
 
 type LockedChannel = { state: string; armed: boolean | null };
 const STALE_CHANNEL = new Error('Channel observation is no longer current');
@@ -47,9 +47,10 @@ export class ChannelRepository {
 
   async listWithFeatures(options: ChannelReadbackOptions): Promise<unknown[]> {
     const readback = beginChannelFeatureReadback(options);
+    const healthReadback = beginChannelBusinessHealthReadback(options);
     // Scope the persisted pair to the configured bridge account, never to an unscoped
     // legacy row, the account displayed in the UI, or a client-supplied account ID.
-    const result = await this.pool.query<ChannelPolicyObservation & { platform: Platform }>(`SELECT ${channelColumns},
+    const result = await this.pool.query<ChannelPolicyObservation & { platform: Platform; _businessHealth?:unknown }>(`SELECT ${channelColumns},c.business_health AS "_businessHealth",
       CASE WHEN c.platform='qq' THEN c.state='logged_in'
         WHEN c.platform='telegram' AND $2::text IS NOT NULL THEN
         c.state='logged_in' AND c.self_id IS NOT DISTINCT FROM $2::text END AS "pinnedChannelLoggedIn",
@@ -72,8 +73,9 @@ export class ChannelRepository {
         value::numeric BETWEEN 60 AND 86400 AND value::numeric=trunc(value::numeric)
         ELSE false END FROM setting WHERE key='alert_push_interval_sec') END AS "validAlertCadence"
       ${channelRows}`, [capabilityJson(false), options.telegram.accountId]);
-    return result.rows.map(({pinnedChannelLoggedIn, scopedPair, forwardConsent, validAlertCadence, ...row}) => ({
+    return result.rows.map(({pinnedChannelLoggedIn, scopedPair, forwardConsent, validAlertCadence, _businessHealth, ...row}) => ({
       ...row, featureReadback: readback(row.platform, {pinnedChannelLoggedIn, scopedPair, forwardConsent, validAlertCadence}),
+      businessHealth:healthReadback(row.platform,{pinnedChannelLoggedIn, scopedPair, forwardConsent, validAlertCadence},_businessHealth),
     }));
   }
 
@@ -89,7 +91,7 @@ export class ChannelRepository {
     return this.writeAdapter(platform, options, async (client, before, assertCurrent) => {
       const next = report?.state ?? 'offline';
       const previouslyOnline = before.state === 'logged_in' || before.armed === true;
-      const down = next === 'offline' || next === 'logged_out' || next === 'banned';
+      const down = next === 'offline' || next === 'logged_out' || next === 'banned' || (next==='error' && options.authenticationBlocked===true);
       // Startup can only prove an interruption if the previous process left a
       // logged-in state. A deliberate reset retains the marker for a later report.
       const observeOutage = down && options.observeOutage !== false &&
@@ -115,7 +117,7 @@ export class ChannelRepository {
       if (saved.rowCount !== 1) throw new Error('Channel observation not recorded');
       assertCurrent();
       const target = { type: 'channel_down', subjectType: 'channel', subjectId: platform } as const;
-      const event = next === 'logged_in' ? await resolveAlert(client, target) :
+      const event = next === 'logged_in' && options.authenticationBlocked!==true ? await resolveAlert(client, target) :
         observeOutage && previouslyOnline ? await raiseAlert(client, target) : null;
       assertCurrent();
       return event;

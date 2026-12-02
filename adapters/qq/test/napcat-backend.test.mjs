@@ -1,54 +1,124 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { NapCatBackend } from '../src/napcat-backend.mjs';
+import { fixture, deferred, flush, json, w21Body } from './health-fixture.mjs';
 
-test('maps only private friend text messages', () => {
-  const event = { post_type: 'message', message_type: 'private', sub_type: 'friend', user_id: 10001, message_id: 42, time: 1700000000,
-    sender: { nickname: 'A' }, message: [{ type: 'text', data: { text: '短信 13800000000 你好' } }] };
-  assert.deepEqual(NapCatBackend.toMessage(event, '99999'), { platformMessageId: '42', senderId: '10001', senderName: 'A', chatType: 'private',
-    forwarded: false, isContact: true, text: '短信 13800000000 你好', ts: 1700000000000 });
-  assert.equal(NapCatBackend.toMessage({ ...event, message_type: 'group' }, '99999'), null);
-  assert.equal(NapCatBackend.toMessage({ ...event, message: [{ type: 'image', data: {} }] }, '99999'), null);
-  assert.equal(NapCatBackend.toMessage({ ...event, user_id: 99999 }, '99999'), null);
+test('maps only private friend text messages',()=>{
+  const event={post_type:'message',message_type:'private',sub_type:'friend',user_id:10001,message_id:42,time:1700000000,sender:{nickname:'A'},message:[{type:'text',data:{text:'synthetic'}}]};
+  assert.deepEqual(NapCatBackend.toMessage(event,'99999'),{platformMessageId:'42',senderId:'10001',senderName:'A',chatType:'private',forwarded:false,isContact:true,text:'synthetic',ts:1700000000000});
+  assert.equal(NapCatBackend.toMessage({...event,message_type:'group'},'99999'),null);assert.equal(NapCatBackend.toMessage({...event,message:[{type:'image',data:{}}]},'99999'),null);assert.equal(NapCatBackend.toMessage({...event,user_id:99999},'99999'),null);
 });
-
-test('sends private text through OneBot and reports failures without retry', async () => {
-  const calls = [];
-  const fetchImpl = async (url, init) => { calls.push([url, JSON.parse(init.body)]); return { json: async () => ({ status: 'ok', retcode: 0, data: {} }) }; };
-  const backend = new NapCatBackend({ webuiUrl: 'http://127.0.0.1:1', webuiToken: 't', onebotUrl: 'http://127.0.0.1:2', onebotToken: '', listenPort: 0, fetchImpl });
-  assert.deepEqual(await backend.handle('message.send', { userId: '10001', text: 'hi' }), [true, null]);
-  assert.deepEqual(calls[0], ['http://127.0.0.1:2/send_private_msg', { user_id: 10001, message: [{ type: 'text', data: { text: 'hi' } }] }]);
-  const failing = new NapCatBackend({ webuiUrl: 'http://127.0.0.1:1', webuiToken: 't', onebotUrl: 'http://127.0.0.1:2', onebotToken: '', listenPort: 0,
-    fetchImpl: async () => ({ json: async () => ({ status: 'failed', retcode: 100 }) }) });
-  assert.deepEqual(await failing.handle('message.send', { userId: '10001', text: 'hi' }), [false, 'CHANNEL_UNAVAILABLE']);
-  assert.deepEqual(await failing.handle('call.dial', {}), [false, 'CAPABILITY_UNSUPPORTED']);
+test('one scoped text handoff accepts only valid upstream message ID and never delivery',async()=>{
+  const f=fixture();const account=await f.backend.accountState();assert.equal(account.state,'logged_in');assert.equal(account.businessHealth.authentication,'unknown');
+  const op=f.operation(),result=await f.command('message.send',{},op);
+  assert.deepEqual(result.slice(0,2),[true,null]);assert.equal(result[2].outcome,'accepted');assert.equal(result[2].upstreamMessageId,'42');assert.equal('delivery'in result[2],false);assert.equal(result[2].operationId,op.operationId);
+  assert.deepEqual(f.calls.map(x=>x.url.split('/').pop()),['get_status','get_login_info','send_private_msg']);assert.deepEqual(f.calls[2].params,{user_id:10001,message:[{type:'text',data:{text:'synthetic only'}}]});
 });
-
-test('heartbeat uses the QQ kernel online flag and keeps the kick reason', async () => {
-  let online = true, reachable = true;
-  const fetchImpl = async url => {
-    if (!reachable) throw new Error('ECONNREFUSED');
-    const action = url.split('/').pop();
-    const data = action === 'get_status' ? { online, good: online } : action === 'get_login_info' ? { user_id: 3040314383, nickname: 'B' } : {};
-    return { json: async () => ({ status: 'ok', retcode: 0, data }) };
-  };
-  const backend = new NapCatBackend({ webuiUrl: 'http://127.0.0.1:1', webuiToken: 't', onebotUrl: 'http://127.0.0.1:2', onebotToken: '', listenPort: 0, fetchImpl });
-  assert.deepEqual(await backend.accountState(), { state: 'logged_in', selfId: '3040314383', alias: null, detail: null });
-  online = false;
-  assert.deepEqual(await backend.accountState(), { state: 'logged_out', selfId: null, alias: null, detail: 'QQ 内核报告离线' });
-  reachable = false;
-  assert.equal((await backend.accountState()).detail, 'NapCat 无响应（QQ 进程未运行或正在重启）');
-  // A bot_offline notice carries QQ's own tips; later heartbeats keep reporting that reason.
-  const published = [];
-  backend.publish = (type, payload) => published.push(payload);
-  const server = backend.listen(() => {});
-  await new Promise(resolve => server.listening ? resolve() : server.once('listening', resolve));
-  const port = server.address().port;
-  const res = await fetch('http://127.0.0.1:' + port + '/', { method: 'POST', body: JSON.stringify({ post_type: 'notice', notice_type: 'bot_offline', user_id: 3040314383, tag: '下线通知', message: '你的帐号在另一台电脑登录' }) });
-  assert.equal(res.status, 204);
-  server.close();
-  assert.equal(published.length, 1);
-  assert.equal(published[0].state, 'logged_out');
-  assert.match(published[0].detail, /^被 QQ 强制下线（.+）：下线通知 - 你的帐号在另一台电脑登录$/);
-  assert.equal((await backend.accountState()).detail, published[0].detail);
+test('strict online and self fields: missing/false/invalid remain unknown or logged_out, no send',async()=>{
+  for(const online of [undefined,false,'true',1]) {const f=fixture();f.setOnline(online);const p=await f.backend.accountState();assert.notEqual(p.state,'logged_in');assert.equal((await f.command())[0],false);assert.equal(f.calls.some(x=>x.url.endsWith('/send_private_msg')),false);}
+  for(const self of [undefined,null,0,'0',{},'1\n',' 10001',Number.MAX_SAFE_INTEGER+1]) {const f=fixture();f.setSelf(self);assert.notEqual((await f.backend.accountState()).state,'logged_in');}
+});
+test('w21 locks all QQ outbound entries; raw online/watch/startup cannot clear sticky failure',async()=>{
+  const f=fixture();await f.backend.accountState();const epoch=f.backend.authEpoch;f.setSendBody(w21Body());const failed=await f.command();
+  assert.equal(failed[2].errorClass,'auth_required');assert.equal(failed[2].reason,'QQ_AUTH_REQUIRED');assert.equal(failed[2].kernelResult,-10003);assert.equal(failed[2].dispatch,'none');
+  let voiceCalls=0;f.backend.voice={ready:async()=>{voiceCalls++;return true;},dial:async()=>{voiceCalls++;return[true,null];},hangup:async()=>{voiceCalls++;return[true,null];}};
+  for(const type of ['message.send','call.dial','call.hangup']) {const r=await f.command(type);assert.equal(r[0],false);assert.equal(r[2].reason,'QQ_AUTH_REQUIRED');assert.equal(r[2].dispatch,'none');}
+  assert.equal(voiceCalls,0);assert.equal(f.calls.filter(x=>x.url.endsWith('/send_private_msg')).length,1);
+  for(let n=0;n<3;n++){f.advance(10000);const p=await f.backend.accountState(f.connection,{force:true,source:n?'status_probe':'startup'});assert.equal(p.state,'error');assert.equal(p.detail,'QQ_AUTH_REQUIRED');assert.equal(p.businessHealth.authentication,'reauth_required');assert.equal(p.businessHealth.scope.authEpoch,epoch);}
+  f.connect();const p=await f.backend.accountState(f.connection,{force:true});assert.equal(p.state,'error');assert.equal(p.businessHealth.authentication,'reauth_required');assert.equal(p.businessHealth.scope.authEpoch,epoch);
+});
+test('old Core receives no business extensions and fixed error fallback cannot be brushed green',async()=>{
+  const f=fixture({businessHealthV1:false});assert.equal('businessHealth'in await f.backend.accountState(),false);f.setSendBody(w21Body());assert.deepEqual(await f.command(),[false,'CHANNEL_UNAVAILABLE']);
+  const p=await f.backend.accountState(f.connection,{force:true});assert.deepEqual(p,{state:'error',selfId:'3040314383',alias:null,detail:'QQ_AUTH_REQUIRED'});
+});
+test('HTTP401 token error is not QQ reauth; unknown retcode/badJSON/transport all maybe and no retry',async()=>{
+  for(const response of [()=>new Response('token-secret',{status:401}),()=>json({status:'failed',retcode:999,message:'secret'}),()=>new Response('secret'),()=>{throw Error('token=secret');}]) {
+    const f=fixture({fetchImpl:(_url,_init,action)=>action==='send_private_msg'?response():undefined});await f.backend.accountState();const result=await f.command();assert.equal(result[0],false);assert.equal(f.backend.authBlock,null);assert.equal(JSON.stringify(result).includes('secret'),false);
+    if(result[2].httpStatus===401){assert.equal(result[2].errorClass,'api_credentials');assert.equal(result[2].dispatch,'none');}else{assert.equal(result[1],'TIMEOUT_UNKNOWN');assert.equal(result[2].outcome,'unknown');assert.equal(result[2].dispatch,'maybe');}
+    assert.equal(f.calls.filter(x=>x.url.endsWith('/send_private_msg')).length,1);
+  }
+});
+test('positive cache retains source time, real watch probes refresh evidence even when self unchanged',async t=>{
+  const f=fixture();const first=await f.backend.accountState();f.advance(10000);const cached=await f.backend.accountState();assert.deepEqual(cached.businessHealth,first.businessHealth);assert.equal(f.calls.length,2);
+  let tick;t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return{unref(){}};});f.backend.watchLogin();await tick();await flush();const next=f.events.at(-1).payload.businessHealth;assert.ok(next.sequence>first.businessHealth.sequence);assert.ok(next.observedAt>first.businessHealth.observedAt);assert.equal(f.calls.length,4);
+  f.advance(30000);await f.backend.accountState();assert.equal(f.calls.length,6);
+});
+test('single-flight probe with shared three-second deadline does not stack ignored-abort transport',async t=>{
+  const d=deferred(),timers=[];let calls=0;
+  t.mock.method(globalThis,'setTimeout',(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer;});t.mock.method(globalThis,'clearTimeout',()=>{});
+  const f=fixture({fetchImpl:(_u,_i,action)=>action==='get_status'?(calls++,d.promise):undefined});
+  const a=f.backend.accountState(f.connection,{force:true}),b=f.backend.accountState(f.connection,{force:true});assert.equal(calls,1);f.advance(3000);timers[0].fn();
+  assert.notEqual((await a).state,'logged_in');await b;assert.equal(calls,1);await f.backend.accountState(f.connection,{force:true});assert.equal(calls,1);
+  d.resolve(json({status:'ok',retcode:0,data:{online:true}}));await flush();assert.equal(f.backend.activeRequests.size,0);
+});
+test('send total deadline is seven seconds including probe, abort is maybe unknown',async t=>{
+  const d=deferred(),timers=[];let signal;
+  const f=fixture({fetchImpl:(_url,init,action)=>action==='send_private_msg'?(signal=init.signal,d.promise):undefined});await f.backend.accountState();
+  t.mock.method(globalThis,'setTimeout',(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer;});t.mock.method(globalThis,'clearTimeout',()=>{});
+  const pending=f.command();await flush();assert.equal(timers.at(-1).ms,7000);f.advance(7000);timers.at(-1).fn();const result=await pending;assert.equal(result[1],'TIMEOUT_UNKNOWN');assert.equal(result[2].dispatch,'maybe');assert.equal(signal.aborted,true);
+  d.resolve(json({status:'ok',retcode:0,data:{message_id:42}}));await flush();assert.equal(f.calls.filter(x=>x.url.endsWith('/send_private_msg')).length,1);assert.notEqual(f.backend.authentication,'recently_accepted');
+});
+test('stale probe cannot replace identity or publish through replacement connection',async()=>{
+  const d=deferred();const f=fixture({fetchImpl:(_u,_i,action)=>action==='get_status'?d.promise:undefined});const old=f.connection,pending=f.backend.accountState(old,{force:true});f.connect();d.resolve(json({status:'ok',retcode:0,data:{online:true}}));const result=await pending;
+  assert.equal(result.detail,'SCOPE_CHANGED');assert.equal(f.backend.selfId,null);assert.equal(f.events.length,0);assert.equal(f.calls.length,1);
+});
+async function recover(f,t,{cachedOnline=false,changeAccount=false,disconnect=false}={}) {
+  let tick;t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return{unref(){}};});t.mock.method(globalThis,'clearInterval',()=>{});
+  const op=f.operation(),operationId=randomUUID(),ctx={...f.context(op),operationId};
+  assert.deepEqual(await f.backend.handle('account.login',{businessContext:ctx},op),[true,null]);await flush();
+  assert.equal(f.events.some(x=>x.type==='login.step'&&x.payload.qrPngBase64==='synthetic-png'),true);
+  if(cachedOnline){await tick();assert.equal(f.backend.authentication,'reauth_required');assert.equal(f.events.at(-1).payload.hint,'RECOVERY_UNCONFIRMED');return{tick,operationId};}
+  f.setLoginStatus({isLogin:false,isOffline:true});await tick();const before=f.events.filter(x=>x.payload.businessHealth?.publicFreshQr===false).at(-1);assert.ok(before);assert.equal(before.payload.state,'error');assert.equal(before.payload.detail,'QQ_AUTH_REQUIRED');assert.equal(before.payload.businessHealth.operationId,operationId);assert.equal(before.payload.businessHealth.authentication,'reauth_required');assert.equal(before.payload.businessHealth.version,1);
+  f.setLoginStatus({isLogin:true,isOffline:false});if(changeAccount)f.setSelf('3040314384');if(disconnect)f.connect();await tick();return{tick,operationId};
+}
+test('w21 recovery requires freshQR public false→true same account and changes epoch only on completion',async t=>{
+  const f=fixture();t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const old=f.backend.authEpoch;const {operationId}=await recover(f,t);assert.notEqual(f.backend.authEpoch,old);assert.equal(f.backend.authBlock,null);assert.equal(f.backend.authentication,'needs_revalidation');
+  const authenticated=f.events.filter(x=>x.payload.businessHealth?.publicFreshQr===true).at(-1);assert.ok(authenticated);assert.equal(authenticated.payload.state,'logged_in');assert.equal(authenticated.payload.businessHealth.operationId,operationId);assert.equal(authenticated.payload.businessHealth.source,'reauthentication');assert.equal(authenticated.payload.businessHealth.authentication,'needs_revalidation');
+  const cached=await f.backend.accountState();assert.equal(cached.businessHealth.scope.authEpoch,f.backend.authEpoch);assert.equal(cached.businessHealth.publicFreshQr,true);f.setSendBody({status:'ok',retcode:0,data:{message_id:99}});const next=await f.command();assert.equal(next[2].outcome,'accepted');assert.equal(next[2].scope.authEpoch,f.backend.authEpoch);assert.equal(next[2].stage,'upstream_acceptance');assert.equal(f.calls.filter(x=>x.url.endsWith('/send_private_msg')).length,2);
+});
+test('cached online after fresh QR cannot clear w21 or replay failed message',async t=>{
+  const f=fixture();t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const old=f.backend.authEpoch;await recover(f,t,{cachedOnline:true});assert.equal(f.backend.authEpoch,old);assert.equal(f.backend.authentication,'reauth_required');assert.equal(f.calls.filter(x=>x.url.endsWith('/send_private_msg')).length,1);
+});
+test('freshQR unknown false/false then cached online cannot clear w21 or change auth epoch',async t=>{
+  const f=fixture();t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const old=f.backend.authEpoch;let tick;
+  t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return{unref(){}};});t.mock.method(globalThis,'clearInterval',()=>{});
+  const op=f.operation(),ctx={...f.context(op),operationId:randomUUID()};assert.deepEqual(await f.backend.handle('account.login',{businessContext:ctx},op),[true,null]);await flush();f.setLoginStatus({isLogin:false,isOffline:false});await tick();f.setLoginStatus({isLogin:true,isOffline:false});await tick();
+  assert.equal(f.backend.authEpoch,old);assert.equal(f.backend.authentication,'reauth_required');assert.ok(f.backend.authBlock);assert.equal(f.events.some(x=>x.payload.businessHealth?.publicFreshQr===false||x.payload.businessHealth?.publicFreshQr===true),false);assert.equal(f.events.at(-1).payload.hint,'RECOVERY_UNCONFIRMED');assert.equal(f.calls.filter(x=>x.url.endsWith('/send_private_msg')).length,1);
+});
+test('changed account or replacement socket cannot complete old recovery',async t=>{
+  for(const scenario of [{changeAccount:true},{disconnect:true}])await t.test(JSON.stringify(scenario),async t=>{
+    const f=fixture();t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const old=f.backend.authEpoch;await recover(f,t,scenario);assert.equal(f.events.some(x=>x.payload.businessHealth?.publicFreshQr===true),false);if(!scenario.changeAccount)assert.equal(f.backend.authEpoch,old);assert.ok(f.backend.authBlock);
+  });
+});
+test('late old send never publishes on new socket or overwrites new-auth evidence',async()=>{
+  const d=deferred();const f=fixture({fetchImpl:(_u,_i,action)=>action==='send_private_msg'?d.promise:undefined});await f.backend.accountState();const op=f.operation(),scope=f.context(op),pending=f.command('message.send',{},op);await flush();f.connect();const replacement=await f.backend.accountState(f.connection,{force:true});const count=f.events.length;d.resolve(json({status:'ok',retcode:0,data:{message_id:42}}));const result=await pending;assert.equal(result[2].scope.connectionId,scope.scope.connectionId);assert.equal(f.events.length,count);assert.equal(f.backend.latestObservation.scope.connectionId,replacement.businessHealth.scope.connectionId);assert.notEqual(f.backend.authentication,'recently_accepted');
+});
+test('old socket failure cannot latch replacement connection after its own fresh observation',async()=>{
+  const d=deferred();const f=fixture({fetchImpl:(_u,_i,action)=>action==='send_private_msg'?d.promise:undefined});await f.backend.accountState();const pending=f.command();await flush();f.connect();const newer=await f.backend.accountState(f.connection,{force:true});const count=f.events.length;d.resolve(json(w21Body()));const result=await pending;assert.equal(result[2].errorClass,'auth_required');assert.equal(f.backend.authBlock,null);assert.equal(f.events.length,count);assert.equal(f.backend.latestObservation.scope.connectionId,newer.businessHealth.scope.connectionId);
+});
+test('newer auth failure revokes an in-progress recovery even with same account/epoch',async t=>{
+  const d=deferred();let sends=0,tick;
+  const f=fixture({fetchImpl:(_u,_i,action)=>action==='send_private_msg'?(++sends===1?json(w21Body()):d.promise):undefined});t.after(()=>f.cleanup());await f.backend.accountState();const op=f.operation();
+  // A concurrent accepted command was already handed off before the first result latched the account.
+  const a=f.command('message.send',{},op),b=f.command('message.send',{},f.operation());await a;await flush();
+  t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return{unref(){}};});t.mock.method(globalThis,'clearInterval',()=>{});
+  const loginOp=f.operation(),ctx={...f.context(loginOp),operationId:randomUUID()};await f.backend.handle('account.login',{businessContext:ctx},loginOp);await flush();f.setLoginStatus({isLogin:false,isOffline:true});await tick();const epoch=f.backend.authEpoch;
+  d.resolve(json(w21Body()));await b;f.setLoginStatus({isLogin:true,isOffline:false});await tick();assert.equal(f.backend.authEpoch,epoch);assert.equal(f.backend.authentication,'reauth_required');assert.equal(f.events.some(x=>x.payload.businessHealth?.publicFreshQr===true),false);
+});
+test('supported voice handoffs and callbacks remain bound to original socket/epoch and obey auth block',async()=>{
+  const f=fixture();await f.backend.accountState();const bound=[];
+  f.backend.voiceFactory=captured=>{const client={captured,busy:()=>false,ready:async()=>true,dial:async()=>[true,null],hangup:async()=>[true,null],fetch:f.backend.voiceFetch(captured),publish:(type,payload)=>f.backend.voicePublish(type,payload,captured)};bound.push(client);return client;};
+  const first=await f.command('call.dial',{callId:'cal_00000000000000000000000000',audioChannel:1});assert.equal(first[0],true);assert.equal(first[2].outcome,'unknown');assert.notEqual(f.backend.authentication,'recently_accepted');
+  const old=bound[0];f.connect();await f.backend.accountState(f.connection,{force:true});await f.command('call.dial',{callId:'cal_00000000000000000000000001',audioChannel:1});const count=f.events.length;old.publish('call.state',{callId:'old',state:'connected',cause:null});assert.equal(f.events.length,count);await assert.rejects(old.fetch('http://synthetic.invalid/bridge',{method:'POST'}));
+  f.setSendBody(w21Body());await f.command();await assert.rejects(bound.at(-1).fetch('http://synthetic.invalid/bridge',{method:'POST'}));const r=await f.command('call.hangup',{callId:'cal_00000000000000000000000001'});assert.equal(r[2].dispatch,'none');assert.equal(r[2].reason,'QQ_AUTH_REQUIRED');
+});
+test('lifecycle and bot_offline paths preserve sticky auth and never expose raw notice text',async t=>{
+  const f=fixture();await f.backend.accountState();f.setSendBody(w21Body());await f.command();const server=f.backend.listen(()=>{});await new Promise(resolve=>server.listening?resolve():server.once('listening',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));const port=server.address().port;
+  for(const event of [{post_type:'notice',notice_type:'bot_offline',tag:'token=secret',message:'token=secret'},{post_type:'meta_event',meta_event_type:'lifecycle'}]) {
+    const res=await fetch('http://127.0.0.1:'+port+'/',{method:'POST',body:JSON.stringify(event)});assert.equal(res.status,204);await flush();assert.equal(f.events.at(-1).payload.state,'error');assert.equal(f.events.at(-1).payload.detail,'QQ_AUTH_REQUIRED');assert.equal(JSON.stringify(f.events).includes('secret'),false);
+  }
+});
+test('scope/account/epoch change after probe is checked before handoff',async()=>{
+  const f=fixture();await f.backend.accountState();const op=f.operation(),scope=f.context(op);f.backend.authEpoch=randomUUID();const r=await f.backend.handle('message.send',{userId:'10001',text:'synthetic',businessContext:scope},op);assert.equal(r[2].reason,'SCOPE_CHANGED');assert.equal(f.calls.some(x=>x.url.endsWith('/send_private_msg')),false);
 });

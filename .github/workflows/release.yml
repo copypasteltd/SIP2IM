@@ -5,7 +5,7 @@ on:
       version:
         description: Version to verify
         required: true
-        default: 0.1.0
+        default: 0.1.1
         type: string
 permissions:
   contents: read
@@ -33,6 +33,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: '1.4.5'
+      - name: Verify release policy and isolated smoke guardrails
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then PYTHON=python; else PYTHON=python3; fi
+          "$PYTHON" -B -m unittest discover -s tools/release -p "test*.py" -v
       - name: Install locked build dependencies
         shell: bash
         run: |
@@ -45,7 +50,10 @@ jobs:
         run: |
           node --test tools/release/helpers.test.mjs tools/release/inputs.test.mjs tools/release/service.test.mjs tools/staging/release-pack.test.mjs tools/staging/pack.test.mjs
           npm run --prefix core typecheck --workspaces=false
-          npm run --prefix core test --workspaces=false -- test/auth.test.ts test/migrate-lifecycle.test.ts test/migration-versions.test.ts test/release-resources.test.ts test/launch-options.test.ts test/static-web.test.ts test/setup-files.test.ts test/setup-database.test.ts test/setup-routes.test.ts
+          npm run --prefix core test --workspaces=false -- test/auth.test.ts test/migrate-lifecycle.test.ts test/migration-versions.test.ts test/release-resources.test.ts test/launch-options.test.ts test/static-web.test.ts test/setup-files.test.ts test/setup-database.test.ts test/setup-routes.test.ts test/business-health-http.test.ts test/business-health.test.ts test/adapter-business-health.test.ts test/qq-text.test.ts test/sms-forward-results.test.ts test/main-critical-cleanup.test.ts test/session-main-wiring.test.ts
+          npm run --prefix packages/protocol test --workspaces=false
+          npm ci --prefix adapters/qq --workspaces=false
+          npm run --prefix adapters/qq test --workspaces=false
           npm run --prefix web build --workspaces=false
       - name: Parse Windows logon-task script
         if: runner.os == 'Windows'

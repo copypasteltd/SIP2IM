@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/client';
-import { api, type SmsThread } from '../../api/endpoints';
+import { api, readSmsForwardProjection, type SmsMessage, type SmsThread } from '../../api/endpoints';
 import { Status } from '../../components/ui/status';
 import { statusSemantic } from '../../lib/status-map';
 import { SendSms } from './send-sms';
@@ -11,8 +11,8 @@ import { PendingSms } from './pending-sms';
 import { ComposeSms } from './compose-sms';
 import { SearchSms } from './search-sms';
 import { UnassignedReply } from './unassigned-reply';
-import { TelegramNotificationStatus } from './telegram-notification-status';
 import { useConnection } from '../../realtime/use-admin-socket';
+import '../channels/channel-readback.css';
 
 function decodeThreadSegment(pathname: string) {
   // Decode the original segment once so an escaped slash and a literal %2F in the peer stay distinct.
@@ -47,6 +47,26 @@ function RecordedAttribution({ thread }: { thread: SmsThread }) {
     <span>{t('smsSearch.device')}: {typeof device?.name === 'string' && device.name.trim() ? device.name : t('smsPage.deviceUnknown')} · <bdi className="mono">{thread.deviceId}</bdi>{device?.revoked === true && <> · {t('smsSearch.revoked')}</>}</span>
     <span>{t('smsSearch.sim')}: {sim ? <>{slot !== null ? t('smsPage.slot', {slot}) : t('smsPage.slotUnknown')} · <bdi>{typeof sim.number === 'string' && sim.number ? sim.number : t('smsPage.numberUnknown')}</bdi> · <bdi className="mono">{sim.id}</bdi>{sim.retired === true && <> · {t('smsSearch.retired')}</>}</> : <>{t('smsPage.simUnknown')}{thread.simId !== null && <> · {t('smsSearch.simId')}: <bdi className="mono">{thread.simId}</bdi></>}</>}</span>
   </small>;
+}
+
+/** Incoming records only; NULL is not a queue item, and acceptance never means delivery. */
+export function SmsForwardingStatus({ forwarding }: { forwarding: SmsMessage['forwarding'] }) {
+  const { t, i18n } = useTranslation();
+  return <details className="sms-forwarding-details"><summary>{t('smsForwarding.title')}</summary>
+    <dl className="channel-readback business-health-readback">{(['qq', 'telegram'] as const).map(platform => {
+      const projection = readSmsForwardProjection(forwarding?.[platform]);
+      const state = projection?.state ?? 'not_observed';
+      return <div className="sms-forwarding-result" key={platform}>
+        <dt>{platform === 'qq' ? 'QQ' : 'Telegram'}</dt>
+        <dd><Status semantic={state === 'rejected' ? 'err' : state === 'accepted' || state === 'suppressed' ? 'warn' : 'unk'}>{t('smsForwarding.state.' + state)}</Status>
+          {projection?.reason && <small className="business-health-reason">{t('smsForwarding.reason.' + projection.reason)}</small>}
+          {projection?.stage && <small className="business-health-reason">{t('smsForwarding.stageLabel')}: {t('smsForwarding.stage.' + projection.stage)}</small>}
+          {projection?.settledAt && <small className="business-health-reason">{t('smsForwarding.observedAt')}: <time dateTime={projection.settledAt}>{new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23' }).format(Date.parse(projection.settledAt))}</time></small>}
+          {projection && <small className="business-health-reason">{t('smsForwarding.noRetry')}</small>}
+        </dd>
+      </div>;
+    })}</dl>
+  </details>;
 }
 
 function Messages({ thread, verified }: { thread: SmsThread; verified: boolean }) {
@@ -88,7 +108,7 @@ function Messages({ thread, verified }: { thread: SmsThread; verified: boolean }
       {messages.map(message => <li className={'message sms-message sms-message--' + (message.direction === 'in' || message.direction === 'out' ? message.direction : 'unknown')} key={message.id}>
         <header className="sms-message-header"><strong>{t(directionKey(message.direction))}</strong> <RecordedTime value={message.occurredAt}/></header>
         <p>{message.body}</p>
-        <TelegramNotificationStatus kind="forward" state={message.telegramForwardState}/>
+        {message.direction === 'in' && <SmsForwardingStatus forwarding={message.forwarding}/>}
         {message.direction === 'out' && <Status semantic={statusSemantic('sms',message.task?.state ?? 'unknown',stale)}>{stale?t('unknown'):t('smsPage.states.' + (message.task?.state ?? 'unknown'),{defaultValue:t('unknown')})}</Status>}
       </li>)}
     </ol>}

@@ -4,13 +4,13 @@
 
 ## 简体中文
 
-0.1.0 的具体已验证项、最终成品边界与截图来源见 [本次发行验收](RELEASE-0.1.0.md)；下表未勾选的生产/通信门槛不会因创建 Release 自动通过。
+0.1.1 的[验收报告](<RELEASE-0.1.1.md>)已回填确认的实际 Node 22.23.5、真实 PG、最终原生二进制各 54 检查、同 Linux 二进制 38 合成业务检查和八张新图。Web 最终 49 files / 339 cases 全通过，exit 0，类型与四语检查通过；正式 APK 构建、Lint、签名及独立 code 4→5 原位升级 QA 已通过；最终源码与归档以 v0.1.1 tag / SHA256SUMS 为准；[发布说明](<RELEASE-NOTES-0.1.1.md>)同步标注。旧[0.1.0 验收](<RELEASE-0.1.0.md>)与资产保留历史，未勾选门槛不自动通过。
 
 
 ### 仓库与演示
 
 - [ ] 双语变更说明、受影响的文档、演示和媒体对应同一份源码。核对中英文入口、相对链接和界面词汇。[接入](../AGENTS.md) · [变更记录](../CHANGELOG.md)
-- [ ] 在原生本机通过正式演示入口检验登录、仪表盘、绑定码状态和短信。核对截图、MP4 和 GIF 的实际路径、可读性、操作结果及合成数据标识。记录捕获时的代码版本与生成步骤。[演示](../README.md#快速演示)
+- [ ] 在原生本机通过正式演示入口检验登录、仪表盘、绑定码状态和短信。核对截图、MP4 和 GIF 的实际路径、可读性、操作结果及合成数据标识。记录捕获时的代码版本与生成步骤。[演示](../README.md#development)
 - [ ] 审核源文件、历史资料、产物、截图和媒体中的私有标识、凭据、二维码、号码、对话内容与机器路径。审核依赖、打包文件与许可证告知。[贡献指南](../CONTRIBUTING.md)
 - [ ] 记录各项测试的命令、退出码或用例数、使用的工具版本、夹具边界、跳过项和限制。经审核的变更由获授权的维护者推送。[构建与测试](USAGE.md#native-builds-and-checks)
 
@@ -25,13 +25,13 @@
 
 ## English
 
-See [0.1.0 acceptance](RELEASE-0.1.0.md) for this release’s exact checks, artifact boundaries and screenshots. Creating a Release does not pass the unchecked production or communications gates below.
+[v0.1.1 acceptance](<RELEASE-0.1.1.md>) records confirmed actual Node 22.23.5, real PG, 54 checks per final native binary, 38 synthetic business checks on the same Linux binary and eight new views. Final Web passed 49 files / 339 cases, exit 0, with types and four-language checks passing; official APK build, Lint, signature and isolated code 4→5 in-place upgrade QA passed; final source/archive identity is the v0.1.1 tag and SHA256SUMS; [notes](<RELEASE-NOTES-0.1.1.md>) match. [v0.1.0](<RELEASE-0.1.0.md>) stays historical; unchecked gates do not pass automatically.
 
 
 ### Repository and demo
 
 - [ ] Match both languages of the release notes, affected docs, demo and media to the same source revision. Check both language entry points, relative links and UI terminology. [Intake](../AGENTS.md) · [Changelog](../CHANGELOG.md)
-- [ ] Use the native demo entry point to verify login, dashboard, binding-code status and SMS. Check that the screenshots, MP4 and GIF exist, are readable, show the observed flow, and identify synthetic data. Record the source revision and capture procedure. [Demo](../README.md#quick-demo)
+- [ ] Use the native demo entry point to verify login, dashboard, binding-code status and SMS. Check that the screenshots, MP4 and GIF exist, are readable, show the observed flow, and identify synthetic data. Record the source revision and capture procedure. [Demo](../README.md#development)
 - [ ] Review source, historical material, artifacts, screenshots and media for private identifiers, credentials, QR codes, phone numbers, message content and machine paths. Review dependencies, archive contents and license notices. [Contributing](../CONTRIBUTING.md)
 - [ ] Record exact commands, exit status or test counts, tool versions, fixture coverage, skips and limits. An authorized maintainer pushes reviewed changes. [Build and test commands](USAGE.md#native-builds-and-checks)
 
@@ -43,6 +43,20 @@ See [0.1.0 acceptance](RELEASE-0.1.0.md) for this release’s exact checks, arti
 - [ ] Before using custody, check durable PostgreSQL settings, isolation and access auditing. Verify exact replay, cross-device conflicts and export integrity. Confirm that retain holds the original event and custody ACK can advance it. Rehearse authorized recovery of the original evidence. [Custody modes](IMPLEMENTATION.md#exceptional-sms-custody)
 - [ ] Before introducing sensitive data, verify authenticated transport, origin restrictions, credential handling, least privilege, backup and restore, and log redaction. Current Android binding URLs use HTTP. Use isolated synthetic scenarios until the target setup passes review. [Configuration and recovery](USAGE.md)
 - [ ] Obtain separate authorization and acceptance on native devices, SIMs, and accounts for permissions, SIM changes, background restoration, SMS receipts and platform capabilities. A call bridge requires actual two-way audio and the project’s human listening gate. Report each accepted and outstanding capability accurately. [G0 verification plan](08-测试与验收计划.md) · [Historical handoff](18-开发部署与交接现状-2026-11-21.md)
+
+### 0.1.1 聚焦门槛 / Focused gates
+
+以下复选项在最终证据到达前保持未勾选。Keep these unchecked until final evidence arrives.
+
+- [ ] 核对 legacy `/api/health`、process `/livez`、Core DB / ownership `/readyz` 的 200 / 503、鉴权 `/api/business-health` / `/api/channels` 同投影与 no-store，不发真实消息。 / Check layered endpoints, auth / no-store and common projection without real sends.
+- [ ] 覆盖 w21 结构化分类、同账号重启 / 重连 / online 不清 latch、持久化不明围栏、旧代 / 账号 / 连接结果隔离、可信 fresh-QR 恢复及 start ACK 不绿。 / Cover structured w21, durable sticky blocking, uncertainty, stale scope and trusted recovery rather than start ACK.
+- [ ] 使用独立原生 PG 核对 **38 迁移**，0037 固定 channel 健康与 0038 原 SMS QQ / TG 结果，不新增日志 / 台账；旧 NULL 未观测不回填，新意图 single handoff / noRetry，重启不补发。 / Verify 38 migrations, D08 fixed projections, legacy NULL and no resend on real isolated PostgreSQL.
+- [ ] 四语 / 明暗 / 手机宽度检查 header / banner / dashboard / channels 同语义，旧 enabled QQ 缺业务证据 unknown / legacy，不绿；短信受理不当送达，展示无 retry 控件。 / Verify UI consistency, legacy unknown and acceptance-versus-delivery without retry actions.
+- [x] 已回填实际 Node 22.23.5 的 Protocol 41/41、QQ 94/94、Core 1383 pass / 6 条件 skip，以及最终 Web 49 files / 339 cases 全通过、exit 0；Web 类型 / 四语检查通过，不把重叠子集相加。 / Actual Node 22.23.5 results, including final Web 49 files / 339 cases, exit 0 and type / four-language checks are recorded; overlapping subsets are not added.
+- [ ] 核对五个 0.1.1 资产名、Bun Linux / Windows 内嵌 38 迁移、最终摘要 / notices，保留 v0.1.0 资产不覆盖。 / Check all five artifact names, embedded migrations, hashes / notices and untouched historical assets.
+- [ ] 正式 APK 0.1.1 / code 5 与旧正式证书 `5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d` 一致；原位升级独立正式 code 4 QA 并核对数据，不覆盖正常 debug、不卸载 / 清数据。 / Check same-certificate code-5 build and isolated data-preserving code-4 upgrade, never the working debug App.
+- [ ] 最后采集八张 `docs/media/health-0.1.1/{light,dark}-{channels,dashboard,sms-thread,mobile}.png`，登记源码 / 合成数据 / 脱敏；旧 13 张 App code 4 不冒充 code 5 新图，补新 QA 或明确同 UI 对照。 / Capture eight final health views and source / privacy evidence; retain code-4 images as history, with new code-5 QA or unchanged-UI comparison.
+- [ ] 区分仓库修复、发布与生产运维；本轮不宣称真实 QQ 账号恢复、真实短信或双向通话通过。 / Keep repository repair, publication and production operations separate; no live-recovery or communication claim.
 
 ## Focused offline verification / 聚焦离线验证
 
@@ -72,9 +86,9 @@ python -B -m unittest discover -s tools -p test_sms_intent_model.py -v
 
 ### Demo capture / 演示录制
 
-For an authorized capture, use a fresh synthetic demo on port `41730`, a same-origin Web build, the installed local `ws` package, native Chrome and FFmpeg. Run the capture from the repository root with the Chrome executable and a new project-relative directory. Compare the captured states with the expected dashboard, second alert history page and return to Latest, channel acknowledgement and audit readback, open device alert, binding cancellation and simulated send before replacing published files. [Capture script](../tools/demo/capture.mjs) · [Demo commands](../README.md#quick-demo)
+For an authorized capture, use a fresh synthetic demo on port `41730`, a same-origin Web build, the installed local `ws` package, native Chrome and FFmpeg. Run the capture from the repository root with the Chrome executable and a new project-relative directory. Compare the captured states with the expected dashboard, second alert history page and return to Latest, channel acknowledgement and audit readback, open device alert, binding cancellation and simulated send before replacing published files. [Capture script](../tools/demo/capture.mjs) · [Demo commands](../README.md#development)
 
-经授权录制时，使用 `41730` 端口上新启动的合成演示、同源 Web 构建、本地 `ws` 包、原生 Chrome 和 FFmpeg。在仓库根目录向录制脚本传入 Chrome 程序路径和新的仓库相对目录。检查仪表盘、告警第二页与返回最新、渠道告警已确认与审计核对、设备告警仍未处理、绑定取消和模拟发送的结果后，再更新发布素材。[录制脚本](../tools/demo/capture.mjs) · [演示命令](../README.md#快速演示)
+经授权录制时，使用 `41730` 端口上新启动的合成演示、同源 Web 构建、本地 `ws` 包、原生 Chrome 和 FFmpeg。在仓库根目录向录制脚本传入 Chrome 程序路径和新的仓库相对目录。检查仪表盘、告警第二页与返回最新、渠道告警已确认与审计核对、设备告警仍未处理、绑定取消和模拟发送的结果后，再更新发布素材。[录制脚本](../tools/demo/capture.mjs) · [演示命令](../README.md#development)
 
 ```sh
 node tools/demo/capture.mjs "path/to/chrome" docs/media-review
@@ -82,9 +96,9 @@ node tools/demo/capture.mjs "path/to/chrome" docs/media-review
 
 ### Documentation check / 文档检查
 
-From the repository root, run `python -B -m doctest docs/RELEASE-CHECKLIST.md`. This checks both language headings, plain relative Markdown links, heading fragments and embedded NUL bytes in the eight primary documents, plus the seven demo media links in each README language. Media playback and external URLs are separate checks.
+From the repository root, run `python -B -m doctest docs/RELEASE-CHECKLIST.md`. This checks both language headings, plain relative Markdown links, heading fragments and embedded NUL bytes in the twelve listed documents, plus the current install / quickstart / release references in README. Pending screenshot targets are code literals, not claims of existing media. Playback, pixels, binaries and external URLs require separate checks.
 
-在仓库根目录运行 `python -B -m doctest docs/RELEASE-CHECKLIST.md`，检查八份主要文档的双语标题、相对链接、标题锚点与 NUL 字符，并核对首页每种语言所列的七个演示素材。媒体播放和外部 URL 单独核验。
+在仓库根目录运行 `python -B -m doctest docs/RELEASE-CHECKLIST.md`，检查下列十二份文档的双语标题、相对链接、标题锚点与 NUL 字符，并核对首页安装 / 快速开始 / 本版验收链接。待截图路径以代码目标列出，不是假称素材已存在。播放、像素、二进制及外部 URL 单独核验。
 
 ```pycon
 >>> import re
@@ -92,7 +106,8 @@ From the repository root, run `python -B -m doctest docs/RELEASE-CHECKLIST.md`. 
 >>> from urllib.parse import unquote, urlsplit
 >>> root = Path.cwd().resolve()
 >>> docs = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md",
-...         "docs/IMPLEMENTATION.md", "docs/USAGE.md", "docs/VERIFICATION.md", "docs/RELEASE-CHECKLIST.md")
+...         "docs/IMPLEMENTATION.md", "docs/USAGE.md", "docs/VERIFICATION.md", "docs/RELEASE-CHECKLIST.md",
+...         "docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.1.md", "docs/RELEASE-NOTES-0.1.1.md")
 >>> link_pattern = re.compile(r"\[[^]\n]+\]\(([^()\n]+)\)")
 >>> heading_pattern = re.compile(r"^#{1,6} (.+)$", re.M)
 >>> def slug(heading):
@@ -113,15 +128,15 @@ From the repository root, run `python -B -m doctest docs/RELEASE-CHECKLIST.md`. 
 ...             continue
 ...         if link.fragment and target.suffix == ".md":
 ...             headings = heading_pattern.findall(target.read_text(encoding="utf-8"))
-...             if unquote(link.fragment) not in {slug(heading) for heading in headings}:
+...             anchors = set(re.findall(r'<a\s+id="(.+?)"', target.read_text(encoding="utf-8")))
+...             if unquote(link.fragment) not in {slug(heading) for heading in headings} | anchors:
 ...                 issues.append((name, relative))
 >>> issues
 []
 >>> readme = (root / "README.md").read_text(encoding="utf-8")
->>> chinese, english = readme.split("\n## English\n", 1)
->>> media = {"docs/media/" + name for name in
-...          ("dashboard.png", "alerts-history.png", "alerts.png", "bindings.png", "sms.png", "walkthrough.mp4", "walkthrough.gif")}
->>> all(media.issubset(link_pattern.findall(section)) for section in (chinese, english))
+>>> references = {"docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.1.md", "docs/RELEASE-NOTES-0.1.1.md"}
+>>> targets = {urlsplit(link.strip("<>" )).path for link in link_pattern.findall(readme)}
+>>> references.issubset(targets)
 True
 
 ```

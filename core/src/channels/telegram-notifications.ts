@@ -4,6 +4,8 @@ import {lockTelegramChannel} from '../sms/telegram-command-authority.js';
 import {AdapterAdmissionRejected,type AdapterAck,type AdapterTextAttachment,type TelegramNotificationKind} from './adapter-manager.js';
 import {enqueueTelegramAlertNotifications,matchesTelegramAlertText} from './telegram-notification-alert.js';
 import {formatTelegramSmsForward} from './telegram-notification-sms.js';
+import {randomUUID} from 'node:crypto';
+import {handoffTelegramSmsForward,settleTelegramSmsForward,type SmsForwardState,type SmsForwardPublicReason} from './sms-forward-results.js';
 
 type Kind=TelegramNotificationKind;
 type Result='accepted'|'failed'|'unknown'|'suppressed';
@@ -55,21 +57,23 @@ export class TelegramNotifications {
 
   async recoverInterrupted():Promise<void> {
     await this.transact(async client=>{
-      await client.query(`UPDATE telegram_notification SET state='unknown',settled_at=clock_timestamp()
-        WHERE state='sending'`);
+      const interrupted=await client.query<{id:string}>(`UPDATE telegram_notification SET state='unknown',settled_at=clock_timestamp()
+        WHERE state='sending' RETURNING id::text AS id`);
+      for(const row of interrupted.rows)if(row.id)await settleTelegramSmsForward(client,row.id,'unknown','interrupted_after_handoff','recovery');
       // An explicitly disabled kind or changed configured account cannot resurrect pending work
       // after a later re-enable, even if shutdown happens before the first maintenance pass.
-      await client.query(`UPDATE telegram_notification SET state='suppressed',settled_at=clock_timestamp()
+      const suppressed=await client.query<{id:string}>(`UPDATE telegram_notification SET state='suppressed',settled_at=clock_timestamp()
         WHERE state='pending' AND (account_id IS DISTINCT FROM $1::text
-          OR (kind='sms' AND NOT $2::boolean) OR (kind='alert' AND NOT $3::boolean))`,
+          OR (kind='sms' AND NOT $2::boolean) OR (kind='alert' AND NOT $3::boolean)) RETURNING id::text AS id`,
         [this.options.accountId,this.options.sms,this.options.alert]);
+      for(const row of suppressed.rows)if(row.id)await settleTelegramSmsForward(client,row.id,'suppressed','interrupted_before_handoff','recovery');
     },this.options.admit);
   }
 
   /** Ineligible pending rows retain history. Never mutate a claimed row here. */
   async suppressIneligible():Promise<void> {
     const changed=await this.transact(async client=>{
-      const r=await client.query<{kind:Kind}>(`WITH stale AS (
+      const r=await client.query<{kind:Kind;id:string}>(`WITH stale AS (
         SELECT n.id FROM telegram_notification n
         WHERE n.state='pending' AND (
           n.account_id IS DISTINCT FROM $1::text OR
@@ -87,8 +91,9 @@ export class TelegramNotifications {
           )))
         ) ORDER BY n.id LIMIT 32 FOR UPDATE OF n SKIP LOCKED
       ) UPDATE telegram_notification n SET state='suppressed',settled_at=clock_timestamp()
-        FROM stale WHERE n.id=stale.id AND n.state='pending' RETURNING n.kind`,
+        FROM stale WHERE n.id=stale.id AND n.state='pending' RETURNING n.kind,n.id::text AS id`,
         [this.options.accountId,this.options.sms,this.options.alert]);
+      for(const row of r.rows)if(row.kind==='sms'&&row.id)await settleTelegramSmsForward(client,row.id,'suppressed','not_ready');
       return new Set(r.rows.map(row=>row.kind));
     },this.options.admit);
     for(const kind of changed)await this.hint(kind);
@@ -117,7 +122,9 @@ export class TelegramNotifications {
           WHERE candidate.account_id=$1 AND candidate.paired_user_id=$2 AND candidate.kind=$3 AND candidate.state='pending'
           ORDER BY candidate.id LIMIT 1 FOR UPDATE OF candidate SKIP LOCKED)
         RETURNING n.id::text AS id,n.paired_user_id`,[attachment.accountId,pair.id,kind]);
-      return r.rows[0]??null;
+      const claim=r.rows[0]??null;
+      if(claim&&kind==='sms')await handoffTelegramSmsForward(client,claim.id,randomUUID());
+      return claim;
     },()=>this.current(attachment));
   }
 
@@ -191,7 +198,7 @@ export class TelegramNotifications {
     return dispatched ? dispatched.ack : null;
   }
 
-  private async settle(kind:Kind,attachment:AdapterTextAttachment,claim:Claim,result:Result):Promise<void> {
+  private async settle(kind:Kind,attachment:AdapterTextAttachment,claim:Claim,result:Result,publicState:SmsForwardState,reason:SmsForwardPublicReason):Promise<void> {
     const changed=await this.transact(async client=>{
       const updated=await client.query<{alert_id:string|null;settled:string}>(`UPDATE telegram_notification
         SET state=$5,settled_at=clock_timestamp() WHERE id=$1::bigint AND kind=$2 AND account_id=$3
@@ -199,6 +206,7 @@ export class TelegramNotifications {
         [claim.id,kind,attachment.accountId,claim.paired_user_id,result]);
       const row=updated.rowCount===1?updated.rows[0]:undefined;
       if(!row)return false;
+      if(kind==='sms')await settleTelegramSmsForward(client,claim.id,publicState,reason);
       if(result==='accepted'&&row.alert_id){
         const alert=await client.query(`UPDATE alert SET pushed_at=GREATEST(pushed_at,$2::timestamptz) WHERE id=$1`,[row.alert_id,row.settled]);
         if(alert.rowCount!==1)throw new Error('Telegram alert acceptance was not recorded');
@@ -217,16 +225,17 @@ export class TelegramNotifications {
     catch(error){if(error instanceof AttachmentChanged)return;throw error;}
     if(!claim)return;
     let result:Result='unknown';
+    let publicState:SmsForwardState='unknown',reason:SmsForwardPublicReason='transport_unknown';
     try {
       const ack=await this.send(kind,attachment,claim);
-      if(ack===null)result='suppressed';
-      else if(ack.ok)result='accepted';
+      if(ack===null){result='suppressed';publicState='suppressed';reason='not_ready';}
+      else if(ack.ok&&ack.error===null){result='accepted';publicState='accepted';reason='accepted';}
       else if(ack.error!==null&&knownRejection.has(ack.error))result='failed';
     }catch(error){
-      if(error instanceof AttachmentChanged)result='suppressed';
-      else if(error instanceof AdapterAdmissionRejected)result='failed';
+      if(error instanceof AttachmentChanged){result='suppressed';publicState='suppressed';reason='identity_changed';}
+      else if(error instanceof AdapterAdmissionRejected){result='failed';publicState='suppressed';reason='not_ready';}
       // A transport failure, missing ACK or post-handoff database failure is uncertain.
     }
-    await this.settle(kind,attachment,claim,result);
+    await this.settle(kind,attachment,claim,result,publicState,reason);
   }
 }

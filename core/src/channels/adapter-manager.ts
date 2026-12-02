@@ -1,20 +1,20 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { IpcDecoder, decodeAdapterJson, encodeAdapterJson, encodeIpcFrame } from '@voipgw/protocol';
-import type { MediaFrame } from '@voipgw/protocol';
+import type { MediaFrame, BusinessScope, BusinessContext, BusinessHealthObservation, BusinessResult } from '@voipgw/protocol';
 import { ulid } from 'ulid';
 
 export type AdapterPlatform = 'qq' | 'telegram';
 export type AdapterLoginCommand = 'account.login' | 'account.login.submit' | 'account.logout';
 type AdapterLoginPrompt = { step: 'qr' | 'phone' | 'code' | 'password'; qrPngBase64: string | null; hint: string | null };
 export type AdapterLoginStep = AdapterLoginPrompt & { challengeId: string };
-export type AdapterAck = { refId: string; ok: boolean; error: string | null };
+export type AdapterAck = { refId: string; ok: boolean; error: string | null; businessHealthV1?: 1; result?: BusinessResult };
 export type AdapterAdmissionCode = 'CHANNEL_UNAVAILABLE' | 'CAPABILITY_UNSUPPORTED' | 'BAD_MESSAGE' | 'INTERNAL';
 type LateEvidence = (ack: AdapterAck) => Promise<void>;
 const LATE_ACK_WINDOW_MS = 30_000;
 type AckWindow = {deadline: number; timer: ReturnType<typeof setTimeout> | undefined};
-type PendingAck = AckWindow & {resolve: (ack: AdapterAck) => void; reject: (error: Error) => void; observeLate?: LateEvidence};
+type PendingAck = AckWindow & { businessContext?: BusinessContext; lane?: 'text'|'voice'; resolve: (ack: AdapterAck) => void; reject: (error: Error) => void; observeLate?: LateEvidence};
 type LateAck = AckWindow & {observe: LateEvidence};
-export type AdapterLoginDispatch = (observeLate?: LateEvidence) => Promise<AdapterAck>;
+export type AdapterLoginDispatch = (observeLate?: LateEvidence, operationId?: string) => Promise<AdapterAck>;
 export interface AdapterLoginTransport {
   /** Prepare without writing. The one-shot dispatch rechecks the same live adapter session. */
   prepareLogin(platform: AdapterPlatform, type: AdapterLoginCommand, payload: unknown): AdapterLoginDispatch;
@@ -22,16 +22,25 @@ export interface AdapterLoginTransport {
 type Message = ReturnType<typeof decodeAdapterJson>;
 type AccountState = { state: string; selfId: string | null };
 export type AdapterAccountReadback = 'unsupported' | 'logged_out' | 'login_pending' | 'logged_in' | 'offline' | 'banned' | 'error' | 'unknown';
-type ReportedCapabilities = { login: boolean; scopedText?: 1; scopedSmsCommands?: 1; scopedNotifications?: 1; scopedSmsForward?: 1; scopedAlertPush?: 1; sendMessage?: boolean; receiveMessage?: boolean; dial?: boolean; receiveAudio?: boolean; sendAudio?: boolean };
+type ReportedCapabilities = { businessHealthV1?: 1; login: boolean; scopedText?: 1; scopedSmsCommands?: 1; scopedNotifications?: 1; scopedSmsForward?: 1; scopedAlertPush?: 1; sendMessage?: boolean; receiveMessage?: boolean; dial?: boolean; receiveAudio?: boolean; sendAudio?: boolean };
 export type TelegramNotificationKind='sms'|'alert';
 export interface AdapterTextAttachment {
   readonly accountId: string;
   isCurrent(): boolean;
   send(userId: string, text: string, admit: () => void): Promise<AdapterAck>;
 }
+export interface AdapterQqTextAttachment {
+  readonly accountId: string; readonly authEpoch: string | null; readonly scope: BusinessScope | null;
+  isCurrent(): boolean;
+  send(userId: string, text: string, admit: () => void | Promise<void>): Promise<AdapterAck>;
+}
 export interface AdapterSocket { write(data: Uint8Array): void; destroy(): void }
 export interface AdapterManagerDeps {
   telegramTextAccountId?: string;
+  admitBusiness?(platform: AdapterPlatform, scope: BusinessScope | null, accountId: string): void;
+  onBusinessResult?(platform: AdapterPlatform, result: BusinessResult, lane: 'text'|'voice', generation: number, isCurrent: () => boolean): Promise<void>;
+  onBusinessFailure?(platform:AdapterPlatform,observation:BusinessHealthObservation,generation:number):void;
+  onRecoveryDispatch?(platform: AdapterPlatform, context: BusinessContext, generation: number, isCurrent: () => boolean): Promise<void>;
   // Callbacks are ordered per connection. They must not log login credentials.
   onEvent(platform: AdapterPlatform, message: Message, generation: number): Promise<void>;
   onDisconnect(platform: AdapterPlatform, generation: number): Promise<void>;
@@ -63,7 +72,11 @@ export class AdapterManager implements AdapterLoginTransport {
     this.sessions.delete(platform);
     previous?.stop();
     try { this.deps.onAttach?.(platform, generation); } catch (error) { socket.destroy(); throw error; }
-    const session: Session = new Session(platform, generation, socket, this.deps, this.timeoutMs, this.now,
+    const deps: AdapterManagerDeps = {...this.deps,onBusinessResult:this.deps.onBusinessResult && ((platform,result,lane,generation,isCurrent)=>{
+      const work=this.deps.onBusinessResult!(platform,result,lane,generation,isCurrent);
+      this.evidenceWrites.add(work); void work.finally(()=>this.evidenceWrites.delete(work)).catch(()=>{}); return work;
+    })};
+    const session: Session = new Session(platform, generation, socket, deps, this.timeoutMs, this.now,
       (): boolean => this.accepting && this.sessions.get(platform) === session, () => {
       if (this.sessions.get(platform) !== session) return;
       this.sessions.delete(platform);
@@ -78,7 +91,7 @@ export class AdapterManager implements AdapterLoginTransport {
     const missingSession = type === 'account.login.submit' ? 'BAD_MESSAGE' : 'CHANNEL_UNAVAILABLE';
     if (!session) throw new AdapterAdmissionRejected(missingSession);
     const dispatch = session.prepareLogin(type, payload);
-    return observeLate => {
+    return (observeLate,operationId) => {
       if (!this.accepting) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
       if (this.sessions.get(platform) !== session) throw new AdapterAdmissionRejected(missingSession);
       return dispatch(observeLate && (ack => {
@@ -86,7 +99,7 @@ export class AdapterManager implements AdapterLoginTransport {
         this.evidenceWrites.add(work);
         void work.then(() => this.evidenceWrites.delete(work));
         return work;
-      }));
+      }),operationId);
     };
   }
   async send(platform: AdapterPlatform, type: AdapterLoginCommand | 'message.send', payload: unknown): Promise<AdapterAck> {
@@ -98,6 +111,12 @@ export class AdapterManager implements AdapterLoginTransport {
     const accountId = this.deps.telegramTextAccountId;
     if (!this.accepting || !accountId) return null;
     return this.sessions.get('telegram')?.captureText(accountId,generation,requireSms,notificationKind) ?? null;
+  }
+  captureQqText(generation?: number): AdapterQqTextAttachment | null {
+    return this.accepting ? this.sessions.get('qq')?.captureQqText(generation) ?? null : null;
+  }
+  qqForwardIntentScope(): {accountId:string;authEpoch:string|null;scope:BusinessScope|null;blockedReason?:'reauth_required'|'not_ready'} | null {
+    return this.accepting ? this.sessions.get('qq')?.qqIntentScope() ?? null : null;
   }
   loginStep(platform: AdapterPlatform): AdapterLoginStep | null {
     return this.accepting ? this.sessions.get(platform)?.loginStep() ?? null : null;
@@ -117,7 +136,8 @@ export class AdapterManager implements AdapterLoginTransport {
   sendText(platform: AdapterPlatform, userId: string, text: string): Promise<AdapterAck> {
     const session = this.sessions.get(platform);
     if (!this.accepting || !session || platform === 'telegram') return Promise.reject(new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'));
-    return session.sendText(userId, text);
+    const attachment = session.captureQqText();
+    return attachment ? attachment.send(userId,text,()=>{}) : Promise.reject(new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'));
   }
   async call(platform: AdapterPlatform, type: 'call.dial' | 'call.hangup', payload: unknown): Promise<AdapterAck> {
     const session = this.sessions.get(platform);
@@ -138,6 +158,10 @@ export class AdapterManager implements AdapterLoginTransport {
   }
 }
 
+function sameScopeOrNull(a:BusinessScope|null,b:BusinessScope|null):boolean { return a===null && b===null || sameScope(a,b); }
+function sameScope(a:BusinessScope|null|undefined,b:BusinessScope|null|undefined):boolean {
+  return !!a && !!b && a.instanceId===b.instanceId && a.connectionId===b.connectionId && a.accountId===b.accountId && a.authEpoch===b.authEpoch;
+}
 const startup = ['adapter.hello', 'capabilities', 'account.state'] as const;
 const inbound = new Set<string>([...startup, 'login.step', 'message.received', 'call.state', 'call.incoming.rejected']);
 
@@ -150,6 +174,12 @@ class Session {
   private scopedSmsCommands = false;
   private scopedSmsForward = false;
   private scopedAlertPush = false;
+  private businessHealthV1 = false;
+  private healthScope: BusinessScope | null = null;
+  private healthSequence = -1;
+  private lastHealth: BusinessHealthObservation | null = null;
+  private authLatched = false;
+  private recovery: {operationId:string;scope:BusinessScope;sawLoggedOut:boolean} | null = null;
   private voice = false;
   private plainText = false;
   private textPaused = false;
@@ -187,7 +217,17 @@ class Session {
         }
         const message = decodeAdapterJson(frame.data);
         // ACKs bypass callbacks and remain scoped to this socket's pending command IDs.
-        if (message.type === 'ack') { this.ack(message.payload as AdapterAck); continue; }
+        if (message.type === 'ack') {
+          const ack=message.payload as AdapterAck;
+          if (ack.result && !this.businessHealthV1) { this.stop(); return; }
+          this.ack(ack); continue;
+        }
+        if (message.type==='account.state' && this.businessHealthV1) {
+          const health=(message.payload as {businessHealth?:BusinessHealthObservation}).businessHealth;
+          if (health?.source==='kernel_response' && health.authentication==='reauth_required' && sameScope(this.healthScope,health.scope) && health.sequence>=this.healthSequence) {
+            this.authLatched=true;this.recovery=null;this.deps.onBusinessFailure?.(this.platform,health,this.generation);
+          }
+        }
         if (++this.queued > 500) { this.stop(); return; }
         let reportPending = ['capabilities','account.state','login.step'].includes(message.type);
         if (reportPending) this.controlReports++;
@@ -209,6 +249,14 @@ class Session {
     if (!inbound.has(message.type) || (initializing ? message.type !== startup[this.phase] : message.type === 'adapter.hello')) { this.stop(); return; }
     if (message.type === 'adapter.hello' && (message.payload as {platform: AdapterPlatform}).platform !== this.platform) { this.stop(); return; }
     const controlReport = message.type === 'capabilities' || message.type === 'account.state';
+    const health = message.type === 'account.state' ? (message.payload as {businessHealth?:BusinessHealthObservation}).businessHealth : undefined;
+    if (health) {
+      if (!this.businessHealthV1) { this.stop(); return; }
+      const state = message.payload as AccountState;
+      if (state.selfId !== null && state.selfId !== health.scope.accountId) { this.stop(); return; }
+      if (this.healthScope && (this.healthScope.instanceId !== health.scope.instanceId || this.healthScope.connectionId !== health.scope.connectionId)) { this.stop(); return; }
+      if (health.sequence < this.healthSequence || health.sequence===this.healthSequence && JSON.stringify(health)!==JSON.stringify(this.lastHealth)) { this.stop(); return; }
+    }
     let ack: AdapterAck;
     let prompt: AdapterLoginStep | null = null;
     try {
@@ -218,6 +266,7 @@ class Session {
       if (message.type === 'capabilities') {
         const capabilities = message.payload as ReportedCapabilities;
         this.loginSupported = capabilities.login;
+        this.businessHealthV1 = capabilities.businessHealthV1 === 1;
         this.scopedText = capabilities.scopedText === 1 && capabilities.sendMessage === true && capabilities.receiveMessage === true;
         this.scopedSmsCommands = this.scopedText && capabilities.scopedSmsCommands === 1;
         const notifications=this.scopedText && capabilities.scopedNotifications===1;
@@ -231,12 +280,22 @@ class Session {
         if (next.state !== 'login_pending' || next.selfId !== this.account?.selfId || this.account?.state !== next.state) this.step = null;
         this.account = { state: next.state, selfId: next.selfId };
         this.textPaused = false;
+        if (health) {
+          const recovery = this.recovery;
+          const matches = recovery && health.source === 'reauthentication' && health.operationId === recovery.operationId && health.scope.instanceId === recovery.scope.instanceId && health.scope.connectionId === recovery.scope.connectionId && health.scope.accountId === recovery.scope.accountId;
+          if (matches && health.publicFreshQr === false && (next.state === 'logged_out' || next.state === 'error') && sameScope(health.scope,recovery.scope)) recovery.sawLoggedOut = true;
+          const completed = matches && recovery.sawLoggedOut && health.publicFreshQr === true && health.scope.authEpoch !== recovery.scope.authEpoch && health.authentication === 'needs_revalidation' && next.state === 'logged_in' && health.reason === 'AUTHENTICATION_COMPLETED';
+          if (this.healthScope?.accountId !== health.scope.accountId || completed) this.authLatched = false;
+          if (health.authentication === 'reauth_required') { this.authLatched = true; if (health.source==='kernel_response') this.recovery = null; }
+          else if (completed) this.recovery = null;
+          this.healthScope = Object.freeze({...health.scope}); this.healthSequence = health.sequence; this.lastHealth = health;
+        }
       } else if (message.type === 'login.step') {
         // Exact duplicate frames return above; only a newly accepted report gets an ID.
         this.step = prompt = { ...(message.payload as AdapterLoginPrompt), challengeId: randomUUID() };
       }
       if (controlReport || prompt) this.controlRevision++;
-      ack = { refId: message.id, ok: true, error: null };
+      ack = { refId: message.id, ok: true, error: null, ...(message.type === 'capabilities' && this.businessHealthV1 ? {businessHealthV1:1 as const} : {}) };
     } catch (error) {
       ack = { refId: message.id, ok: false, error: error instanceof UnsupportedAdapterEvent ? 'CAPABILITY_UNSUPPORTED' : 'INTERNAL' };
     } finally {
@@ -258,23 +317,54 @@ class Session {
       } catch { /* Notification is optional and cannot undo the ACK. */ }
     }
   }
-  /** QQ (simple path): plain private text to one user on the logged-in account. */
-  sendText(userId: string, text: string): Promise<AdapterAck> {
-    if (!this.isReady() || !this.plainText || this.account?.state !== 'logged_in') return Promise.reject(new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'));
-    const id = 'ipc_' + ulid();
-    let bytes: Uint8Array;
-    try { bytes = encodeIpcFrame({type:1,data:encodeAdapterJson({v:1,type:'message.send',id,ts:Date.now(),payload:{userId,text}})}); }
-    catch { return Promise.reject(new AdapterAdmissionRejected('BAD_MESSAGE')); }
-    return this.writeAndWait(id, bytes, this.socket.write);
+  private assertBusiness(scope:BusinessScope|null=this.healthScope,accountId:string|null|undefined=this.account?.selfId):void {
+    if (!this.admitsLogin() || !this.isReady() || this.authLatched || !accountId || (this.businessHealthV1 && !scope)) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+    this.deps.admitBusiness?.(this.platform,scope,accountId);
   }
-  voiceReady(): boolean { return this.isReady() && this.voice && this.account?.state === 'logged_in'; }
+  private businessAdmitted():boolean { try { this.assertBusiness(); return true; } catch { return false; } }
+  /** Metadata only. In particular a known failed identity is not hidden by capture returning null. */
+  qqIntentScope():{accountId:string;authEpoch:string|null;scope:BusinessScope|null;blockedReason?:'reauth_required'|'not_ready'}|null {
+    const accountId=this.healthScope?.accountId ?? this.account?.selfId;
+    if (!accountId) return null;
+    return Object.freeze({accountId,authEpoch:this.healthScope?.authEpoch ?? null,scope:this.healthScope,
+      ...(!this.businessAdmitted()?{blockedReason:this.authLatched?'reauth_required':'not_ready'}:{})});
+  }
+  captureQqText(generation?:number):AdapterQqTextAttachment|null {
+    const accountId=this.account?.selfId;
+    if (!accountId || generation!==undefined && generation!==this.generation) return null;
+    const revision=this.controlRevision,scope=this.healthScope;
+    const isCurrent=()=>this.controlRevision===revision && this.account?.selfId===accountId && this.account.state==='logged_in' &&
+      this.controlReports===0 && !this.textPaused && this.plainText && sameScopeOrNull(this.healthScope,scope) && this.businessAdmitted();
+    if (!isCurrent()) return null;
+    return Object.freeze({accountId,authEpoch:scope?.authEpoch??null,scope,isCurrent,send:async(userId:string,text:string,admit:()=>void|Promise<void>)=>{
+      if (!isCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+      if (!/^[1-9][0-9]{0,18}$/.test(userId) || !text.length || text.length>16384) throw new AdapterAdmissionRejected('BAD_MESSAGE');
+      const id='ipc_'+ulid();
+      const context:BusinessContext|undefined=scope?{version:1,scope,operationId:id}:undefined;
+      let bytes:Uint8Array,write:AdapterSocket['write'];
+      try { bytes=encodeIpcFrame({type:1,data:encodeAdapterJson({v:1,type:'message.send',id,ts:Date.now(),payload:{accountId,userId,text,...(context?{businessContext:context}:{})}})});write=this.socket.write; }
+      catch { throw new AdapterAdmissionRejected('BAD_MESSAGE'); }
+      await admit();
+      // No await between final policy/identity/health gate and the actual write.
+      if (!isCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+      this.assertBusiness(scope,accountId);
+      return this.writeAndWait(id,bytes,write,undefined,context,'text');
+    }});
+  }
+  voiceReady(): boolean { return this.isReady() && this.voice && this.account?.state === 'logged_in' && this.businessAdmitted(); }
   call(type: 'call.dial' | 'call.hangup', payload: unknown): Promise<AdapterAck> {
     if (!this.isReady() || !this.voice) return Promise.reject(new AdapterAdmissionRejected('CAPABILITY_UNSUPPORTED'));
     const id = 'ipc_' + ulid();
     let bytes: Uint8Array;
-    try { bytes = encodeIpcFrame({type:1,data:encodeAdapterJson({v:1,type,id,ts:Date.now(),payload})}); }
-    catch { return Promise.reject(new AdapterAdmissionRejected('BAD_MESSAGE')); }
-    return this.writeAndWait(id, bytes, this.socket.write);
+    const scope=this.healthScope;
+    const context:BusinessContext|undefined=type==='call.dial' && this.businessHealthV1 && scope?{version:1,scope,operationId:id}:undefined;
+    try {
+      if (type==='call.dial') this.assertBusiness();
+      const body=context?{...(payload as object),businessContext:context}:payload;
+      bytes = encodeIpcFrame({type:1,data:encodeAdapterJson({v:1,type,id,ts:Date.now(),payload:body})});
+    } catch (error) { return Promise.reject(error instanceof AdapterAdmissionRejected ? error : new AdapterAdmissionRejected('BAD_MESSAGE')); }
+    if (type==='call.dial') this.assertBusiness();
+    return this.writeAndWait(id, bytes, this.socket.write,undefined,context,context?'voice':undefined);
   }
   sendAudio(channel: number, frame: MediaFrame): void {
     if (!this.isReady() || !this.voice) return;
@@ -332,25 +422,29 @@ class Session {
       if (this.controlRevision !== revision) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
     };
     let used = false;
-    return observeLate => {
+    return (observeLate,operationId) => {
       if (used) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
-      assertCurrent();
-      used = true;
-      let write: AdapterSocket['write'];
-      try { write = this.socket.write; }
-      catch { throw new AdapterAdmissionRejected('INTERNAL'); }
-      assertCurrent();
-      if (this.pending.has(id) || this.lateAcks.has(id)) throw new AdapterAdmissionRejected('INTERNAL');
-      // Only a newly accepted login.step can make the consumed prompt actionable again.
-      this.step = null;
-      this.controlRevision++;
-      this.textPaused = true;
-      return this.writeAndWait(id,bytes,write,observeLate);
+      assertCurrent(); used=true;
+      const context:BusinessContext|undefined=type==='account.login' && this.businessHealthV1 && this.healthScope && operationId ? {version:1,scope:this.healthScope,operationId}:undefined;
+      const dispatch=()=>{
+        assertCurrent();
+        if (context) {
+          this.recovery={operationId:context.operationId,scope:context.scope,sawLoggedOut:false};
+          bytes=encodeIpcFrame({type:1,data:encodeAdapterJson({v:1,type,id,ts:Date.now(),payload:{businessContext:context}})});
+        }
+        let write:AdapterSocket['write'];
+        try {write=this.socket.write;} catch {throw new AdapterAdmissionRejected('INTERNAL');}
+        assertCurrent();
+        if (this.pending.has(id) || this.lateAcks.has(id)) throw new AdapterAdmissionRejected('INTERNAL');
+        this.step=null;this.controlRevision++;this.textPaused=true;
+        return this.writeAndWait(id,bytes,write,observeLate,context);
+      };
+      return context && this.deps.onRecoveryDispatch ? this.deps.onRecoveryDispatch(this.platform,context,this.generation,()=>this.admitsLogin() && this.active && sameScope(this.healthScope,context.scope)).then(dispatch) : dispatch();
     };
   }
-  private writeAndWait(id:string,bytes:Uint8Array,write:AdapterSocket['write'],observeLate?:LateEvidence): Promise<AdapterAck> {
+  private writeAndWait(id:string,bytes:Uint8Array,write:AdapterSocket['write'],observeLate?:LateEvidence,businessContext?:BusinessContext,lane?:'text'|'voice'): Promise<AdapterAck> {
     return new Promise((resolve,reject)=>{
-      const entry:PendingAck={resolve,reject,observeLate,deadline:this.now()+this.timeoutMs,timer:undefined};
+      const entry:PendingAck={resolve,reject,observeLate,businessContext,lane,deadline:this.now()+this.timeoutMs,timer:undefined};
       this.pending.set(id,entry);
       try { Reflect.apply(write,this.socket,[bytes]); }
       catch {
@@ -404,7 +498,17 @@ class Session {
     const at = this.now(), id = ack.refId;
     const entry = this.pending.get(id);
     if (entry && this.take(this.pending, id, entry)) {
-      if (at < entry.deadline) entry.resolve(ack);
+      if (ack.result && ((ack.result.outcome==='accepted' && !ack.ok || (ack.result.outcome==='rejected' || ack.result.outcome==='suppressed') && ack.ok) || !this.businessHealthV1 || !entry.businessContext || !sameScope(ack.result.scope,entry.businessContext.scope) || ack.result.operationId!==entry.businessContext.operationId)) {
+        entry.reject(new Error('uncorrelated business result; outcome unknown')); return;
+      }
+      if (at < entry.deadline) {
+        const result=ack.result;
+        if (result?.errorClass==='auth_required' && sameScope(this.healthScope,result.scope)) { this.authLatched=true;this.recovery=null; }
+        if (result && entry.lane && this.deps.onBusinessResult) {
+          const current=()=>this.active && this.admitsLogin() && sameScope(this.healthScope,result.scope);
+          void this.deps.onBusinessResult(this.platform,result,entry.lane,this.generation,current).then(()=>entry.resolve(ack),()=>entry.reject(new Error('health persistence unconfirmed; outcome unknown')));
+        } else entry.resolve(ack);
+      }
       else {
         // The first ACK itself can observe expiry before the timer runs.
         entry.reject(new Error('timeout; outcome unknown'));

@@ -3,6 +3,7 @@ import {ulid} from 'ulid';
 import {transaction} from '../db/pool.js';
 import {replaySmsResults, SMS_CALLBACK_CONFLICT, SMS_RESULT_CONFLICT} from '../sms/results.js';
 import {persistInboundSms, type InboundSmsOutcome} from './inbound-sms.js';
+import type {SmsForwardIntent} from '../channels/sms-forward-results.js';
 import {confirmedSimChange} from './sim-identity.js';
 import {normalizeNumber} from '../sms/create.js';
 import {persistCallDeviceEvent} from '../calls/device-events.js';
@@ -14,14 +15,18 @@ type Event={v?:1;id:string;type:string;ts:number;payload:unknown};
 const validTimestamp=(value:number)=>Number.isSafeInteger(value)&&value>=0&&value<=8_640_000_000_000_000;
 export class DeviceEvents {
  private readonly telegramForwardAccount: string | undefined;
- constructor(private readonly pool:pg.Pool, options: {telegramForwardAccount?: string} = {}) {
+ private readonly qqForwardIntent: (()=>SmsForwardIntent)|undefined;
+ constructor(private readonly pool:pg.Pool, options: {telegramForwardAccount?: string;qqForwardIntent?:()=>SmsForwardIntent} = {}) {
   this.telegramForwardAccount = options.telegramForwardAccount;
+  this.qqForwardIntent = options.qqForwardIntent;
  }
  async handle(deviceId:string,event:Event,callContext?:CallEventContext):Promise<InboundSmsOutcome>{
   return (await this.handleWithProjection(deviceId,event,callContext)).outcome;
  }
  async handleWithProjection(deviceId:string,event:Event,callContext?:CallEventContext):Promise<{outcome:InboundSmsOutcome;snapshotProjected:boolean}>{
   if(!validTimestamp(event.ts)||!['status.snapshot','sms.received','sms.result','call.incoming','call.state'].includes(event.type))return {outcome:'rejected',snapshotProjected:false};
+  // Capture the ingress identity before any pool/row-lock wait; never adopt a replacement account.
+  const qqForwardIntent=event.type==='sms.received'?(this.qqForwardIntent?.()??null):null;
   let snapshotProjected=false;
   const outcome=await transaction<InboundSmsOutcome>(this.pool,async c=>{
    if (event.type === 'sms.received' || event.type === 'sms.result') {
@@ -30,7 +35,7 @@ export class DeviceEvents {
    }
  const authorized=await c.query('SELECT id FROM device WHERE id=$1 AND enabled=true AND revoked_at IS NULL FOR UPDATE',[deviceId]);
  if(!authorized.rowCount)return 'rejected';
- if(event.type==='sms.received')return persistInboundSms(c,deviceId,event,this.telegramForwardAccount);
+ if(event.type==='sms.received')return persistInboundSms(c,deviceId,event,this.telegramForwardAccount,{qqForwardIntent});
  let smsResultTaskId: string | undefined;
  if (event.type === 'sms.result') {
   const result = event.payload as {taskId:string;state:string;errorCode?:string|null};

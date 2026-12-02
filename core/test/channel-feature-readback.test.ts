@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { expect, it, vi } from 'vitest';
 import type { AdapterTextAttachment, TelegramNotificationKind } from '../src/channels/adapter-manager.js';
-import { beginChannelFeatureReadback, type ChannelPolicyObservation, type ChannelReadbackOptions } from '../src/channels/feature-readback.js';
+import { beginChannelFeatureReadback, beginChannelBusinessHealthReadback, type ChannelPolicyObservation, type ChannelReadbackOptions } from '../src/channels/feature-readback.js';
 import { ChannelRepository } from '../src/channels/repo.js';
 import { createServer, type HttpDeps } from '../src/http/server.js';
 
@@ -33,7 +33,7 @@ it('observes the exact four Telegram lanes and never grants voice', () => {
     pairingIssue: 'local_ready', smsCommands: 'local_ready', smsForwarding: 'unavailable', alertPush: 'local_ready', voice: 'disabled_unverified' });
   // QQ toggles omitted: login and pairing are reported, both text lanes stay off.
   expect(read('qq', policy)).toEqual({ adapterReachability: 'reachable', accountLogin: 'logged_in', pairing: 'paired',
-    pairingIssue: 'local_ready', smsCommands: 'disabled', smsForwarding: 'disabled', alertPush: 'unsupported', voice: 'disabled_unverified' });
+    pairingIssue: 'unknown', smsCommands: 'disabled', smsForwarding: 'disabled', alertPush: 'unsupported', voice: 'disabled_unverified' });
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -65,7 +65,7 @@ it('preserves legacy fields but only projects status enums from persistent polic
   const query = vi.fn(async (_sql: string, _params: unknown[]) => ({ rows: [{ ...legacy, ...policy, scopedPair: false }] }));
   const repo = new ChannelRepository({ query } as unknown as pg.Pool);
   const [row] = await repo.listWithFeatures(options);
-  expect(row).toEqual({ ...legacy, featureReadback: { adapterReachability:'reachable', accountLogin:'logged_in', pairing:'not_paired',
+  expect(row).toMatchObject({ ...legacy, businessHealth:{schemaVersion:1,delivery:'unobserved',evidence:{stale:true}}, featureReadback: { adapterReachability:'reachable', accountLogin:'logged_in', pairing:'not_paired',
     pairingIssue:'local_ready', smsCommands:'needs_pairing', smsForwarding:'needs_pairing', alertPush:'needs_pairing', voice:'disabled_unverified' } });
   const [sql, params] = query.mock.calls[0]!;
   expect(sql).toContain('scoped.account_id=$2::text');
@@ -102,6 +102,7 @@ it('authenticates before reading and rechecks the original admin before returnin
 it('reports the QQ account login and lane readiness from the adapter, pairing and toggles', () => {
   const { options } = fixture();
   options.qq = { smsCommandsEnabled: true, smsForwardEnabled: true };
+  options.captureQqText=()=>({accountId:'42',authEpoch:null,scope:null,isCurrent:()=>true});
   options.observeAdapter = () => ({ reachability: 'online', account: 'logged_in' });
   const ready = beginChannelFeatureReadback(options)('qq', { ...policy, forwardConsent: 'current' });
   expect(ready).toMatchObject({ accountLogin: 'logged_in', pairing: 'paired', smsCommands: 'local_ready', smsForwarding: 'local_ready', alertPush: 'unsupported' });
@@ -110,4 +111,14 @@ it('reports the QQ account login and lane readiness from the adapter, pairing an
   expect(out).toMatchObject({ accountLogin: 'logged_out', smsCommands: 'unavailable', smsForwarding: 'unavailable' });
   const unpaired = beginChannelFeatureReadback(options)('qq', { ...policy, scopedPair: false, forwardConsent: 'disabled' });
   expect(unpaired).toMatchObject({ pairing: 'not_paired', smsCommands: 'needs_pairing', smsForwarding: 'consent_disabled' });
+});
+
+it('does not claim QQ readiness when an account report or socket replacement crosses the DB read',()=>{
+  const {options}=fixture();let current=true;
+  options.qq={smsCommandsEnabled:true,smsForwardEnabled:true};
+  options.captureQqText=()=>({accountId:'42',authEpoch:null,scope:null,isCurrent:()=>current});
+  const features=beginChannelFeatureReadback(options),health=beginChannelBusinessHealthReadback(options);
+  current=false;
+  expect(features('qq',policy)).toMatchObject({smsCommands:'unknown',smsForwarding:'unknown'});
+  expect(health('qq',policy,null)).toMatchObject({account:{authentication:'unknown',reportedState:'stale'},evidence:{stale:true},delivery:'unobserved'});
 });

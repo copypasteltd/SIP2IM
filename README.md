@@ -1,10 +1,10 @@
 <p align="center"><img src="docs/media/brand/sip2im-logo.png" width="160" alt="SIP2IM"></p>
 
-# SIP2IM v0.1.0
+# SIP2IM v0.1.1
 
-**把 Android 手机变成自己掌控的短信与电话网关。** [下载正式版](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.0)，按[五分钟快速开始](#五分钟快速开始)运行 Core 与管理后台，再绑定手机；短信可直接使用，QQ / Telegram 与 SIP 语音需要另装可选组件。
+**把 Android 手机变成自己掌控的短信与电话网关。** [下载正式版](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.1)，按[五分钟快速开始](#五分钟快速开始)运行 Core 与管理后台，再绑定手机；短信可直接使用，QQ / Telegram 与 SIP 语音需要另装可选组件。
 
-**Turn an Android phone into an SMS and call gateway you control.** [Download the release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.0), follow the [five-minute start](#five-minute-start) to run Core and Web admin, then bind your phone. Direct SMS is available without platform adapters; QQ / Telegram and SIP voice need separate components.
+**Turn an Android phone into an SMS and call gateway you control.** [Download the release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.1), follow the [five-minute start](#five-minute-start) to run Core and Web admin, then bind your phone. Direct SMS is available without platform adapters; QQ / Telegram and SIP voice need separate components.
 
 [简体中文](#简体中文) · [English](#english) · [完整截图 / Screenshots](#screenshots) · [SIP / SMPP](#protocols) · [源码开发 / Development](#development) · [文档 / Docs](#references)
 
@@ -12,21 +12,21 @@
 
 ### 下载与功能边界
 
-从 [GitHub Release v0.1.0](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.0) 的 **Assets** 下载成品，并下载同页的 [SHA256SUMS](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/SHA256SUMS) 核对摘要。
+从 [GitHub Release v0.1.1](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.1) 的 **Assets** 下载成品，并下载同页的 [SHA256SUMS](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/SHA256SUMS) 核对摘要。
 
 | 成品 | 用途 |
 | --- | --- |
-| [Linux x64](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/sip2im-0.1.0-linux-x64.tar.gz) | `sip2im-0.1.0-linux-x64.tar.gz`：原生 Linux x86_64 / glibc |
-| [Windows x64](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/sip2im-0.1.0-windows-x64.zip) | `sip2im-0.1.0-windows-x64.zip`：原生 Windows x64 |
-| [Android APK](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/SIP2IM-v0.1.0-android.apk) | `SIP2IM-v0.1.0-android.apk`：正式签名的手机网关，versionCode 4 |
-| [独立 Web](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/sip2im-0.1.0-web.zip) | `sip2im-0.1.0-web.zip`：供自定义部署使用；普通二进制用户无需另下 |
-| [后端源码](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/sip2im-0.1.0-backend-source.tar.gz) | `sip2im-0.1.0-backend-source.tar.gz`：供审阅和自行构建；不是可执行成品 |
+| [Linux x64](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/sip2im-0.1.1-linux-x64.tar.gz) | `sip2im-0.1.1-linux-x64.tar.gz`：原生 Linux x86_64 / glibc |
+| [Windows x64](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/sip2im-0.1.1-windows-x64.zip) | `sip2im-0.1.1-windows-x64.zip`：原生 Windows x64 |
+| [Android APK](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/SIP2IM-v0.1.1-android.apk) | `SIP2IM-v0.1.1-android.apk`：正式签名的手机网关，versionCode 5 |
+| [独立 Web](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/sip2im-0.1.1-web.zip) | `sip2im-0.1.1-web.zip`：供自定义部署使用；普通二进制用户无需另下 |
+| [后端源码](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/sip2im-0.1.1-backend-source.tar.gz) | `sip2im-0.1.1-backend-source.tar.gz`：供审阅和自行构建；不是可执行成品 |
 
-两个服务器成品均由 Bun 编译，包含 **Core、管理 Web、36 个数据库迁移、Argon2 原生模块及运行时**，使用时不需要安装 Node.js、Bun、npm 或另起 Web 服务。首次启动会把内置资源写入所选私有数据目录。
+两个服务器成品均由 Bun 编译，包含 **Core、管理 Web、38 个数据库迁移、Argon2 原生模块及运行时**，使用时不需要安装 Node.js、Bun、npm 或另起 Web 服务。首次启动会把内置资源写入所选私有数据目录。
 
 **PostgreSQL 15+ 必须另外安装。** 先准备专用角色及其拥有的专用空库；向导不会安装 PostgreSQL、创建角色或创建数据库。从零安装及建库命令见[安装指南](<docs/INSTALL.md#简体中文>)。一个数据库只运行一个 Core，不支持多副本或事务池代理。
 
-成品使用 **Bun x64 baseline 构建目标**。已在 **Windows x64** 与原生 **Ubuntu 22.04 x86_64 / glibc 2.35** 各通过 33 项检查，包含运行时自检、真实 PostgreSQL 首装 36 个迁移、同端口移交、管理员登录、静态资源、停止 / 重启及实际自定义监听地址下的安装状态与错配请求拒绝。glibc 2.28 未实测，不是已验证最低版本；musl / Alpine、ARM 及其他架构不在本次成品范围。此验收不代表后台服务注册、所有机型、真实短信或双向通话均已通过。
+成品使用 **Bun x64 baseline 构建目标**。本批最终 **Windows / Linux 二进制各 54 项原生首装与健康鉴权检查通过**；Linux 同二进制另通过 **38 项合成业务端到端检查**。真实专用 PostgreSQL 验证了 38 迁移新装、36→38 升级及旧 NULL 不回填。实际 Node 22.23.5 的 Protocol 41/41、QQ 94/94 通过；Core 1383 通过 / 6 条件跳过。Web 最终 **49 files / 339 cases 全部通过，exit 0**，类型检查与四语检查通过；**正式 APK 构建、Lint、签名及独立 code 4→5 原位升级 QA 已通过**；精确结果见[本版验收](<docs/RELEASE-0.1.1.md>)。原生 Linux 验证环境为 Ubuntu 22.04 x86_64 / glibc 2.35；glibc 2.28、musl / Alpine、ARM 未验。不代表真实 QQ 已恢复、真实短信 / 通话或后台服务注册已通过。
 
 | 功能 | 可以做什么 | 使用前提 / 限制 |
 | --- | --- | --- |
@@ -45,7 +45,7 @@
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
-tar -xzf sip2im-0.1.0-linux-x64.tar.gz
+tar -xzf sip2im-0.1.1-linux-x64.tar.gz
 chmod +x ./sip2im
 ./sip2im --self-test
 ./sip2im serve --data-dir ./data
@@ -55,9 +55,9 @@ Windows PowerShell：先将计算出的 SHA-256 与清单中对应 ZIP 的一行
 
 ```powershell
 Get-Content -LiteralPath .\SHA256SUMS
-Get-FileHash .\sip2im-0.1.0-windows-x64.zip -Algorithm SHA256
-Expand-Archive -LiteralPath .\sip2im-0.1.0-windows-x64.zip -DestinationPath .\SIP2IM-v0.1.0
-Set-Location .\SIP2IM-v0.1.0
+Get-FileHash .\sip2im-0.1.1-windows-x64.zip -Algorithm SHA256
+Expand-Archive -LiteralPath .\sip2im-0.1.1-windows-x64.zip -DestinationPath .\SIP2IM-v0.1.1
+Set-Location .\SIP2IM-v0.1.1
 .\sip2im.exe --self-test
 .\sip2im.exe serve --data-dir .\data
 ```
@@ -78,7 +78,7 @@ Set-Location .\SIP2IM-v0.1.0
 | 准备 | 选择语言 / 外观，输入本机初始化口令 |
 | 数据库 | 主机、端口（通常 `5432`）、库、专用用户、密码和 SSL 模式；测试连接只读，不替你建库 |
 | 管理员与服务 | 自选管理员及至少 **12 字符**密码；公开主机只填域名 / IP，监听地址默认 `127.0.0.1`，端口默认 `47860` |
-| 检查并安装 | 确认专用空库、管理员与地址，安装 36 个迁移；确认完成后前往登录，没有默认账号密码 |
+| 检查并安装 | 确认专用空库、管理员与地址，安装 38 个迁移；确认完成后前往登录，没有默认账号密码 |
 
 服务内置 [`/install-guide`](http://127.0.0.1:47860/install-guide) 四语安装页，可在初始化前后阅读。[向导全套截图](#setup-gallery)覆盖准备、数据库、管理员、确认、完成与安装说明。页面短暂断线时只查看原安装状态，不再次提交。
 
@@ -121,7 +121,7 @@ Windows 使用[原生 PowerShell 脚本](<tools/release/install-native.ps1>)，�
 
 ### 连接手机并开始使用
 
-正式 APK 为 **0.1.0 / versionCode 4，新 release 签名**。全新设备可直接安装并绑定。它**不能覆盖旧 debug 签名应用**；签名不兼容时停止安装，保留正常网关的绑定、待发任务和应用数据。旧 debug 的受控迁移另行规划，不以卸载 / 清数据强行升级，也不假称新签名会继承旧绑定。
+正式 APK 为 **0.1.1 / versionCode 5，沿用 v0.1.0 正式证书**（SHA-256：`5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d`）。核对来源、摘要和签名后，可覆盖升级同证书的正式 **0.1.0 / code 4** 并保留数据；实际升级验收见[本版验收](<docs/RELEASE-0.1.1.md>)。本次 Android 仅更新版本元数据，不宣称新增业务能力。它**不能覆盖 debug 签名应用**；签名不兼容就停止，保留绑定、待发任务及应用数据，不以卸载 / 清数据强行升级。
 
 1. 在手机浏览器确认服务可达；后台 **设备 → 绑定新设备** 签发十分钟有效的六位码 / 二维码。
 2. App 扫码或手输服务地址与码；扫码只预填，核对服务器后明确确认。
@@ -135,7 +135,7 @@ Windows 使用[原生 PowerShell 脚本](<tools/release/install-native.ps1>)，�
 | Shizuku | 另按[官方指南](https://shizuku.rikka.app/guide/setup/)安装启动，再在 App 请求授权；基本短信不以它为前提；重启后核对并手动恢复 |
 | 蜂窝通话音频 | Android 13 / API 33+、兼容的设备与音频路径；Shizuku 已授权或设备在线均不等于可通话 |
 
-App 主导航为**状态 / 检查 / 设置**，显示自身设备的统计及最近 20 条短信 / 通话预览；不新增手机发短信或回拨按钮。原生 UI 的 minSdk 为 19，不能据此推断 Android 4.4–12 的通话能力；更多机型仍需单独验证。[当前 9 张 App 截图](#app-gallery)已遮挡 SIM 号码，旧绑定 / 通话 / 短信图明确归档。
+App 主导航为**状态 / 检查 / 设置**，显示自身设备的统计及最近 20 条短信 / 通话预览；不新增手机发短信或回拨按钮。原生 UI 的 minSdk 为 19，不能据此推断 Android 4.4–12 的通话能力；更多机型仍需单独验证。[App 图库](#app-gallery)中的 13 张 code 4 图是 v0.1.0 历史 UI 参考；code 5 新 QA 或同 UI 对照说明待集成负责人补齐，不把旧图冒充新截图。
 
 | 后台入口 | 日常操作 |
 | --- | --- |
@@ -170,10 +170,25 @@ App 主导航为**状态 / 检查 / 设置**，显示自身设备的统计及最
 
 入站短信可转发给配对用户，通知和短信指令各有开关。[平台登录恢复](<docs/platform-login-recovery.md>)与[部署模板](<deploy/README.md>)含既有组件资料；其中旧端口、分离 Web 和能力说明应结合当前代码核对，不是首发二进制的一键全功能安装器。
 
+### 健康状态与 QQ 故障恢复
+
+“进程活着”“Core 就绪”“适配器连上”“账号在线”和“平台受理了这条消息”不是同一结论。顶栏、仪表盘与平台渠道使用同一份 `businessHealth` 业务投影；明暗 Graphite 和简中 / 繁中（香港）/ 英文 / 俄文保持同一语义。已启用的旧 QQ adapter 缺少业务证据时显示 **unknown / legacy（未验证）**，不显示业务绿色。
+
+| 接口 | 用途 | 不能证明 |
+| --- | --- | --- |
+| `GET /api/health` | 兼容旧 DB / IPC 检查；响应头 `X-SIP2IM-Health-Scope: legacy-db-ipc` | 不作为平台业务总绿灯或业务监控 |
+| `GET /livez` | 进程响应 / 停机状态 | 不代表数据库或 QQ 可用 |
+| `GET /readyz` | Core 的 DB、独占所有权与停止接纳状态；就绪 `200`，否则 `503` | 可选平台故障不等于整个 Core 应重启 |
+| 需管理员鉴权的 `GET /api/business-health` 与 `GET /api/channels` | 前者汇集各渠道，后者逐渠道返回 `businessHealth`；同一投影、`no-store` | HTTP `200` 是读回成功，不是业务成功或送达 |
+
+QQ 的 **w21 / kernel -10003** 表示该次发送被上游认证校验拒绝，需要重新认证；不能据此推断拉黑、删好友或具体票据原因。确认的 `reauth_required` 会阻止该账号新外发并持久保留；重启、IPC 重连、普通 online、点登录 / 启动的 ACK 或确认告警都不能解除。只有与当前账号、连接和原恢复操作匹配的**新鲜公开 QR 认证完成证据**才能进入“认证完成，业务待验证”；仅缓存 online 则继续保留阻断。不要为刷绿定时发送真实探测消息。
+
+转发结果附在原收信记录中，QQ / Telegram 分开显示“未观测 / 跳过 / 拒绝 / 结果未知 / 上游已受理（送达未确认）”。旧 `NULL` 是未观测，不是待发；新意图最多一次 handoff，`noRetry`，升级、恢复或重新登录都不会补发旧短信。**本轮仓库修复不代表真实 QQ 账号已恢复**；实际账号恢复是单独授权的运维。详见[实现与验收边界](<docs/RELEASE-0.1.1.md>)。
+
 ### 升级、恢复与排障
 
 1. 升级前停止 Core 与相关适配器，等待退出；备份 PostgreSQL（`pg_dump`）及完整私有数据、配置、平台 session、录音和数据目录外的自定义路径。
-2. 校验新成品，运行 `--version` / `--self-test`，用**原绝对数据目录**启动；待执行迁移自动应用，一个库只留一个 Core。
+2. 校验 0.1.1 成品，运行 `--version` / `--self-test`，用**原绝对数据目录**先升级 Core + Web，再升级 QQ adapter；自动增加 0037 当前健康与 0038 原短信结果投影，迁移总数为 **38**。一个库只留一个 Core，不回填或补发旧短信。
 3. 登录读回记录、设备身份与配置，再启动可选组件。迁移后回滚须成套恢复同一时间点的数据库与文件，不能只换旧二进制。卸载默认保留数据。
 
 | 问题 | 下一步 |
@@ -192,21 +207,21 @@ App 主导航为**状态 / 检查 / 设置**，显示自身设备的统计及最
 
 ### Downloads and scope
 
-Choose an **Asset** from [GitHub Release v0.1.0](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.0) and verify it against [SHA256SUMS](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/SHA256SUMS) from the same release.
+Choose an **Asset** from [GitHub Release v0.1.1](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.1) and verify it against [SHA256SUMS](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/SHA256SUMS) from the same release.
 
 | Artifact | Purpose |
 | --- | --- |
-| [Linux x64](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/sip2im-0.1.0-linux-x64.tar.gz) | `sip2im-0.1.0-linux-x64.tar.gz`: native Linux x86_64 / glibc |
-| [Windows x64](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/sip2im-0.1.0-windows-x64.zip) | `sip2im-0.1.0-windows-x64.zip`: native Windows x64 |
-| [Android APK](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/SIP2IM-v0.1.0-android.apk) | `SIP2IM-v0.1.0-android.apk`: release-signed phone gateway, versionCode 4 |
-| [Separate Web build](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/sip2im-0.1.0-web.zip) | `sip2im-0.1.0-web.zip`: for custom deployments; unnecessary for normal binary use |
-| [Backend source](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.0/sip2im-0.1.0-backend-source.tar.gz) | `sip2im-0.1.0-backend-source.tar.gz`: for review and source builds, not an executable |
+| [Linux x64](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/sip2im-0.1.1-linux-x64.tar.gz) | `sip2im-0.1.1-linux-x64.tar.gz`: native Linux x86_64 / glibc |
+| [Windows x64](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/sip2im-0.1.1-windows-x64.zip) | `sip2im-0.1.1-windows-x64.zip`: native Windows x64 |
+| [Android APK](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/SIP2IM-v0.1.1-android.apk) | `SIP2IM-v0.1.1-android.apk`: release-signed phone gateway, versionCode 5 |
+| [Separate Web build](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/sip2im-0.1.1-web.zip) | `sip2im-0.1.1-web.zip`: for custom deployments; unnecessary for normal binary use |
+| [Backend source](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/sip2im-0.1.1-backend-source.tar.gz) | `sip2im-0.1.1-backend-source.tar.gz`: for review and source builds, not an executable |
 
-Both server binaries are compiled with Bun and include **Core, Web admin, 36 SQL migrations, native Argon2 and the runtime**. You need no separate Node.js, Bun, npm or Web server. First launch materializes the embedded resources in the selected private data directory.
+Both server binaries are compiled with Bun and include **Core, Web admin, 38 SQL migrations, native Argon2 and the runtime**. You need no separate Node.js, Bun, npm or Web server. First launch materializes the embedded resources in the selected private data directory.
 
 **Install PostgreSQL 15+ separately.** Provide a dedicated role and an empty database owned by that role. Setup does not install PostgreSQL or create roles / databases. Native installation and database commands are in the [installation guide](<docs/INSTALL.md#english>). Run one Core per database; multiple replicas and transaction-pooling proxies are unsupported.
 
-Artifacts use the **Bun x64 baseline build target**. **Windows x64** and native **Ubuntu 22.04 x86_64 / glibc 2.35** have each passed 33 checks covering runtime self-test, real-PostgreSQL setup with 36 migrations, same-port handover, admin login, static assets, stop / restart, and setup-state / mismatched-request handling on an actual custom listener. glibc 2.28 is untested, not a verified minimum; musl / Alpine, ARM and other architectures are outside these artifacts. This does not establish service-registration, all-device, real-SMS or two-way-call acceptance.
+Artifacts use the **Bun x64 baseline target**. The final **Windows / Linux binaries each passed 54 native setup / health / authorization checks**; the same Linux binary passed **38 synthetic business end-to-end checks**. Dedicated real PostgreSQL covered 38-migration setup, 36→38 upgrade and no old-NULL backfill. Actual Node 22.23.5 passed Protocol 41/41, QQ 94/94 and Core 1383 with 6 conditional skips. Final Web passed **49 files / 339 cases, exit 0**, with types and four-language checks passing; **the official APK build, Lint, signature and isolated code 4→5 in-place upgrade QA passed**; see [exact acceptance](<docs/RELEASE-0.1.1.md>). Native Linux was Ubuntu 22.04 x86_64 / glibc 2.35; glibc 2.28, musl / Alpine and ARM are untested. This is not live QQ recovery, real SMS / call or background-service registration acceptance.
 
 | Feature | What it provides | Requirements / limits |
 | --- | --- | --- |
@@ -225,7 +240,7 @@ Artifacts use the **Bun x64 baseline build target**. **Windows x64** and native 
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
-tar -xzf sip2im-0.1.0-linux-x64.tar.gz
+tar -xzf sip2im-0.1.1-linux-x64.tar.gz
 chmod +x ./sip2im
 ./sip2im --self-test
 ./sip2im serve --data-dir ./data
@@ -235,9 +250,9 @@ Windows PowerShell: compare the calculated SHA-256 with the ZIP’s entry in the
 
 ```powershell
 Get-Content -LiteralPath .\SHA256SUMS
-Get-FileHash .\sip2im-0.1.0-windows-x64.zip -Algorithm SHA256
-Expand-Archive -LiteralPath .\sip2im-0.1.0-windows-x64.zip -DestinationPath .\SIP2IM-v0.1.0
-Set-Location .\SIP2IM-v0.1.0
+Get-FileHash .\sip2im-0.1.1-windows-x64.zip -Algorithm SHA256
+Expand-Archive -LiteralPath .\sip2im-0.1.1-windows-x64.zip -DestinationPath .\SIP2IM-v0.1.1
+Set-Location .\SIP2IM-v0.1.1
 .\sip2im.exe --self-test
 .\sip2im.exe serve --data-dir .\data
 ```
@@ -258,7 +273,7 @@ Running `.\sip2im.exe` alone also works: the default command is `serve`, data li
 | Prepare | Language / appearance and the local setup token |
 | Database | Host, port (usually `5432`), database, dedicated user, password and SSL mode; the connection test is read-only and does not create a database |
 | Administrator & server | Your administrator with a password of **at least 12 characters**; public DNS / IP host only, bind host default `127.0.0.1`, port default `47860` |
-| Review & install | Confirm the empty database, administrator and address; apply 36 migrations, then sign in after confirmed completion; there are no default credentials |
+| Review & install | Confirm the empty database, administrator and address; apply 38 migrations, then sign in after confirmed completion; there are no default credentials |
 
 The embedded [`/install-guide`](http://127.0.0.1:47860/install-guide) provides four-language instructions before and after setup. The [setup gallery](#setup-gallery) covers preparation, database, administrator, review, completion and the guide. If handover briefly disconnects the page, check the original installation state instead of submitting again.
 
@@ -301,7 +316,7 @@ Use `-Action Stop` / `-Action Remove` as needed. A stopped task is not proof Cor
 
 ### Connect a phone and use the gateway
 
-The official APK is **0.1.0 / versionCode 4, signed with a new release key**. A new device can install and bind directly. It **cannot overwrite an older debug-signed installation**. Stop on a signature mismatch and preserve the working gateway’s bindings, queued work and app data. Controlled debug-to-release migration needs a separate plan; uninstalling or clearing data is not the upgrade procedure, and the new key does not inherit old bindings.
+The official APK is **0.1.1 / versionCode 5, retaining the v0.1.0 release certificate** (SHA-256: `5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d`). After verifying source, hashes and signature, it can upgrade the same-certificate **0.1.0 / code 4** release in place while preserving data; actual upgrade verification belongs in [this release’s acceptance](<docs/RELEASE-0.1.1.md>). Android changes are version metadata only, not new business capability. It **cannot overwrite a debug-signed App**. Stop on a signature mismatch and preserve bindings, queued work and app data; uninstalling or clearing storage is not an upgrade procedure.
 
 1. Verify the phone can open the server. In Web **Devices → Bind new device**, issue a six-digit / QR code valid for ten minutes.
 2. Scan in the App or enter the service address and code. Scanning only prefills; review the server and explicitly confirm.
@@ -315,7 +330,7 @@ The official APK is **0.1.0 / versionCode 4, signed with a new release key**. A 
 | Shizuku | Install and start separately using the [official guide](https://shizuku.rikka.app/guide/setup/), then authorize in the App; basic SMS does not require it; check and restore it after reboot |
 | Cellular call audio | Android 13 / API 33+ with compatible device and audio paths; Shizuku authorization and online status alone do not establish calls |
 
-The App has **Status / Checks / Settings**, your device’s statistics and the latest 20 SMS / call previews. It adds no SMS composer or redial buttons. The native UI has minSdk 19; this does not imply call support on Android 4.4–12. Other devices need separate verification. The [nine current App screenshots](#app-gallery) redact SIM numbers; older binding / call / SMS examples are explicitly archived.
+The App has **Status / Checks / Settings**, your device’s statistics and the latest 20 SMS / call previews. It adds no SMS composer or redial buttons. The native UI has minSdk 19; this does not imply call support on Android 4.4–12. Other devices need separate verification. The [App gallery](#app-gallery) retains 13 code-4 images as v0.1.0 historical UI references. New code-5 QA or an explicit unchanged-UI comparison awaits the integration owner; old images are not new screenshots.
 
 | Admin area | Everyday use |
 | --- | --- |
@@ -350,10 +365,25 @@ Issue an eight-digit pairing code in **Platform channels** and send it privately
 
 Incoming SMS can be forwarded to the paired user; notifications and SMS commands have separate switches. [Login recovery](<docs/platform-login-recovery.md>) and [deployment templates](<deploy/README.md>) describe existing components. Reconcile historical ports, separate-Web instructions and capability notes with current code; these are not an all-feature installer for the standalone release.
 
+### Health and QQ recovery
+
+A live process, ready Core, connected adapter, reported-online account and upstream acceptance of one message are different facts. The top bar, dashboard and channels share the same `businessHealth` projection, with consistent Graphite light / dark and four-language semantics. An enabled legacy QQ adapter without business evidence is **unknown / legacy (unverified)**, never business-green.
+
+| Endpoint | Purpose | Does not establish |
+| --- | --- | --- |
+| `GET /api/health` | Legacy DB / IPC compatibility; `X-SIP2IM-Health-Scope: legacy-db-ipc` | Not an all-business health or monitoring signal |
+| `GET /livez` | Process response / shutdown state | Database or QQ availability |
+| `GET /readyz` | Core DB, exclusive ownership and shutdown admission; `200` when ready, otherwise `503` | An optional-platform failure is not a reason to restart Core |
+| Admin-authenticated `GET /api/business-health` and `GET /api/channels` | The former aggregates channels; the latter returns each channel’s `businessHealth`; one projection, `no-store` | HTTP `200` confirms readback, not business success or delivery |
+
+QQ **w21 / kernel -10003** means upstream authentication rejected that send and reauthentication is required; it does not establish blocking, unfriending or a specific ticket cause. Confirmed `reauth_required` is durably latched and blocks new outbound actions for that account. Restart, IPC reconnect, ordinary online, a login / start ACK or alert acknowledgement cannot clear it. Only **fresh public-QR authentication completion**, matched to the current account, connection and recovery operation, permits “authenticated, business unverified”; cached online alone keeps the block. No periodic real-message probe is introduced.
+
+The original received-SMS record shows separate QQ / Telegram outcomes: unobserved, suppressed, rejected, unknown or upstream accepted (delivery unconfirmed). Legacy `NULL` means unobserved, not pending. A new intent permits at most one handoff with `noRetry`; upgrade, recovery and login never resend old SMS. **This repository fix does not mean the real QQ account has recovered**; live account recovery is a separately authorized operation. See [implementation and acceptance boundaries](<docs/RELEASE-0.1.1.md>).
+
 ### Upgrade, recovery and troubleshooting
 
 1. Stop Core and relevant adapters and wait for exit. Back up PostgreSQL with `pg_dump` plus all private data, configuration, platform sessions, recordings and any custom paths outside the data directory.
-2. Verify the new artifact, run `--version` / `--self-test`, and start with the **original absolute data directory**. Pending migrations run automatically; keep one Core per database.
+2. Verify the 0.1.1 artifact, run `--version` / `--self-test`, and use the **original absolute data directory**. Upgrade Core + Web before the QQ adapter; 0037 current health and 0038 original-SMS projections bring the total to **38 migrations**. Keep one Core per database; never backfill or resend old SMS.
 3. Read back records, device identities and configuration before restarting optional components. After migration, rollback requires a matching database-and-files backup, not just the previous binary. Uninstall retains data by default.
 
 | Problem | Next check |
@@ -372,9 +402,20 @@ SMS and calls use real SIMs and may incur charges; use targets you are authorize
 
 ## 完整截图 / Screenshots
 
-后台 **49 张当前截图**来自合成演示；App **13 张当前界面截图**来自本次同源码、同发布证书的独立 QA 包（versionCode 4）在原生真机上的安装，业务记录由本机合成后端提供，不替换现有网关、不读取真实短信。图中账号、在线状态与统计不是新安装的默认值，也不是全部链路的验收证据。点击缩略图打开原图。
+下方 0.1.1 专区新增 **8 个独立健康画面**，由原生 headless Edge 采集合成演示；顶栏 / 渠道 / 仪表盘显示 IPC 在线但 w21 业务阻断，短信详情区分拒绝与未观测。已逐图核对，见[本版验收](<docs/RELEASE-0.1.1.md>)。其余后台 **49 张**、App **13 张 code 4** 及安装图保留 **v0.1.0 历史 UI 参考**；不冒充 code 5 新 QA，不证明生产恢复。
 
-The **49 current Admin screenshots** use synthetic demo data; the **13 current App screenshots** were captured from the isolated QA package built from the same source and signed with this release certificate (versionCode 4), installed on a physical device. Records come from a local synthetic backend; the existing gateway and real messages were not touched. Accounts, states and counts are illustrative, not installation defaults or acceptance of every flow. Select a thumbnail for the full image.
+The v0.1.1 section adds **eight distinct health views**, captured in native headless Edge with synthetic demo data and read visually. Header / channels / dashboard distinguish online IPC from a w21 business block; SMS details distinguish rejection from unobserved. See [acceptance](<docs/RELEASE-0.1.1.md>). The other **49 Admin, 13 code-4 App and setup images remain v0.1.0 historical UI**, not new code-5 QA or production recovery.
+
+### 0.1.1 健康界面 / Health UI — 合成演示 / Synthetic demo
+
+以下 8 图已实际产出并逐图读回，另有两张 mobile 别名，不重复计数；均为合成场景，不含真实业务。手机两张是**浅色渠道 / 深色仪表盘两个不同页面**，不是同页主题对照。Eight distinct captures exist and were reviewed; two mobile aliases are not extra views. Mobile shows **light Channels / dark Dashboard**, not a same-page theme pair.
+
+| 页面 / View | 浅色 / Light | 深色 / Dark |
+| --- | --- | --- |
+| 渠道 / Channels | <a href="docs/media/health-0.1.1/light-channels.png"><img src="docs/media/health-0.1.1/light-channels.png" width="360" alt="Synthetic light channels health"></a> | <a href="docs/media/health-0.1.1/dark-channels.png"><img src="docs/media/health-0.1.1/dark-channels.png" width="360" alt="Synthetic dark channels health"></a> |
+| 仪表盘 / Dashboard | <a href="docs/media/health-0.1.1/light-dashboard.png"><img src="docs/media/health-0.1.1/light-dashboard.png" width="360" alt="Synthetic light dashboard health"></a> | <a href="docs/media/health-0.1.1/dark-dashboard.png"><img src="docs/media/health-0.1.1/dark-dashboard.png" width="360" alt="Synthetic dark dashboard health"></a> |
+| 短信详情 / SMS thread | <a href="docs/media/health-0.1.1/light-sms-thread.png"><img src="docs/media/health-0.1.1/light-sms-thread.png" width="360" alt="Synthetic light sms-thread health"></a> | <a href="docs/media/health-0.1.1/dark-sms-thread.png"><img src="docs/media/health-0.1.1/dark-sms-thread.png" width="360" alt="Synthetic dark sms-thread health"></a> |
+| 手机浏览器 / Mobile Web | <a href="docs/media/health-0.1.1/light-mobile.png"><img src="docs/media/health-0.1.1/light-mobile.png" width="180" alt="Synthetic light mobile Channels"></a> | <a href="docs/media/health-0.1.1/dark-mobile.png"><img src="docs/media/health-0.1.1/dark-mobile.png" width="180" alt="Synthetic dark mobile Dashboard"></a> |
 
 <a id="setup-gallery"></a>
 
@@ -429,7 +470,9 @@ The **49 current Admin screenshots** use synthetic demo data; the **13 current A
 
 <a id="app-gallery"></a>
 
-### Android · 正式签名 QA 真机 / Release-signed QA on a physical device
+### Android · v0.1.0 / code 4 历史 QA / Historical physical-device QA
+
+Android 0.1.1 / code 5 只更新版本元数据。以下旧 13 图仅供同 UI 参考；新 QA 或同 UI 的明确复核说明仍待[本版验收](<docs/RELEASE-0.1.1.md>)回填。Android code 5 changes version metadata only; the 13 images below remain historical UI references pending new QA or an explicit unchanged-UI review.
 
 | 状态 · 浅色 / Light status | 状态 · 深色 / Dark status | English · dark |
 | --- | --- | --- |
@@ -589,6 +632,9 @@ gradle --offline -p android :app:assembleDebug :app:testDebugUnitTest
 
 真实短信、拨号、账号登录和部署按授权执行，合成测试不能替代真机验收。`assembleDebug` 不生成正式签名 APK。Native tests do not authorize real calls, SMS, account login or deployment; `assembleDebug` does not produce the release-signed APK. 当前证据与限制见[发布检查单](<docs/RELEASE-CHECKLIST.md>)，自包含构建见[发布工具说明](<tools/release/README.md>)。
 
+<a id="quick-demo"></a>
+<a id="快速演示"></a>
+
 <details><summary>仅看界面的合成演示 / UI-only synthetic demo</summary>
 
 Web 构建后运行 `node tools/demo/server.mjs`，打开 [127.0.0.1:41730](http://127.0.0.1:41730/)，演示账号 `demo / demo`。全部数据在内存，重启复原，不连接真实手机或数据库。After building Web, start the demo, open that local URL and sign in with `demo / demo`. Data is synthetic and in memory, not a live gateway. 详见 / See [Demo](<tools/demo/README.md>)。
@@ -606,10 +652,10 @@ Web 构建后运行 `node tools/demo/server.mjs`，打开 [127.0.0.1:41730](http
 | 安装、PostgreSQL、恢复 / Installation, PostgreSQL, recovery | [INSTALL](<docs/INSTALL.md>) · [QUICKSTART](<docs/QUICKSTART.md>) |
 | 使用与可选平台 / Operations and optional platforms | [使用手册 / Usage](<docs/USAGE.md>) · [登录恢复 / Login recovery](<docs/platform-login-recovery.md>) · [部署模板 / Deployment](<deploy/README.md>) |
 | 当前代码与边界 / Current implementation and limits | [Implementation](<docs/IMPLEMENTATION.md>) · [SIP / SMPP](<docs/20261201SIP-SMPP接口接入适配方案.md>) |
-| 开发与发布 / Development and release | [AGENTS](<AGENTS.md>) · [Contributing](<CONTRIBUTING.md>) · [Changelog](<CHANGELOG.md>) · [Release checklist](<docs/RELEASE-CHECKLIST.md>) · [Release tools](<tools/release/README.md>) |
+| 开发与发布 / Development and release | [AGENTS](<AGENTS.md>) · [Contributing](<CONTRIBUTING.md>) · [Changelog](<CHANGELOG.md>) · [Release checklist](<docs/RELEASE-CHECKLIST.md>) · [0.1.1 acceptance](<docs/RELEASE-0.1.1.md>) · [0.1.1 release notes](<docs/RELEASE-NOTES-0.1.1.md>) · [Release tools](<tools/release/README.md>) |
 | 界面与素材 / UI and media | [Graphite](<docs/design/20261201-Graphite设计规范.md>) · [App UI record](<docs/design/20261202-App方案2交付验收.md>) · [Brand](<docs/media/brand/README.md>) |
 
-历史开发、部署和 App debug 验收文档记录各自当时的版本；首次正式安装以本 README、安装指南及 v0.1.0 资产为准。Historical development, deployment and debug-App reports describe their own versions; use this README, Installation and v0.1.0 assets for a new release installation.
+历史开发、部署和 App debug 验收文档记录各自当时的版本；首次正式安装以本 README、安装指南及 v0.1.1 资产为准。Historical development, deployment and debug-App reports describe their own versions; use this README, Installation and v0.1.1 assets for a new release installation.
 
 ## 许可 / Licenses
 

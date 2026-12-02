@@ -39,6 +39,7 @@ afterEach(() => {
 
 it.each([true, false])('uses the real console logout path, clears credentials and closes realtime (confirmed=%s)', async confirmed => {
   const fetchMock = vi.fn(async (url: string) => {
+    if (url === '/api/setup/status') return response({ data: { required: false, phase: 'complete', tokenRequired: false } });
     if (url === '/api/auth/logout') {
       if (confirmed) return response({ data: {} });
       throw new TypeError('synthetic transport failure');
@@ -48,8 +49,9 @@ it.each([true, false])('uses the real console logout path, clears credentials an
   });
   vi.stubGlobal('fetch', fetchMock);
   route();
-  await screen.findByText('Adapter reachable');
-  expect(screen.getByText('Adapter reachability not observed')).toBeInTheDocument();
+  await screen.findByRole('button', { name: 'Sign out of console' });
+  expect(screen.getAllByText('IPC not observed')).toHaveLength(2);
+  expect(screen.getAllByText('Business status not observed')).toHaveLength(2);
   useLoginSteps.getState().begin('telegram', { kind: 'start' });
   fireEvent.click(screen.getByRole('button', { name: 'Sign out of console' }));
   await screen.findByRole('heading', { name: 'Sign in' });
@@ -70,6 +72,7 @@ it('does not let a retired request clear or repopulate a replacement session', a
   let finishOld!: (response: Response) => void;
   let finishUnauthorized!: (response: Response) => void;
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/setup/status') return Promise.resolve(response({ data: { required: false, phase: 'complete', tokenRequired: false } }));
     if (url === '/api/health') return Promise.resolve(response({ data: {} }));
     if (url === '/api/auth/locale') return new Promise<Response>(resolve => { finishUnauthorized = resolve; });
     if (new Headers(init?.headers).get('Authorization') === 'Bearer synthetic-admin-token') return new Promise<Response>(resolve => { finishOld = resolve; });
@@ -134,7 +137,7 @@ it('does not revive an old realtime attempt when a batched session swap reuses t
 it('expires a mounted session without a navigation or a rejected API response', async () => {
   vi.useFakeTimers();
   useSession.getState().setSession(session('expiring', Date.now() + 100));
-  const fetchMock = vi.fn(async (url: string) => response({ data: url.startsWith('/api/devices') ? [] : {}, nextCursor: null }));
+  const fetchMock = vi.fn(async (url: string) => response({ data: url === '/api/setup/status' ? { required: false, phase: 'complete', tokenRequired: false } : url.startsWith('/api/devices') ? [] : {}, nextCursor: null }));
   vi.stubGlobal('fetch', fetchMock);
   route();
   await act(async () => { await vi.advanceTimersByTimeAsync(101); });

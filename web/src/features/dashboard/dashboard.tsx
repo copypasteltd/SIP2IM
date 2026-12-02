@@ -8,7 +8,8 @@ import { alertReadbackMs, alertsKey, readAlerts } from '../../api/alerts';
 import { accessApi } from '../access/api';
 import { Status } from '../../components/ui/status';
 import { Icon } from '../../components/ui/icon';
-import { statusSemantic, type StatusSemantic } from '../../lib/status-map';
+import { type StatusSemantic } from '../../lib/status-map';
+import { projectBusinessHealth, useBusinessChannels } from '../../api/business-health';
 import { useConnection } from '../../realtime/use-admin-socket';
 import { DashboardActivity } from './dashboard-activity';
 import { DashboardTrend } from './dashboard-trend';
@@ -35,7 +36,7 @@ export function Dashboard() {
       {stale && <div className="notice"><Status semantic="unk">{t('dashboardPage.stale')}</Status><span>{t('dashboardPage.staleHelp')}</span></div>}
       <AlertStrip open={stale ? undefined : data.alerts?.open}/>
       <Kpis data={data} stale={stale} fmt={fmt}/>
-      <div className="dash-row dash-row-main"><DashboardTrend/><Channels data={data} stale={stale}/></div>
+      <div className="dash-row dash-row-main"><DashboardTrend/><Channels stale={stale}/></div>
       <div className="dash-row dash-row-half"><RecentSms/><RecentCalls/></div>
       <div className="dash-row dash-row-half"><DashboardActivity stale={stale}/></div>
       <section className="panel card"><div className="card-header"><h2>{t('dashboardKpi.capacity')}</h2><Link to="/devices">{t('devices')} →</Link></div>
@@ -90,17 +91,18 @@ function AlertStrip({ open }: { open: number | undefined }) {
     <Link to="/alerts">{t('viewAlerts')}</Link></div>;
 }
 
-function Channels({ data, stale }: { data: DashboardData; stale: boolean }) {
+function Channels({ stale }: { stale: boolean }) {
   const { t } = useTranslation();
+  const channels = useBusinessChannels();
   const sessions = useQuery({ queryKey: ['access', 'sessions', 'dashboard'], queryFn: ({ signal }) => accessApi.sessions(signal), refetchInterval: 30_000 });
   const info = useQuery({ queryKey: ['access', 'info'], queryFn: ({ signal }) => accessApi.info(signal) });
   const list = Array.isArray(sessions.data) ? sessions.data : undefined;
   const rows: { name: string; semantic: StatusSemantic; state: string; meta: string }[] = ['qq', 'telegram'].map(platform => {
-    const c = Array.isArray(data.channels) ? data.channels.find(x => x.platform === platform) : undefined;
-    const known = !stale && !!c;
-    return { name: platform === 'qq' ? 'QQ' : 'Telegram', semantic: known ? statusSemantic('channel', c!.state) : 'unk',
-      state: known ? t('channelState.' + c!.state, { defaultValue: t('unknown') }) : t('unknown'),
-      meta: known ? [c!.isInbound ? t('incomingPlatform') : null, t('action.pairedUser') + ' ' + t(c!.paired ? 'dashboardPage.yes' : 'dashboardPage.no')].filter(Boolean).join(' · ') : '—' };
+    const c = channels.rows.find(row => row.platform === platform);
+    const projection = projectBusinessHealth(c, channels.stale);
+    return { name: platform === 'qq' ? 'QQ' : 'Telegram', semantic: projection.semantic,
+      state: t('businessHealth.state.' + projection.state),
+      meta: [t('businessHealth.transport.' + projection.transport), projection.reason !== 'NONE' ? t('businessHealth.reason.' + projection.reason) : null, projection.stale ? t('businessHealth.staleShort') : null].filter(Boolean).join(' · ') };
   });
   for (const p of ['sip', 'smpp'] as const) {
     const enabled = p === 'sip' ? info.data?.sipEnabled : info.data?.smppEnabled;

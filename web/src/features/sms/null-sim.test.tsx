@@ -20,6 +20,7 @@ function inbound(body:string, simId:string|null=null) {
   return {id:'msg',deviceId:'dev',simId,direction:'in',peer:'123',body,occurredAt:0,task:null};
 }
 function historyRead(url:string, simId:string|null) {
+  if(url === '/api/setup/status') return respond({required:false,phase:'complete',tokenRequired:false});
   if(url.startsWith('/api/sms/thread?')) return respond(summary(simId));
   if(url.startsWith('/api/sms/threads?')) return respond([summary(simId)]);
 }
@@ -33,7 +34,8 @@ it('reads a null SIM conversation without mixing SIMs or assuming a reply SIM',a
   render(<AppProviders><AppRouter/></AppProviders>);
   const message = (await screen.findByText('No SIM message')).closest('li');
   expect(message).toHaveClass('sms-message--in');
-  expect(message).toHaveTextContent('Telegram SMS forwarding: Send outcome unknown');
+  fireEvent.click(screen.getByText('Platform forwarding results'));
+  expect(message).toHaveTextContent('Forwarding not observed (not queued)');
   expect(screen.getAllByText(/Unknown SIM association/).length).toBeGreaterThan(0);
   const url = new URL(String(fetchMock.mock.calls.find(([u])=>String(u).startsWith('/api/sms?'))?.[0]),'http://localhost');
   expect(url.searchParams.get('simId')).toBe('null');
@@ -137,7 +139,8 @@ it.each(['revoked','retired'])('opens an old thread without paging the list; %s 
   const key=['dev','sim',peer].join(':');
   const at=1_700_000_000_000;
   const thread={...summary('sim'),key,peer,device:{id:'dev',name:'Historical fixture',revoked:kind==='revoked'},sim:{id:'sim',deviceId:'dev',slot:1,number:'+12025550101',retired:kind==='retired'}};
-  const requests=vi.fn(async(url:string, _options?:RequestInit)=>{
+  const requests=vi.fn(async(url:string, options?:RequestInit)=>{
+    expect(options?.method).toBe('GET');
     if(url.startsWith('/api/sms/threads?')) return respond([], 'unread-next-page');
     if(url.startsWith('/api/sms/thread?')) return respond(thread);
     if(url.startsWith('/api/sms?')) return respond([{...inbound('Long-retained message','sim'),peer,occurredAt:at,direction:'out',task:{state:'queued',updatedAt:at}}]);

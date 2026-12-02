@@ -4,35 +4,28 @@ import { performance } from 'node:perf_hooks';
 import { qrChallengeToPngBase64 } from './qr-challenge.mjs';
 
 export const MAX_LOGIN_TTL_MS = 5 * 60 * 1000;
+const state = (name, selfId = null, detail = null) => ({state:name,selfId,alias:null,detail});
 const validIdentity = s => typeof s === 'string' && s.length > 0 && s.length <= 256 && s.trim() === s && s !== '0' && !/[\u0000-\u001f\u007f]/.test(s);
-const state = (name, selfId = null, detail = null) => ({ state:name, selfId, alias:null, detail });
-
-/** "登录失败: [1,{...,"message":"…"}]" → "QQ 拒绝登录：…"; other non-empty errors except QR expiry are kept verbatim. */
+/** Fixed reasons only: public login errors may contain tokens, account data or URLs. */
 export function loginRefusal(error) {
   if (typeof error !== 'string' || !error.trim() || error.includes('二维码已过期')) return null;
-  let text = error.trim();
-  const json = text.indexOf('[');
-  if (text.startsWith('登录失败') && json >= 0) {
-    try {
-      const detail = JSON.parse(text.slice(json))[1] ?? {};
-      text = [detail.title, detail.message].filter(v => typeof v === 'string' && v).join(' ') +
-        (Number.isInteger(detail.serverErrorCode) ? '（错误码 ' + detail.serverErrorCode + '）' : '');
-    } catch { /* keep the raw text */ }
-  }
-  return ('QQ 拒绝登录：' + text).replace(/\s+/g, ' ').slice(0, 280);
+  return 'QQ_LOGIN_REFUSED';
 }
 
 export class NapCatLoginController {
   #client; #encode; #identity; #publish; #current; #now; #setTimer; #clearTimer; #ttlMs;
   #attempt = null; #serial = 0; #polling = false;
+  #requireFresh; #expectedAccount; #onLoggedOut; #onAuthenticated;
   constructor({ client, identityProvider, publish, isCurrent, ttlMs, encodeQr = qrChallengeToPngBase64,
+    requireFreshAuthentication = true, expectedAccountId = null, onLoggedOut = () => {}, onAuthenticated = () => true,
     now = () => performance.now(), setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
     if (!client || typeof client.getQRCode !== 'function' || typeof client.getLoginStatus !== 'function' ||
         typeof identityProvider !== 'function' || typeof publish !== 'function' || typeof isCurrent !== 'function' ||
-        typeof encodeQr !== 'function' || typeof now !== 'function' || typeof setTimer !== 'function' || typeof clearTimer !== 'function') throw new TypeError('invalid dependency');
+        typeof encodeQr !== 'function' || typeof onLoggedOut !== 'function' || typeof onAuthenticated !== 'function' || typeof requireFreshAuthentication !== 'boolean' || typeof now !== 'function' || typeof setTimer !== 'function' || typeof clearTimer !== 'function') throw new TypeError('invalid dependency');
     if (!Number.isSafeInteger(ttlMs) || ttlMs < 1 || ttlMs > MAX_LOGIN_TTL_MS) throw new TypeError('invalid ttlMs');
     this.#client = client; this.#identity = identityProvider; this.#publish = publish; this.#current = isCurrent;
     this.#encode = encodeQr; this.#ttlMs = ttlMs; this.#now = now; this.#setTimer = setTimer; this.#clearTimer = clearTimer;
+    this.#requireFresh = requireFreshAuthentication; this.#expectedAccount = expectedAccountId; this.#onLoggedOut = onLoggedOut; this.#onAuthenticated = onAuthenticated;
   }
   #live(a) { return this.#attempt === a && this.#current(); }
   #emit(a, type, payload) { if (this.#live(a)) this.#publish(type, payload); }
@@ -58,7 +51,7 @@ export class NapCatLoginController {
     if (!this.#current()) return false;
     if (this.#attempt) this.#end(this.#attempt, 'error');
     if (!this.#current()) return false;
-    const a = { id:++this.#serial, deadline:this.#now() + this.#ttlMs, timer:undefined };
+    const a = { id:++this.#serial, deadline:this.#now() + this.#ttlMs, timer:undefined, fresh:false, prepared:false, loggedOut:false, hinted:false };
     this.#attempt = a; this.#polling = false;
     this.#emit(a, 'account.state', state('login_pending'));
     if (!this.#valid(a)) return false;
@@ -74,10 +67,13 @@ export class NapCatLoginController {
         try { fresh = (await this.#client.refreshQRCode()).qrcode; } catch { fresh = ''; }
         if (!this.#valid(a)) return;
       }
+      if (this.#requireFresh && !fresh) { this.#end(a, 'error', 'RECOVERY_UNCONFIRMED'); return; }
+      a.fresh = !!fresh;
       const qr = fresh ? { qrcode: fresh } : await this.#client.getQRCode();
       if (!this.#valid(a)) return;
       const png = await this.#encode(qr.qrcode);
       if (!this.#valid(a)) return;
+      a.prepared = true;
       this.#emit(a, 'login.step', { step:'qr', qrPngBase64:png, hint:null });
     } catch { if (this.#valid(a)) this.#end(a, 'error'); }
   }
@@ -87,14 +83,24 @@ export class NapCatLoginController {
     if (!a || !this.#valid(a) || this.#polling) return false;
     this.#polling = true;
     try {
+      if (!a.prepared) return false;
       const observation = await this.#client.getLoginStatus();
       if (!this.#valid(a)) return false;
-      // QQ refused this login (e.g. risk control): end the attempt and show QQ's own message.
+      // Public refusal text is untrusted: end with a fixed safe reason.
       const refusal = loginRefusal(observation.loginError);
       if (refusal && observation.isLogin !== true) { this.#end(a, 'logged_out', refusal); return false; }
+      // false/false is an ambiguous WebUI observation, not proof of a logged-out edge.
+      if (a.fresh && observation.state === 'offline' && observation.isLogin === false && observation.isOffline === true && !a.loggedOut) {
+        a.loggedOut = true; await this.#onLoggedOut(); if (!this.#valid(a)) return false;
+      }
       if (observation.state !== 'online' || observation.isLogin !== true || observation.isOffline !== false) return false;
+      if (this.#requireFresh && (!a.fresh || !a.loggedOut)) {
+        if (!a.hinted) { a.hinted=true;this.#emit(a,'login.step',{step:'qr',qrPngBase64:null,hint:'RECOVERY_UNCONFIRMED'}); }
+        return false;
+      }
       const selfId = await this.#identity();
-      if (!this.#valid(a) || !validIdentity(selfId)) return false;
+      if (!this.#valid(a) || !validIdentity(selfId) || (this.#expectedAccount && selfId !== this.#expectedAccount)) return false;
+      if (!(await this.#onAuthenticated(selfId)) || !this.#valid(a)) return false;
       this.#clearTimer(a.timer); this.#attempt = null;
       if (!this.#current()) return false;
       this.#publish('account.state', state('logged_in', selfId));
@@ -102,6 +108,7 @@ export class NapCatLoginController {
     } catch { if (this.#valid(a)) this.#end(a, 'error'); return false; }
     finally { if (this.#attempt === a) this.#polling = false; }
   }
+  get active() { return this.#attempt !== null; }
   // Local invalidation only; no external logout is attempted.
   cancel() { if (this.#attempt) this.#end(this.#attempt, 'error'); }
 }

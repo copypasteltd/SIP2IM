@@ -110,7 +110,7 @@ test('real QQ client enforces shared IPC payload boundaries', async () => {
     const message = { ...incoming.get(type), payload };
     const { socket, writes } = memorySocket();
     const calls = [];
-    const client = new Client('unused', async (...args) => { calls.push(args); return [true, null]; });
+    const client = new Client('unused', async (type, payload) => { calls.push([type,payload]); return [true, null]; });
     client.socket = socket;
     await client.receive(message);
     if (type === 'ack') {
@@ -270,7 +270,7 @@ test('real QQ stream enforces the shared timestamp range before dispatch', async
 
 test('real QQ stream accepts shared audio frames without dispatching them as commands', async () => {
   const calls = [];
-  await withIngress(async (...args) => { calls.push(args); return [true, null]; }, async (socket, writes) => {
+  await withIngress(async (type, payload) => { calls.push([type,payload]); return [true, null]; }, async (socket, writes) => {
     socket.emit('data', fromHex(ipcFrames.audio.wireHex));
     await flush();
     assert.equal(socket.destroyed, false);
@@ -286,7 +286,7 @@ test('real QQ stream rejects shared malformed frames and malformed UTF-8', async
   };
   for (const [name, hex] of Object.entries(cases)) {
     const calls = [];
-    await withIngress(async (...args) => { calls.push(args); return [true, null]; }, async (socket, writes) => {
+    await withIngress(async (type, payload) => { calls.push([type,payload]); return [true, null]; }, async (socket, writes) => {
       socket.emit('data', fromHex(hex));
       await flush();
       assert.equal(socket.destroyed, true, name);

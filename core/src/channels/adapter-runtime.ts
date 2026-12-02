@@ -1,5 +1,7 @@
 import { AdapterIpcListener, type AdapterTransportSocket, type AdapterTransportHandlers } from '../adapters/ipc-listener.js';
-import { AdapterManager, UnsupportedAdapterEvent, type AdapterTextAttachment, type TelegramNotificationKind } from './adapter-manager.js';
+import { AdapterManager, AdapterAdmissionRejected, UnsupportedAdapterEvent, type AdapterTextAttachment, type AdapterQqTextAttachment, type TelegramNotificationKind } from './adapter-manager.js';
+import { sameBusinessScope, type BusinessHealthStore } from './business-health.js';
+import type { BusinessHealthObservation } from '@voipgw/protocol';
 import type { AlertEvent } from '../alerts/episodes.js';
 import type { MediaFrame } from '@voipgw/protocol';
 import type { ChannelAccountOptions, ChannelObservationOptions, ChannelWriteFence } from './repo.js';
@@ -22,6 +24,7 @@ export interface AdapterRuntimeOptions {
   adapters: Record<Platform, { enabled: boolean; socket: string }>;
   stopping?: AbortSignal;
   ownsDatabase?: Current;
+  businessHealth?: BusinessHealthStore;
   telegramText?: {
     accountId: string;
     accept(accountId: string, input: unknown, admit: () => void): Promise<boolean>;
@@ -67,9 +70,24 @@ export class AdapterRuntime {
   constructor(private readonly options: AdapterRuntimeOptions) {
     this.manager = new AdapterManager({
       telegramTextAccountId: options.telegramText?.accountId,
+      admitBusiness: (platform,scope,accountId) => {
+        if (this.isStopping() || !this.hasOwnership()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+        options.businessHealth?.admit(platform,scope,accountId);
+      },
+      onBusinessFailure:(platform,observation,generation)=>options.businessHealth?.noteFailure(platform,observation,{generation,isCurrent:()=>this.reportCurrent(platform,generation)}),
+      onBusinessResult: async (platform,result,lane,generation,isCurrent) => {
+        if (!this.reportCurrent(platform,generation) || !isCurrent()) return;
+        await options.businessHealth?.result(platform,result,lane,{generation,isCurrent:()=>this.reportCurrent(platform,generation) && isCurrent()});
+        if (isCurrent()) this.notifyChannel(platform,generation);
+      },
+      onRecoveryDispatch: async (platform,context,generation,isCurrent) => {
+        if (!this.reportCurrent(platform,generation) || !isCurrent()) throw staleReport;
+        await options.businessHealth?.beginRecovery(platform,context,{generation,isCurrent:()=>this.reportCurrent(platform,generation) && isCurrent()});
+      },
       onAttach: (platform, generation) => {
         if (this.isStopping() || !this.hasOwnership()) throw new Error('runtime unavailable');
         this.generations.set(platform, generation);
+        options.businessHealth?.attach(platform,generation);
         this.attached.add(platform);
         this.notifications.get(platform)?.latest.clear();
         this.startupLogin.set(platform, null);
@@ -103,8 +121,15 @@ export class AdapterRuntime {
           case 'account.state': {
             const initialLoginSupport = this.startupLogin.get(platform);
             if (initialLoginSupport === null) throw new Error('Missing startup capabilities');
-            const event = await options.repository.adapterState(platform, message.payload as State, {
+            const state=message.payload as State & {businessHealth?:BusinessHealthObservation};
+            if (options.businessHealth) {
+              const accepted=await options.businessHealth.observe(platform,state,{generation,isCurrent});
+              if (!accepted) throw staleReport;
+              requireCurrent();
+            }
+            const event = await options.repository.adapterState(platform, state, {
               isCurrent, ...(initialLoginSupport === undefined ? {} : { initialLoginSupport }),
+              ...(options.businessHealth ? {authenticationBlocked:options.businessHealth.current(platform)?.authLatched===true} : {}),
             });
             requireCurrent();
             this.startupLogin.delete(platform);
@@ -178,13 +203,20 @@ export class AdapterRuntime {
     const manager = this.manager;
     return {
       ready: () => !this.isStopping() && this.hasOwnership() && manager.voiceReady(platform),
-      call: (type: 'call.dial' | 'call.hangup', payload: unknown) => manager.call(platform, type, payload),
+      call: (type: 'call.dial' | 'call.hangup', payload: unknown) => {
+        if (this.isStopping() || !this.hasOwnership()) return Promise.reject(new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'));
+        return manager.call(platform,type,payload);
+      },
       sendAudio: (channel: number, frame: MediaFrame) => manager.sendAudio(platform, channel, frame),
     };
   }
 
   sendText(platform: Platform, userId: string, text: string) {
     if (this.isStopping() || !this.hasOwnership()) return Promise.reject(new Error('runtime unavailable'));
+    if (platform==='qq') {
+      const attachment=this.captureQqText();
+      return attachment ? attachment.send(userId,text,()=>{}) : Promise.reject(new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'));
+    }
     return this.manager.sendText(platform, userId, text);
   }
 
@@ -193,6 +225,27 @@ export class AdapterRuntime {
     return { reachability: this.manager.status(platform), account: this.manager.accountReadback(platform) };
   }
 
+  businessHealthCurrent(platform:Platform) { return this.options.businessHealth?.current(platform) ?? null; }
+  qqForwardIntentScope() {
+    const intent=this.manager.qqForwardIntentScope();
+    if (!intent) return null;
+    const health=this.businessHealthCurrent('qq');
+    const blockedReason: 'reauth_required'|'not_ready'|undefined = health?.authLatched ? 'reauth_required' :
+      health?.fenced || this.isStopping() || !this.hasOwnership() ? 'not_ready' : intent.blockedReason as 'reauth_required'|'not_ready'|undefined;
+    return Object.freeze({accountId:intent.accountId,authEpoch:intent.authEpoch,scope:intent.scope,...(blockedReason?{blockedReason}:{})});
+  }
+  captureQqText():AdapterQqTextAttachment|null {
+    if (this.isStopping() || !this.hasOwnership()) return null;
+    const generation=this.generations.get('qq');
+    const attachment=generation!==undefined && this.reportCurrent('qq',generation) ? this.manager.captureQqText(generation) : null;
+    if (!attachment) return null;
+    const isCurrent=()=>attachment.isCurrent() && this.reportCurrent('qq',generation!) &&
+      (!this.options.businessHealth || attachment.scope===null || sameBusinessScope(attachment.scope,this.businessHealthCurrent('qq')?.scope));
+    return Object.freeze({...attachment,isCurrent,send:async(user:string,text:string,admit:()=>void|Promise<void>)=>{
+      if (!isCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+      return attachment.send(user,text,async()=>{ await admit(); if (!isCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'); });
+    }});
+  }
   captureTelegramText(requireSms=false,notificationKind?:TelegramNotificationKind): AdapterTextAttachment | null {
     if (this.isStopping() || !this.hasOwnership()) return null;
     const generation=this.generations.get('telegram');
@@ -257,6 +310,8 @@ export class AdapterRuntime {
   }
   private async startListeners(): Promise<void> {
     if (this.isStopping() || !this.hasOwnership()) return;
+    await this.options.businessHealth?.init();
+    if (this.isStopping() || !this.hasOwnership()) throw staleReport;
     // Reconcile stale persisted status even when an adapter is disabled.
     const reconciliation = await Promise.allSettled((['qq', 'telegram'] as const).map(platform => Promise.resolve().then(() =>
       this.options.repository.adapterOffline(platform, {
@@ -296,6 +351,7 @@ export class AdapterRuntime {
     await this.manager.drainEvidence();
     const results = await Promise.allSettled([...this.queues.values()]);
     for (const result of results) if (result.status === 'rejected' && result.reason !== staleReport) this.shutdownQueueErrors.add(result.reason);
+    await this.options.businessHealth?.drain();
     await Promise.all([...this.notifications.values()].map(lane => lane.running));
     errors.push(...this.shutdownQueueErrors);
     this.stopped = true;

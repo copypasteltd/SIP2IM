@@ -1,4 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "apkVersionCode": 5,
   "apkCertificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
 }

@@ -101,14 +101,20 @@ export function seedDemo(at) {
   });
 
   return {
-    devices, messages, calls,
+    devices, messages:messages.map((message,index)=>({...message,forwarding:{qq:message.direction==='in'?{schemaVersion:1,state:index===0?'rejected':index===1?'suppressed':'unknown',reason:index===0?'auth_failed':index===1?'reauth_required':'transport_unknown',stage:'settled',settledAt:new Date(message.occurredAt).toISOString(),noRetry:true}:null,telegram:null}})), calls,
     channels: [
-      { platform: 'qq', alias: 'Desk adapter · 桌面适配器', state: 'offline', pairedUser: { displayName: 'Demo operator · 演示操作员' } },
+      { platform: 'qq', alias: 'Desk adapter · 桌面适配器', state: 'logged_in', pairedUser: { displayName: 'Demo operator · 演示操作员' } },
       { platform: 'telegram', alias: 'Demo Telegram', state: 'logged_out', pairedUser: null },
     ].map(channel => {
       const text = channel.platform === 'telegram' ? 'disabled' : 'unsupported';
       return {
         ...channel, voiceVerified: false,
+        businessHealth: {schemaVersion:1,adapter:{transport:channel.platform==='qq'?'connected':'disabled'},
+          account:{reportedState:channel.platform==='qq'?'reported_online':'unknown',authentication:channel.platform==='qq'?'reauth_required':'unknown'},
+          smsForwarding:{state:channel.platform==='qq'?'blocked':'disabled',reason:channel.platform==='qq'?'QQ_AUTH_REQUIRED':'POLICY_DISABLED'},
+          smsCommands:{state:channel.platform==='qq'?'blocked':'disabled',reason:channel.platform==='qq'?'QQ_AUTH_REQUIRED':'POLICY_DISABLED'},
+          evidence:{source:channel.platform==='qq'?'kernel_response':'none',observedAt:channel.platform==='qq'?at:null,receivedAt:channel.platform==='qq'?at:null,expiresAt:channel.platform==='qq'?at+24*60*minute:null,stale:channel.platform!=='qq',reason:channel.platform==='qq'?'QQ_AUTH_REQUIRED':'POLICY_DISABLED',...(channel.platform==='qq'?{kernelResult:-10003}:{})},
+          delivery:'unobserved',recommendedAction:channel.platform==='qq'?'reauthenticate':'none'},
         capabilities: { login: false, sendMessage: false, receiveMessage: false, dial: false, receiveAudio: false, sendAudio: false, maxConcurrentCalls: 0 },
         featureReadback: { adapterReachability: 'unknown', accountLogin: 'unsupported', pairing: text, pairingIssue: text,
           smsCommands: text, smsForwarding: text, alertPush: text, voice: 'disabled_unverified' },

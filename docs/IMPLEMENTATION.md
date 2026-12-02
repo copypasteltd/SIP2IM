@@ -4,7 +4,39 @@
 
 ## 简体中文
 
-### 0.1.0 首次安装与成品发行
+### 0.1.1 业务健康闭环（集成待验）
+
+本节记录 0.1.1 修复边界；实际 Node 22.23.5、两项真实 PG、最终原生二进制各 54 检查及同 Linux 二进制 38 合成业务检查已回填[本版验收](<RELEASE-0.1.1.md>)，Web 最终 49 files / 339 cases 全通过，exit 0，类型与四语检查通过；APK、归档与发布仍待收口。原[健康评估](<design/20261202-业务健康检查评估与更新方案.md>)是修复前评估 / 建议，不应把其中候选字段或旧测试数字当作当前验收；当前管理字段名是 `businessHealth`，不是候选 `healthV1`。v0.1.0 的[发行验收](<RELEASE-0.1.0.md>)与资产保留历史，不覆盖。
+
+#### 分层 API 与共同投影
+
+| 接口 | 当前边界 |
+| --- | --- |
+| `GET /api/health` | 保留 `ok/db/adapters` 兼容格式；`ok` 反映 DB，adapter online 仅反映 IPC；`X-SIP2IM-Health-Scope: legacy-db-ipc`，不能用于平台业务总绿或业务监控 |
+| `GET /livez` | 进程可响应且未停止；只含 `ok/scope:process`，不读账号详情 |
+| `GET /readyz` | Core DB 可读、持有独占 ownership 且未停止接纳；就绪 `200`，否则 `503`；可选平台不可用不改变此语义 |
+| `GET /api/channels` | 管理员鉴权前后复核、`no-store`；每渠道返回 `businessHealth.schemaVersion=1` |
+| `GET /api/business-health` | 相同鉴权和缓存边界，`data.schemaVersion=1`，汇集相同 `listChannels()` 的渠道，不另算一套全绿 |
+
+实现见[HTTP 路由](<../core/src/http/server.ts>)、[Core 依赖接线](<../core/src/main.ts>)、[渠道读回](<../core/src/channels/feature-readback.ts>)及[共同业务投影](<../core/src/channels/business-health.ts>)。业务投影区分 adapter.transport、account.reportedState / authentication、smsForwarding / smsCommands、证据来源与时间、stale、固定 `delivery:unobserved` 和 recommendedAction。未启用是 disabled，旧 QQ 无业务证据是 unknown / LEGACY_UNVERIFIED；原 `featureReadback.local_ready` 仅兼容本地前提，不能提升业务健康。HTTP `200`、IPC ACK、reported_online、配对或开关均不是送达 / 通话证明。通用文本近期受理不能冒充 SMS lane 的已验证运行。
+
+Web 顶栏、全局提示、仪表盘及渠道卡共享[同一读回与语义投影](<../web/src/api/business-health.ts>)；强认证失败在读回断线 / 过期后保留并同时标记陈旧，不借刷新失败隐藏。会话 / 连接代次隔离迟到响应；四语言、Graphite 明暗 / 移动端保持同义。UI 是读回，不是 handoff 授权来源。
+
+#### w21、持久阻断与可信恢复
+
+QQ 规范化结果只保留有界安全字段，分开 errorClass、stage 与 dispatch；仅匹配有界 EventRet 信封的 `kernelResult=-10003` 与 w21 认证语义才是 `QQ_AUTH_REQUIRED`。HTTP `401/403` 归本地 API 凭据问题，未知 retcode、网络 / 截断 / 协议异常保持 unknown，不能靠任意字符串 w21 猜认证失败。[错误规范化](<../adapters/qq/src/business-result.mjs>) · [NapCat 后端](<../adapters/qq/src/napcat-backend.mjs>)
+
+0037 在原 channel 每平台一行保存固定当前健康：账号作用域、认证代次 / revision、确认的 auth latch、有界证据及一个恢复操作，不追加健康日志。确认认证失败立即围住新外发，并以所有权、原连接 / 账号 / authEpoch 和 compare-and-set 持久更新。旧成功、普通 online、IPC / Core / adapter 重启、禁用再启用、TTL、登录 / 启动 ACK 及确认告警都不能清除同账号的已确认阻断；提交 / 释放不明继续围住 handoff，不承诺未确认写入已经持久化。[健康存储](<../core/src/channels/business-health.ts>) · [迁移 0037](<../core/migrations/0037_channel_business_health.sql>)
+
+恢复必须由明确操作发起，绑定原 operationId、当前实例 / 连接、相同账号、认证 revision 和期限。公开新鲜 QR 流程须观察未登录 → 已登录，且新 authEpoch 与原恢复匹配、无较新失败，才可退役旧 latch 并进入 needs_revalidation；二维码生成、cached online 与 account.login ACK 仅是流程启动。旧 socket 或旧操作结果不得搭乘新连接。之后只可用将来的正常业务匹配受理增加近期证据；无定期真实消息探测、不自动登录 / 强退、不私有客户端注入、不补发旧消息。[连接围栏](<../adapters/qq/src/main.mjs>) · [QR 流程](<../adapters/qq/src/napcat-login.mjs>) · [Core 结果关联](<../core/src/channels/adapter-manager.ts>)
+
+#### 原短信结果与不补发
+
+0038 在原 `sms_message` 收信行新增 `qq_forward_result`、`telegram_forward_result` 两个固定可选 JSON 投影，不新增投递历史 / 消息副本 / attempt 数组。**旧 NULL = not_observed，不是 pending**；迁移不回填意图、不扫描旧短信补发。只有新收信事务按当时明确策略准备意图，设备事件 ACK 不等待平台发送。handoff 前复核原账号、配对、policy、设备和所有权，确认单向 handoff 标记提交后最多执行一次；不跨远端 ACK 持数据库锁。未知与旧通用 NACK 不假称未发送，所有结果 `noRetry:true`。[迁移 0038](<../core/migrations/0038_sms_forward_results.sql>) · [固定投影](<../core/src/channels/sms-forward-results.ts>) · [QQ 路径](<../core/src/channels/qq-text.ts>)
+
+QQ 启动只收口已有 prepared / handoff：前者跳过，后者未知，不继续 / 重排；Telegram 将既有路径的单次结果投到原行，不为旧 NULL 发现 / 补建通知。UI 分开 QQ / TG 的未观测、跳过、明确拒绝、未知与上游受理（送达未确认）。健康改善不使旧 rejected / unknown / suppressed 变成待发。本轮仅仓库修复，**不表示真实 QQ 账号或生产服务已恢复**；账号恢复是另行授权运维，测试和截图只用合成数据。
+
+### 0.1.0 首次安装与成品发行（历史基础）
 
 当前简化启动入口为 [serve](../core/src/serve.ts) → [launch](../core/src/launch.ts)，正常运行保留原 main；无配置时仅启动安全安装服务，不启动业务调度或平台桥接。安装完成以文件锁、尝试 ID、数据库所有权和管理员事务核对，失败不盲重试；正常配置故障不重开初始化。内嵌 Web 与迁移的成品见 [发行验收](RELEASE-0.1.0.md)，首次启动、配置、升级与外置依赖见 [安装指南](INSTALL.md)。
 
@@ -22,7 +54,7 @@
 | Android `app` 和 `protocol` | SQLite 保存绑定、命令、短信任务和事件。前台服务通过 `/ws/device` 发送状态、心跳和事件。 [绑定与 outbox](../android/app/src/main/kotlin/io/voipgw/gateway/core/Outbox.kt) |
 | Core | Fastify 管理与设备 API、WebSocket、PostgreSQL 持久化、设备与短信调度、通话协调、适配器 IPC。`/ws/admin` 推送更新信号。 [启动入口](../core/src/main.ts) |
 | Web | React 管理后台，含仪表盘、设备、短信、通话、通道、设置和操作记录。UI 以 API 读回为准。 [后台路由](../web/src/app/router.tsx) |
-| QQ / Telegram | 适配器通过本地 IPC 连接 Core。QQ 提供入口和测试替身，Telegram 提供可选文本后端。Core 当前开放账号控制，平台消息和语音保持禁用。 [QQ](../adapters/qq/README.md) · [Telegram](../adapters/telegram/README.md) · [Core 能力边界](../core/src/channels/adapter-runtime.ts) |
+| QQ / Telegram | 适配器通过本地 IPC 连接 Core。QQ / Telegram 提供可选独立账号、文本与语音路径，默认关闭；当前资格与证据以本页 0.1.1 节和源码为准，旧 Foundation 的禁用描述保留历史。 [QQ](../adapters/qq/README.md) · [Telegram](../adapters/telegram/README.md) · [Core 能力边界](../core/src/channels/adapter-runtime.ts) |
 | 共享协议与工具 | TypeScript 与 Kotlin 协议模块、共享测试夹具、合成设备工具。运行中的设备模拟器是协议测试客户端，无需 Android 模拟器。 [TS 协议](../packages/protocol/package.json) [Kotlin 构建](../android/build.gradle.kts) [设备模拟器](../tools/device-simulator/README.md) |
 
 ### v2 绑定与设备所有权
@@ -150,7 +182,7 @@ Telegram 文本配对默认关闭。只有私有配置明确启用适配器和 `
 
 答复含请求编号，不回显正文或电话号码。后台指令列表读回原 SMS 任务状态；三语反馈从持久任务状态生成，不把设备 ACK 当作已发送，不把已发送当作已送达。仅在当前配对下发答复，未知不重发。 [指令事务](../core/src/channels/telegram-sms-command.ts) · [发送授权](../core/src/sms/telegram-command-authority.ts) · [答复队列](../core/src/channels/telegram-sms-feedback.ts)
 
-管理员可分页只读既有配对历史，生产路由在返回前重新核对同一管理员会话。游标保留数据库时间精度，不能跨平台复用；页面区分撤销与未撤销。该路径不签发、兑换或改变配对，不开放平台消息。 [配对历史路由](../core/src/channels/routes.ts) · [后台](../web/src/features/channels/pairing-history.tsx)
+管理员可分页只读既有配对历史，生产路由在返回前重新核对同一管理员会话。游标保留数据库时间精度，不能跨平台复用；页面区分撤销与未撤销。该路径不签发、兑换或改变配对，不开放平台消息。 [配对历史路由](../core/src/channels/routes.ts) · 历史后台路径 `web/src/features/channels/pairing-history.tsx`（已移除）
 
 - 当前 IPC 连接依次处理 `adapter.hello`、`capabilities`、`account.state`。初始能力仅暂存在 Core；首条账号状态与有效登录能力、既有登录观察标记及适用的渠道告警在同一行锁事务中写入，确认提交后才给最终状态正向 ACK。持久渠道能力仍只保留有效登录位；可选文本配对另行绑定当前 IPC 和固定的 Telegram 账号。通用收发、语音及并发通话仍关闭。启动、替换和断开仍按原规则区分重置与已观测掉线。Core 的 IPC 就绪不代表已登录或账号身份已验证。[渠道存储](../core/src/channels/repo.ts) · [连接管理](../core/src/channels/adapter-manager.ts)
 - 写入复核进程所有权和当前连接，提交命令发出前再检查一次。检查不能撤销已经发出的数据库提交；结果不明或清理失败仍作为失败或未知交由原有逻辑处理，不自动重发账号控制请求。
@@ -170,19 +202,51 @@ Telegram 文本配对默认关闭。只有私有配置明确启用适配器和 `
 | `retain` | 持久化隔离记录、关联事件标记和告警。 | 无正向事件 ACK，继续保有原始事件。 |
 | `acknowledge` | 托管相关证据完整且提交确认后，可正向确认该隔离事件及其精确重放。 | 匹配 ACK 可推进队头。数据仍在隔离区。 |
 
-`retain` / `acknowledge` 需要配置现有 `VOIPGW_SMS_CUSTODY_ADMIN_ID`，启动时检查主库、数据库持久化配置、迁移、表和权限。托管事务显式请求同步提交。托管运维接口配置管理员 ID 后启用。仅指定管理员可用 `GET /api/admin/sms-quarantine` 读取元数据，或用 `GET /api/admin/sms-quarantine/:id/export` 审计并导出单条记录。完整性错误保留待核对状态。消息、识别符和导出文件需要受控存储。 [入站短信](../core/src/devices/inbound-sms.ts) [托管写入](../core/src/db/sms-quarantine-custody.ts) [托管访问](../core/src/http/sms-quarantine-inventory.ts)
+`retain` / `acknowledge` 需要配置现有 `VOIPGW_SMS_CUSTODY_ADMIN_ID`，启动时检查主库、数据库持久化配置、迁移、表和权限。托管事务显式请求同步提交。托管运维接口配置管理员 ID 后启用。仅指定管理员可用 `GET /api/admin/sms-quarantine` 读取元数据，或用 `GET /api/admin/sms-quarantine/:id/export` 审计并导出单条记录。完整性错误保留待核对状态。消息、识别符和导出文件需要受控存储。 [入站短信](../core/src/devices/inbound-sms.ts) 历史托管路径 `core/src/db/sms-quarantine-custody.ts` / `core/src/http/sms-quarantine-inventory.ts`（已移除）
 
 ### 迁移和运行拓扑
 
 - Core 启动先通过一条独立、直连 PostgreSQL 会话获取独占 advisory lock，然后运行迁移和协调，最后监听。每个数据库运行一个 Core。不使用事务池代理、多副本 Core 或自动故障接管。锁丢失会启动停止流程。换进程前核对源进程与数据库会话已停止，尤其在失败退出或提交不明确时。 [所有权](../core/src/db/ownership.ts) [启动入口](../core/src/main.ts)
-- SQL 文档和脚本使用四位版本号。迁移器按名字排序，用 `schema_migration` 记录已应用版本。每个 SQL 文件和它的版本记录一起提交。与本文相关的有 `0015` 正负 ACK 证据、`0016` 短信管理员 outbox、`0019` 调度尝试、`0021` 维护失效通知、`0023` 入站短信托管、`0024` 绑定重放与撤销控制、`0025` 默认引用、能力时效和运营分页索引、`0026` Telegram 文本配对、`0027` Telegram 短信指令与答复队列及 `0028` Telegram 通知和短信授权版本。 [迁移器](../core/src/db/migrate.ts) [迁移目录](../core/migrations/)
+- 0.1.1 的迁移总数为 **38**，增量为 [0037 当前健康](<../core/migrations/0037_channel_business_health.sql>)与 [0038 原收信固定结果](<../core/migrations/0038_sms_forward_results.sql>)，不回填旧 NULL 或自动补发。SQL 文档和脚本使用四位版本号。迁移器按名字排序，用 `schema_migration` 记录已应用版本。每个 SQL 文件和它的版本记录一起提交。与本文相关的有 `0015` 正负 ACK 证据、`0016` 短信管理员 outbox、`0019` 调度尝试、`0021` 维护失效通知、`0023` 入站短信托管、`0024` 绑定重放与撤销控制、`0025` 默认引用、能力时效和运营分页索引、`0026` Telegram 文本配对、`0027` Telegram 短信指令与答复队列及 `0028` Telegram 通知和短信授权版本。 [迁移器](../core/src/db/migrate.ts) [迁移目录](../core/migrations/)
 - Android 的 SQLite v4 保存身份和队列围栏。v5 加入 v2 待确认字段，v6 新增退役回执；独立命令账本 v5 按绑定保存配置，不回填旧配置。旧凭据、旧的未归属事件、损坏或未能安全恢复的绑定保留以供核对。按真实升级来源验证迁移与读回。 [绑定与 outbox](../android/app/src/main/kotlin/io/voipgw/gateway/core/Outbox.kt) [SQLite 迁移夹具](../android/app/src/test/test_binding_fence_sqlite.py)
 
-合成演示运行本机内存 API 和实际 Web 构建。录屏展示管理界面和模拟结果。 [演示](../README.md#快速演示)
+合成演示运行本机内存 API 和实际 Web 构建。录屏展示管理界面和模拟结果。 [演示](../README.md#development)
 
 ## English
 
-### First-run setup and native 0.1.0 release
+### 0.1.1 business-health closure (integration pending)
+
+This section describes the 0.1.1 repair boundary. Confirmed actual Node 22.23.5, two real-PG integrations, 54 checks per final native binary and 38 checks on the same Linux binary are recorded in [acceptance](<RELEASE-0.1.1.md>). Final Web passed 49 files / 339 cases, exit 0, with types and four-language checks passing; APK, archives and publication remain pending. The original [health assessment](<design/20261202-业务健康检查评估与更新方案.md>) describes the pre-fix baseline and recommendations, not current acceptance; the management field is `businessHealth`, not the proposed `healthV1`. [v0.1.0 acceptance](<RELEASE-0.1.0.md>) and assets remain historical and are not overwritten.
+
+#### Layered APIs and common projection
+
+| Endpoint | Current boundary |
+| --- | --- |
+| `GET /api/health` | Keeps legacy `ok/db/adapters`; `ok` is DB-only and adapter online is IPC-only. `X-SIP2IM-Health-Scope: legacy-db-ipc`; not all-business health or monitoring |
+| `GET /livez` | Process response while not stopped; only `ok/scope:process`, no account details |
+| `GET /readyz` | Core DB readability, exclusive ownership and shutdown admission; `200` ready, otherwise `503`; optional-platform failure does not change this scope |
+| `GET /api/channels` | Admin authorization before / after observation, `no-store`, each channel has `businessHealth.schemaVersion=1` |
+| `GET /api/business-health` | Same authorization / cache boundary and `data.schemaVersion=1`; aggregates the same `listChannels()`, not another all-green calculation |
+
+See [HTTP routes](<../core/src/http/server.ts>), [Core wiring](<../core/src/main.ts>), [channel readback](<../core/src/channels/feature-readback.ts>) and [business projection](<../core/src/channels/business-health.ts>). It separates adapter transport, account report / authentication, SMS forwarding / commands, evidence source / time / staleness, fixed `delivery:unobserved` and recommended action. Disabled is disabled; an enabled legacy QQ adapter lacking evidence is unknown / LEGACY_UNVERIFIED. The previous `featureReadback.local_ready` is local prerequisites only. HTTP `200`, IPC ACK, online, pairing and policy do not establish delivery or voice. Generic text acceptance is not operational evidence for an SMS-specific lane.
+
+Web header, banner, dashboard and channel cards share [one reader and semantic projection](<../web/src/api/business-health.ts>). Known authentication failure survives stale / disconnected reads and is marked stale, not hidden. Session / connection generation rejects late data; four languages and Graphite light / dark / mobile retain the same semantics. UI readback is not handoff authorization.
+
+#### w21, durable blocking and trusted recovery
+
+QQ normalization keeps only bounded safe fields and distinguishes error class, evidence stage and dispatch. `QQ_AUTH_REQUIRED` needs the bounded EventRet envelope’s `kernelResult=-10003` and matching w21 authentication semantics, not an arbitrary substring. Local HTTP `401/403` is API credentials; unrecognized retcodes, transport / truncated / protocol results remain unknown. [Normalization](<../adapters/qq/src/business-result.mjs>) · [NapCat backend](<../adapters/qq/src/napcat-backend.mjs>)
+
+0037 stores fixed current state on each existing channel row: account scope, authentication epoch / revision, confirmed latch, bounded evidence and one recovery operation, not a health log. Confirmed failure immediately fences new outbound actions; ownership, original connection / account / epoch and compare-and-set protect persistence. Old success, online, IPC / Core / adapter restart, disable / enable, TTL, login / start ACK and alert acknowledgement cannot clear a confirmed same-account latch. Uncertain commit / release fences handoff and is never claimed durably written. [Health store](<../core/src/channels/business-health.ts>) · [0037](<../core/migrations/0037_channel_business_health.sql>)
+
+Recovery starts explicitly and binds the original operation, current instance / connection, same account, authentication revision and deadline. A fresh public-QR flow must observe logged-out → logged-in and a new matching authEpoch without a newer failure before retiring the latch into needs_revalidation. QR creation, cached online and account.login ACK only start a flow. Old socket / operation results cannot publish on a replacement connection. Only later normal correlated business acceptance adds recent evidence; no periodic real-message probe, automatic login / forced logout, private-client injection or old-message resend. [Connection fence](<../adapters/qq/src/main.mjs>) · [QR flow](<../adapters/qq/src/napcat-login.mjs>) · [Core correlation](<../core/src/channels/adapter-manager.ts>)
+
+#### Original-SMS results and no resend
+
+0038 adds two fixed optional JSON projections, `qq_forward_result` and `telegram_forward_result`, on the original received `sms_message`. No delivery history, body copy or attempt array is added. **Legacy NULL = not_observed, not pending**; migration never backfills intents or discovers old SMS for resending. Only a new receive transaction prepares an intent under the explicit current policy; device event ACK does not wait for platform send. Immediately before handoff, account, pairing, policy, device and ownership are rechecked; the one-way marker must be confirmed committed before at most one action. No SQL lock spans the remote ACK. Unknown and generic legacy NACK do not prove no dispatch; results have `noRetry:true`. [0038](<../core/migrations/0038_sms_forward_results.sql>) · [Fixed projection](<../core/src/channels/sms-forward-results.ts>) · [QQ path](<../core/src/channels/qq-text.ts>)
+
+QQ startup closes existing prepared / handoff work as suppressed / unknown, never continues or requeues it. Telegram projects the existing path’s one-shot outcome to the original row without discovering / creating notifications for old NULL rows. UI separates QQ / TG unobserved, suppressed, rejected, unknown and upstream accepted (delivery unconfirmed). Improved health never turns old rejected / unknown / suppressed into pending. This is a repository repair, **not proof of a recovered real QQ account or production service**. Live recovery needs separate operational authorization; tests and screenshots use synthetic data.
+
+### First-run setup and native 0.1.0 release (historical foundation)
 
 The [serve](../core/src/serve.ts) → [launch](../core/src/launch.ts) wrapper preserves normal main startup and runs only bootstrap routes when genuinely unconfigured. File locks, installation IDs, database ownership and administrator transaction checks fence initialization; failures never authorize blind reinstall. Native packages embed Web/migrations. See [release acceptance](RELEASE-0.1.0.md) and the [installation guide](INSTALL.md).
 
@@ -196,7 +260,7 @@ The [serve](../core/src/serve.ts) → [launch](../core/src/launch.ts) wrapper pr
 | Android `app` and `protocol` | SQLite stores binding, command, SMS task and event data. The foreground service sends status, heartbeats and events over `/ws/device`. [Binding and outbox](../android/app/src/main/kotlin/io/voipgw/gateway/core/Outbox.kt) |
 | Core | Fastify management/device APIs, WebSockets, PostgreSQL persistence, device and SMS scheduling, call coordination and adapter IPC. `/ws/admin` sends update notifications. [Startup](../core/src/main.ts) |
 | Web | React administration console with dashboard, devices, SMS, calls, channels, settings and operations records. The UI reads authoritative state through the API. [Web routes](../web/src/app/router.tsx) |
-| QQ / Telegram | Adapters connect to Core through local IPC. QQ provides an entry point and test doubles. Telegram provides an optional text backend. Core currently permits account control and keeps platform messaging and voice disabled. [QQ](../adapters/qq/README.md) · [Telegram](../adapters/telegram/README.md) · [Core capability gate](../core/src/channels/adapter-runtime.ts) |
+| QQ / Telegram | Adapters connect to Core through local IPC. QQ / Telegram offer separate optional account, text and voice paths, disabled by default. Current eligibility and evidence follow the 0.1.1 section and source; older Foundation disabled-capability descriptions are historical. [QQ](../adapters/qq/README.md) · [Telegram](../adapters/telegram/README.md) · [Core capability gate](../core/src/channels/adapter-runtime.ts) |
 | Protocol and tools | TypeScript and Kotlin protocol modules, shared fixtures and synthetic device tooling. The device simulator is a protocol test client and runs without an Android emulator. [TS protocol](../packages/protocol/package.json) [Kotlin build](../android/build.gradle.kts) [Device simulator](../tools/device-simulator/README.md) |
 
 ### v2 binding and device ownership
@@ -324,7 +388,7 @@ Private configuration must enable `sms_commands_enabled`, and the current adapte
 
 Replies carry the request ID, not the message or numbers. Admin command history reads the original task state. Localized feedback uses durable task state, not a device ACK as proof of sending or a send result as proof of carrier delivery. Feedback requires the same current pairing; unknown outcomes are not replayed. [Command transaction](../core/src/channels/telegram-sms-command.ts) · [Dispatch authority](../core/src/sms/telegram-command-authority.ts) · [Reply queue](../core/src/channels/telegram-sms-feedback.ts)
 
-Administrators can page through existing pairing history. Core checks the same admin session again before returning the page. The cursor retains database timestamp precision and is scoped to its platform; the UI distinguishes revoked from unrevoked records. The read path does not issue, redeem or change pairings and does not enable platform messages. [Pairing history route](../core/src/channels/routes.ts) · [Console](../web/src/features/channels/pairing-history.tsx)
+Administrators can page through existing pairing history. Core checks the same admin session again before returning the page. The cursor retains database timestamp precision and is scoped to its platform; the UI distinguishes revoked from unrevoked records. The read path does not issue, redeem or change pairings and does not enable platform messages. [Pairing history route](../core/src/channels/routes.ts) · historical console path `web/src/features/channels/pairing-history.tsx` (removed)
 
 - The current IPC attachment reports `adapter.hello`, `capabilities`, and `account.state` in order. Core stages the initial capability report in memory. The first state report writes the account state, effective login capability, prior-login marker, and applicable channel alert in one row-locked transaction. The final positive ACK follows confirmed persistence. The stored channel capability retains the effective login bit. The opt-in text pairing path separately binds the live IPC attachment and pinned Telegram account; general messaging, audio, and calling stay disabled. Startup, replacement, and disconnect still distinguish a reset from an observed outage. Core IPC readiness is not proof of login or verified account identity. [Channel repository](../core/src/channels/repo.ts) · [Connection manager](../core/src/channels/adapter-manager.ts)
 - Writes recheck process ownership and the current attachment, including just before issuing COMMIT. This fence cannot cancel a commit already in flight. Unconfirmed outcomes and cleanup failures retain their existing uncertainty; Core does not replay account commands.
@@ -344,12 +408,12 @@ Administrators can page through existing pairing history. Core checks the same a
 | `retain` | Persist the quarantine row, linked event marker and alert. | Keep the original event without a positive event ACK. |
 | `acknowledge` | Eligible custody and exact replay may receive a positive ACK after complete evidence and confirmed commit. | A matching ACK can advance the head. The event remains in quarantine. |
 
-`retain` / `acknowledge` require an existing `VOIPGW_SMS_CUSTODY_ADMIN_ID`. Startup checks primary-database durability settings, migrations, tables and privileges. Custody transactions explicitly request synchronous commit. The custody read routes are enabled when the operator ID is configured. The designated administrator can read metadata with `GET /api/admin/sms-quarantine` and request an audited single-row export with `GET /api/admin/sms-quarantine/:id/export`. Integrity errors need investigation. Protect messages, identifiers and exported files. [Inbound SMS](../core/src/devices/inbound-sms.ts) [Custody writes](../core/src/db/sms-quarantine-custody.ts) [Custody access](../core/src/http/sms-quarantine-inventory.ts)
+`retain` / `acknowledge` require an existing `VOIPGW_SMS_CUSTODY_ADMIN_ID`. Startup checks primary-database durability settings, migrations, tables and privileges. Custody transactions explicitly request synchronous commit. The custody read routes are enabled when the operator ID is configured. The designated administrator can read metadata with `GET /api/admin/sms-quarantine` and request an audited single-row export with `GET /api/admin/sms-quarantine/:id/export`. Integrity errors need investigation. Protect messages, identifiers and exported files. [Inbound SMS](../core/src/devices/inbound-sms.ts) historical custody paths `core/src/db/sms-quarantine-custody.ts` / `core/src/http/sms-quarantine-inventory.ts` (removed)
 
 ### Migrations and runtime topology
 
 - Core acquires an exclusive advisory lock through a dedicated direct PostgreSQL session, then migrates and reconciles before it listens. Run one Core per database. Transaction-pooling proxies, multiple Core replicas and automatic failover are unsupported. Lock loss initiates shutdown. When restarting after a failed exit or uncertain commit, confirm the old process and its database session have stopped. [Ownership](../core/src/db/ownership.ts) [Startup](../core/src/main.ts)
-- SQL filenames have four-digit versions. The runner orders files by name and records applied versions in `schema_migration`. It commits each SQL file with its version record. Relevant versions include `0015` for ACK provenance, `0016` for the SMS admin outbox, `0019` for dispatch attempts, `0021` for maintenance invalidation, `0023` for inbound SMS custody, `0024` for binding replay and cancellation, `0025` for default references, capability freshness and history indexes, `0026` for Telegram text pairing, `0027` for Telegram SMS commands and feedback, and `0028` for Telegram notifications and SMS consent. [Migration runner](../core/src/db/migrate.ts) [Migrations](../core/migrations/)
+- v0.1.1 has **38 migrations**: [0037 current health](<../core/migrations/0037_channel_business_health.sql>) and [0038 fixed original-SMS results](<../core/migrations/0038_sms_forward_results.sql>) add no legacy-NULL backfill or resend. SQL filenames have four-digit versions. The runner orders files by name and records applied versions in `schema_migration`. It commits each SQL file with its version record. Relevant versions include `0015` for ACK provenance, `0016` for the SMS admin outbox, `0019` for dispatch attempts, `0021` for maintenance invalidation, `0023` for inbound SMS custody, `0024` for binding replay and cancellation, `0025` for default references, capability freshness and history indexes, `0026` for Telegram text pairing, `0027` for Telegram SMS commands and feedback, and `0028` for Telegram notifications and SMS consent. [Migration runner](../core/src/db/migrate.ts) [Migrations](../core/migrations/)
 - Android SQLite v4 persists binding and queue fences. v5 adds pending v2 fields and v6 adds retirement receipts. Command ledger v5 adds binding-scoped configuration without backfilling old settings. Legacy credentials, unscoped events, and damaged or otherwise unreconciled bindings need investigation. Verify migration and readback from the actual installed source version. [Binding and outbox](../android/app/src/main/kotlin/io/voipgw/gateway/core/Outbox.kt) [SQLite fixtures](../android/app/src/test/test_binding_fence_sqlite.py)
 
 The synthetic demo serves the built Web application from a local in-memory API. Its captures show administration flows with fixture results. [Demo](../README.md#quick-demo)

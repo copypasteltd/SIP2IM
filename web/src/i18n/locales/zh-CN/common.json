@@ -1,4 +1,127 @@
 {
+  "businessHealth": {
+    "platformStatus": "{{name}} 连接与业务状态",
+    "authentication": "发送鉴权",
+    "delivery": "对端送达",
+    "deliveryUnobserved": "送达未观测",
+    "observedAt": "证据观测时间",
+    "kernelCode": "内核结果 {{code}}",
+    "staleShort": "旧快照",
+    "staleHelp": "当前观测已过期或不可用。保留最后一次已知失败；未重试任何消息。",
+    "refreshFailed": "刷新失败，保留最后一次通道证据。",
+    "refresh": "刷新通道状态",
+    "loginAckNotice": "登录 ACK 只表示流程已开始。新认证证据确认前，恢复仍未确证；不会发送测试消息或重发旧消息。",
+    "state": {
+      "unknown": "业务状态未观测",
+      "stale": "业务观测已过期",
+      "disabled": "业务已禁用",
+      "unavailable": "业务不可用",
+      "reauth_required": "已阻断 · 需要重新登录",
+      "blocked": "业务已阻断",
+      "needs_revalidation": "恢复待验证",
+      "recently_accepted": "近期上游受理 · 送达未确认"
+    },
+    "transport": {
+      "disabled": "IPC 已禁用",
+      "disconnected": "IPC 已断开",
+      "handshaking": "IPC 握手中",
+      "connected": "IPC 可达",
+      "unknown": "IPC 未观测"
+    },
+    "reportedState": {
+      "reported_online": "账号报告在线（不代表鉴权有效）",
+      "logged_out": "账号报告已退出",
+      "login_pending": "账号登录中",
+      "unknown": "账号状态未观测",
+      "stale": "账号观测已过期"
+    },
+    "authenticationState": {
+      "unknown": "鉴权未验证",
+      "reauth_required": "需要重新登录",
+      "needs_revalidation": "新认证已观测 · 业务待验证",
+      "recently_accepted": "仅近期上游受理",
+      "unavailable": "鉴权不可用"
+    },
+    "lane": {
+      "disabled": "配置已禁用",
+      "unsupported": "不支持",
+      "blocked": "已阻断",
+      "eligible_unverified": "资格允许 · 业务未验证",
+      "observed_operational": "近期上游受理 · 送达未确认",
+      "unknown": "未观测",
+      "stale": "观测已过期"
+    },
+    "action": {
+      "reauthenticate": "重新登录",
+      "check_adapter": "检查适配器连接",
+      "check_api_credentials": "检查 API 凭据",
+      "none": "无建议操作"
+    },
+    "reason": {
+      "NONE": "未记录原因",
+      "STARTUP_UNVERIFIED": "启动不代表发送能力已验证",
+      "STATUS_UNVERIFIED": "在线报告不代表发送鉴权有效",
+      "QQ_AUTH_REQUIRED": "QQ 身份验证被拒绝（w21），请重新登录",
+      "API_CREDENTIALS": "本地 API 凭据被拒绝，请检查接口授权",
+      "PERMISSION_DENIED": "上游拒绝权限",
+      "RECIPIENT_REJECTED": "收件人请求被拒绝",
+      "RATE_LIMITED": "触发上游速率限制",
+      "UNSUPPORTED": "不支持该操作",
+      "TRANSPORT_ERROR": "传输结果不确定",
+      "PROTOCOL_ERROR": "无法验证上游响应",
+      "UNKNOWN_RESULT": "结果未验证",
+      "UPSTREAM_ACCEPTED": "上游已受理，送达未确认",
+      "AUTHENTICATION_PENDING": "认证仍在进行",
+      "AUTHENTICATION_COMPLETED": "已观测到新认证，后续业务仍待验证",
+      "ACCOUNT_CHANGED": "账号已变更，旧证据不适用",
+      "SCOPE_CHANGED": "连接或认证范围已变更",
+      "AUTH_LATCHED": "已知认证失败仍处于阻断",
+      "ADAPTER_UNAVAILABLE": "适配器连接不可用",
+      "PERSISTENCE_UNCONFIRMED": "健康状态持久化未确认",
+      "LEGACY_UNVERIFIED": "此 Core 或适配器缺少版本化业务证据",
+      "POLICY_DISABLED": "配置已禁用",
+      "RECOVERY_UNCONFIRMED": "恢复尚未确证",
+      "DEADLINE_EXCEEDED": "观测已超时",
+      "NEEDS_PAIRING": "需要当前账号范围内的配对",
+      "CONSENT_REQUIRED": "需要当前转发授权"
+    }
+  },
+  "smsForwarding": {
+    "title": "平台转发结果",
+    "stageLabel": "证据阶段",
+    "observedAt": "结果记录时间",
+    "noRetry": "不会自动重试。刷新或重新登录不会补发本条消息。",
+    "state": {
+      "not_observed": "转发未观测（不是待发）",
+      "suppressed": "未交接（已抑制）",
+      "rejected": "上游已拒绝本次请求",
+      "unknown": "交接结果未知",
+      "accepted": "上游已受理，送达未确认"
+    },
+    "stage": {
+      "admission": "本地准入",
+      "handoff": "已开始交接",
+      "settled": "结果已结算",
+      "recovery": "中断尝试已对账"
+    },
+    "reason": {
+      "disabled": "转发已禁用",
+      "not_paired": "没有当前配对",
+      "not_ready": "业务前置条件未确认",
+      "identity_changed": "账号或认证范围已变更",
+      "ownership_lost": "Core 已失去所有权",
+      "reauth_required": "需要重新登录",
+      "auth_failed": "认证被拒绝",
+      "unsupported": "不支持",
+      "upstream_rejected": "上游明确拒绝本次请求",
+      "transport_unknown": "传输结果未知",
+      "commit_unknown": "结果持久化未确认",
+      "interrupted_before_handoff": "交接前中断",
+      "interrupted_after_handoff": "交接后中断，结果未知",
+      "accepted": "已记录匹配的上游受理",
+      "unknown": "无已验证原因"
+    }
+  },
   "platformAccounts": {
     "enabled": "启用 Telegram",
     "apiId": "API ID（my.telegram.org 申请）",

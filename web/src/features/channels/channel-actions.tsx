@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError, request } from '../../api/client';
 import type { Channel } from '../../api/management';
+import { businessReasons, projectBusinessHealth } from '../../api/business-health';
 import { canReadLoginStep, parseLoginStep, useLoginSteps, type LoginOperation, type LoginStep } from '../../realtime/login-steps';
 import { useConnection } from '../../realtime/use-admin-socket';
 import { activeSession, useSession } from '../../stores/session';
@@ -35,10 +36,11 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
   const [readFailed, setReadFailed] = useState(false);
   const value = input && input.step === step && connected ? input.value : '';
   const login = channel.capabilities?.login === true;
+  const reauthenticate = projectBusinessHealth(channel).state === 'reauth_required';
   const phase = progress?.phase;
   const missedPrompt = phase === 'missed' || (!step && !phase && channel.state === 'login_pending');
   const canRecover = !!session && connected && login && canReadLoginStep(progress) && (Boolean(step) || missedPrompt || phase === 'waiting');
-  const startDisabled = pending || reading || readingStep || !session || !login || !connected || Boolean(step) || phase === 'waiting' || phase === 'uncertain' || Boolean(progress?.operation) || !['logged_out', 'error', 'offline'].includes(channel.state);
+  const startDisabled = pending || reading || readingStep || !session || !login || !connected || Boolean(step) || phase === 'waiting' || phase === 'uncertain' || Boolean(progress?.operation) || (!reauthenticate && !['logged_out', 'error', 'offline'].includes(channel.state));
   // A shown QR code (or a pending login whose code was missed) can always be replaced by a new one.
   const canRefreshQr = login && (step?.step === 'qr' || channel.state === 'login_pending') && !!session && connected &&
     !pending && !readingStep && !progress?.operation && phase !== 'uncertain';
@@ -141,7 +143,7 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
 
   return <>
     <div className="action-row">
-      <button type="button" className="secondary" disabled={startDisabled} onClick={() => { void run('start'); }}>{t('channelAction.login')}</button>
+      <button type="button" className="secondary" disabled={startDisabled} onClick={() => { void run('start'); }}>{t(reauthenticate ? 'businessHealth.action.reauthenticate' : 'channelAction.login')}</button>
       {(step?.step === 'qr' || channel.state === 'login_pending') && <button type="button" className="secondary" disabled={!canRefreshQr} onClick={() => { void run('refresh'); }}>{t('channelAction.refreshQr')}</button>}
       <button type="button" className="secondary danger" disabled={!session || pending || readingStep || !login || !connected || Boolean(progress?.operation) || phase === 'uncertain'} onClick={() => { if (window.confirm(t('channelAction.confirmLogout'))) void run('logout'); }}>{t('channelAction.logout')}</button>
       {channel.pairedUser && <button type="button" className="secondary danger" disabled={pending} onClick={() => { if (window.confirm(t('channelAction.confirmUnpair'))) void run('unpair'); }}>{t('channelAction.unpair')}</button>}
@@ -150,7 +152,8 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
     {!login && <p>{t('channelAction.loginUnavailable')}</p>}
     {login && !connected && <p role="status">{t('channelAction.socketRequired')}</p>}
     <p>{t('channelAction.voiceUnavailable')}</p>
-    {phase === 'uncertain' ? <p role="alert" className="form-error">{t('channelAction.submitUnknown')}</p> : <ErrorMessage error={error}/>}
+    {phase === 'uncertain' ? <p role="alert" className="form-error">{t('channelAction.submitUnknown')}</p> : error instanceof ApiError && businessReasons.includes(error.code as typeof businessReasons[number]) ? <p role="alert" className="form-error">{t('businessHealth.reason.' + error.code)}</p> : <ErrorMessage error={error}/>}
+    {reauthenticate && (phase === 'waiting' || phase === 'uncertain') && <p role="status">{t('businessHealth.reason.RECOVERY_UNCONFIRMED')}</p>}
     {missedPrompt && <p role="status">{t('channelAction.loginRecovery')}</p>}
     {phase === 'waiting' && <p role="status">{t('channelAction.waitingStep')}</p>}
     {canRecover && <button type="button" className="secondary" disabled={pending || readingStep} onClick={() => { void readStep(); }}>{t('channelAction.readStep')}</button>}

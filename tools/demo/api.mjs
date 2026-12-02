@@ -498,7 +498,7 @@ export function makeDemoApi({ now = Date.now, port = DEFAULT_PORT, onEvent = () 
       return data({required:false,phase:'complete',tokenRequired:false});
     }
     if (method === 'GET' && path === '/api/health') {
-      return data({ ok: true, db: 'disabled', adapters: { qq: 'offline', telegram: 'offline' }, synthetic: true });
+      return data({ ok: true, db: 'disabled', adapters: { qq: 'online', telegram: 'offline' }, synthetic: true });
     }
     if (path === '/api/device/bind' || path === '/api/device/bind-v2') fail(403, 'DEMO_DISABLED');
     const auth = headers.authorization;
@@ -529,6 +529,7 @@ export function makeDemoApi({ now = Date.now, port = DEFAULT_PORT, onEvent = () 
       return data({ locale });
     }
     if (path === '/api/auth/password') fail(403, 'DEMO_DISABLED');
+    if (method === 'GET' && path === '/api/business-health') return data({schemaVersion:1,generatedAt:now(),channels:state.channels});
     if (method === 'GET' && path === '/api/dashboard') return data(dashboard(state, now()));
     if (path === bindingPath || path.startsWith(bindingPath + '/')) return bindingRoute(method, path, query, readAuthorized);
     if (path === '/api/devices' || path.startsWith('/api/devices/')) return deviceRoute(method, path, query, readAuthorized);
