@@ -157,6 +157,12 @@ internal class BindingFence(
         store.read()?.let(::usableBindingId)
     }
 
+    /** Read-only copy of the usable bound identity, for display requests from the app screen. Never changes state. */
+    @Synchronized fun displayIdentity(): BoundIdentity? = checked(null) {
+        if (observedTerminal || owned?.terminalReason != null || unconfirmedBindingWrite || legacyPreferencesPresent()) return@checked null
+        store.read()?.let { row -> row.identity?.takeIf { usableBindingId(row) == it.id } }
+    }
+
     @Synchronized fun beginBinding(pending: PendingBinding): BindingRecord? = checked(null) {
         val unbound = BindingRecord(BindingRecord.Phase.UNBOUND)
         if (unconfirmedBindingWrite || legacyPreferencesPresent() || !unbound.matches(store.read())) return@checked null

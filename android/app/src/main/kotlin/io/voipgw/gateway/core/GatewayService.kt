@@ -136,7 +136,10 @@ class GatewayService : Service() {
                         refreshStatus(active, ws)
                         flushNext(active, ws)
                         if (execution.isReady(active.connection)) {
-                            HeartbeatObservation.payload(this@GatewayService)?.let { check(sendOn(ws, "heartbeat", it)) }
+                            HeartbeatObservation.payload(this@GatewayService)?.let {
+                                check(sendOn(ws, "heartbeat", it))
+                                GatewayActivity.heartbeatSent(active.connection.identity.id, System.currentTimeMillis())
+                            }
                             active.drain.wake()
                         }
                         Unit

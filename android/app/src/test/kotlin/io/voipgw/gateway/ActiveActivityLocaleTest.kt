@@ -27,7 +27,7 @@ class ActiveActivityLocaleTest {
         assertEquals(SIMPLIFIED_CHINESE, io.voipgw.gateway.ui.LanguageChoice.SIMPLIFIED_CHINESE.locale)
         assertEquals(ENGLISH, io.voipgw.gateway.ui.LanguageChoice.ENGLISH.locale)
         assertEquals(RUSSIAN, io.voipgw.gateway.ui.LanguageChoice.RUSSIAN.locale)
-        assertEquals(listOf("auto", "zh-CN", "en", "ru"), io.voipgw.gateway.ui.LanguageChoice.values().map { it.key })
+        assertEquals(listOf("auto", "zh-CN", "zh-HK", "en", "ru"), io.voipgw.gateway.ui.LanguageChoice.values().map { it.key })
     }
 
     @Test fun retiredOrReplacedBindingCannotSupplyTheDisplayedLocale() {

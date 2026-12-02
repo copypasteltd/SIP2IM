@@ -74,11 +74,12 @@ android {
     namespace = "io.voipgw.gateway"
     compileSdk = 35
     defaultConfig {
-        applicationId = "io.voipgw.gateway"
+        // Isolated native QA install: separate app data/provider authority; never replaces the working gateway.
+        applicationId = if (providers.gradleProperty("uiPreview").orNull == "true") "io.voipgw.gateway.preview" else "io.voipgw.gateway"
         minSdk = 19
         targetSdk = 34
         // Increase this for each distributed update; it is independent of the display version.
-        versionCode = 1
+        versionCode = 2
         versionName = repositoryVersionName()
         multiDexEnabled = true
     }
@@ -111,5 +112,7 @@ dependencies {
     implementation("androidx.multidex:multidex:2.0.1")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // QR decoding only (Apache-2.0); 3.3.x is the last line that runs on Java 7 / API 19.
+    implementation("com.google.zxing:core:3.3.3")
     testImplementation("junit:junit:4.13.2")
 }

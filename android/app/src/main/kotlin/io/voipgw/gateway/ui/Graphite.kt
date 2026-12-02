@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Build
@@ -22,6 +23,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.Switch
@@ -34,6 +36,7 @@ internal enum class ThemeChoice(val key: String) { SYSTEM("system"), LIGHT("ligh
 internal enum class LanguageChoice(val key: String, val locale: ActiveActivityLocale?) {
     AUTO("auto", null),
     SIMPLIFIED_CHINESE("zh-CN", ActiveActivityLocale.SIMPLIFIED_CHINESE),
+    HONG_KONG_CHINESE("zh-HK", ActiveActivityLocale.HONG_KONG_CHINESE),
     ENGLISH("en", ActiveActivityLocale.ENGLISH),
     RUSSIAN("ru", ActiveActivityLocale.RUSSIAN),
 }
@@ -141,7 +144,7 @@ internal class Ui(private val context: Context, val p: Palette) {
 
     fun space(height: Float) = View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
 
-    private fun states(normal: GradientDrawable, pressed: GradientDrawable, disabled: GradientDrawable) = StateListDrawable().apply {
+    fun states(normal: GradientDrawable, pressed: GradientDrawable, disabled: GradientDrawable) = StateListDrawable().apply {
         addState(intArrayOf(-android.R.attr.state_enabled), disabled)
         addState(intArrayOf(android.R.attr.state_pressed), pressed)
         addState(intArrayOf(android.R.attr.state_focused), pressed)
@@ -223,10 +226,10 @@ internal class Ui(private val context: Context, val p: Palette) {
     /** Colour dot + status sentence, used for every readback row. */
     fun statusRow(): StatusRow = StatusRow(this, context)
 
-    fun chip(value: CharSequence, semantic: Semantic) = text(12f, p.color(semantic), bold = true).apply {
+    fun chip(value: CharSequence, semantic: Semantic) = text(11f, p.color(semantic), bold = true).apply {
         text = value
         background = rounded(p.soft(semantic), 12f)
-        setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
+        setPadding(dp(8f), dp(3f), dp(8f), dp(3f))
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -242,7 +245,9 @@ internal class Ui(private val context: Context, val p: Palette) {
             text(14f, p.muted, bold = true).apply {
                 setText(label)
                 gravity = Gravity.CENTER
-                minHeight = dp(40f)
+                minHeight = dp(48f)
+                setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
+                isSaveEnabled = false
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { onSelect(index) }
@@ -259,6 +264,85 @@ internal class Ui(private val context: Context, val p: Palette) {
         mark(selected)
         row.tag = { index: Int -> mark(index) }
         return row
+    }
+
+    fun glyph(glyph: Glyph, color: Int, size: Float = 20f) = ImageView(context).apply {
+        setImageDrawable(GlyphDrawable(glyph, color, dp(size)))
+        layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    /** Icon on a tinted rounded square, used at the start of list rows and tiles. */
+    fun iconTile(glyph: Glyph, fg: Int, bg: Int, size: Float = 36f) = android.widget.FrameLayout(context).apply {
+        background = rounded(bg, 10f)
+        addView(glyph(glyph, fg, size * 0.56f), android.widget.FrameLayout.LayoutParams(dp(size * 0.56f), dp(size * 0.56f), Gravity.CENTER))
+        layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun chipWithGlyph(value: CharSequence, semantic: Semantic, glyph: Glyph) = chip(value, semantic).apply {
+        setCompoundDrawablesWithIntrinsicBounds(GlyphDrawable(glyph, p.color(semantic), dp(14f)), null, null, null)
+        compoundDrawablePadding = dp(5f)
+    }
+
+    fun restyleChip(chip: TextView, value: CharSequence, semantic: Semantic, glyph: Glyph? = null) {
+        chip.text = value
+        chip.setTextColor(p.color(semantic))
+        chip.background = rounded(p.soft(semantic), 12f)
+        if (glyph != null) chip.setCompoundDrawablesWithIntrinsicBounds(GlyphDrawable(glyph, p.color(semantic), dp(14f)), null, null, null)
+    }
+
+    fun sectionTitle(resId: Int) = text(13f, p.muted, bold = true).apply {
+        setText(resId)
+        setPadding(dp(4f), dp(12f), 0, dp(8f))
+        if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+    }
+
+    /** Rounded list container; rows are separated by hairlines. */
+    fun list() = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(p.surface, 16f, p.border)
+        setPadding(0, dp(4f), 0, dp(4f))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12f) }
+    }
+
+    fun addRow(list: LinearLayout, row: ListRow) {
+        if (list.childCount > 0) list.addView(View(context).apply { setBackgroundColor(p.border) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { leftMargin = dp(64f) })
+        list.addView(row.view)
+    }
+
+    fun row(glyph: Glyph, title: CharSequence, chevron: Boolean = false, tileFg: Int = p.text, tileBg: Int = p.raised) = ListRow(this, context, glyph, title, chevron, tileFg, tileBg)
+
+    fun statTile(glyph: Glyph, label: CharSequence) = StatTile(this, context, glyph, label)
+
+    /** Full-width button with a leading icon; used in the bottom action bar. */
+    fun iconButton(glyph: Glyph, primary: Boolean = true): Pair<LinearLayout, TextView> {
+        val fg = if (primary) p.accentFg else p.text
+        val label = text(16f, fg, bold = true)
+        val icon = ImageView(context).apply { setImageDrawable(GlyphDrawable(glyph, fg, dp(18f))) }
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            minimumHeight = dp(52f)
+            isClickable = true; isFocusable = true
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = "android.widget.Button"
+                    info.text = label.text
+                }
+            }
+            background = if (primary) states(rounded(p.accent, 26f), rounded(p.accentPressed, 26f), rounded(p.raised, 26f))
+                else states(rounded(p.raised, 26f, p.border), rounded(p.pressed, 26f, p.control), rounded(p.raised, 26f, p.border))
+            addView(icon, LinearLayout.LayoutParams(dp(18f), dp(18f)).apply { rightMargin = dp(8f) })
+            addView(label)
+        }
+        return box to label
+    }
+
+    fun setGlyph(button: LinearLayout, glyph: Glyph, primary: Boolean = true) {
+        (button.getChildAt(0) as? ImageView)?.setImageDrawable(GlyphDrawable(glyph, if (primary) p.accentFg else p.text, dp(18f)))
     }
 
     @TargetApi(23)
@@ -290,8 +374,9 @@ internal class Ui(private val context: Context, val p: Palette) {
     private object WindowApi {
         fun apply(activity: Activity, p: Palette) {
             val window = activity.window
-            window.statusBarColor = p.bg
-            window.navigationBarColor = p.bg
+            // Light system icons cannot be made dark before these API levels. Keep those bars dark for contrast.
+            window.statusBarColor = if (!p.dark && Build.VERSION.SDK_INT < 23) 0xFF15171B.toInt() else p.bg
+            window.navigationBarColor = if (!p.dark && Build.VERSION.SDK_INT < 27) 0xFF15171B.toInt() else p.bg
             if (Build.VERSION.SDK_INT >= 23 && !p.dark) {
                 var flags = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 if (Build.VERSION.SDK_INT >= 27) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -324,56 +409,269 @@ internal class StatusRow(private val ui: Ui, context: Context) {
     }
 }
 
-/** The large status ring of scheme 2: a progress arc around a phone glyph, with the state label inside. */
+/** Icon tile, title, optional subtitle, trailing value or chip and an optional chevron; tapping can reveal a detail area. */
+internal class ListRow(private val ui: Ui, context: Context, glyph: Glyph, title: CharSequence, chevron: Boolean, tileFg: Int, tileBg: Int) {
+    private val tile = ui.iconTile(glyph, tileFg, tileBg)
+    val title: TextView = ui.text(15f, ui.p.text, bold = true).apply { text = title }
+    val subtitle: TextView = ui.text(13f, ui.p.muted).apply { visibility = View.GONE }
+    val chip: TextView = ui.chip("", Semantic.UNKNOWN).apply { visibility = View.GONE }
+    val trailing: TextView = ui.text(13f, ui.p.muted).apply { visibility = View.GONE; gravity = Gravity.END }
+    private val arrow = ui.glyph(Glyph.CHEVRON, ui.p.subtle, 18f).apply { visibility = if (chevron) View.VISIBLE else View.GONE }
+    /** Extra content shown under the row when expanded (detail text, action buttons). */
+    val detail = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(ui.dp(64f), 0, ui.dp(16f), ui.dp(12f)) }
+    private val head = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = ui.dp(60f)
+        setPadding(ui.dp(14f), ui.dp(10f), ui.dp(12f), ui.dp(10f))
+        addView(tile)
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(14f), 0, ui.dp(8f), 0)
+            addView(this@ListRow.title)
+            addView(subtitle)
+            addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(4f) })
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(trailing)
+        addView(arrow)
+    }
+    val view = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(head); addView(detail) }
+
+    fun onClick(action: () -> Unit) {
+        head.isClickable = true; head.isFocusable = true
+        head.background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), ColorDrawable(ui.p.pressed))
+            addState(intArrayOf(android.R.attr.state_focused), ColorDrawable(ui.p.pressed))
+        }
+        head.setOnClickListener { action() }
+    }
+
+    /** Tapping the row shows or hides [detail]. */
+    fun expandable() {
+        head.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.addAction(if (detail.visibility == View.VISIBLE) android.view.accessibility.AccessibilityNodeInfo.ACTION_COLLAPSE else android.view.accessibility.AccessibilityNodeInfo.ACTION_EXPAND)
+            }
+        }
+        onClick { detail.visibility = if (detail.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+    }
+
+    fun subtitle(value: CharSequence?) {
+        subtitle.text = value ?: ""
+        subtitle.visibility = if (value.isNullOrEmpty()) View.GONE else View.VISIBLE
+    }
+
+    fun chip(value: CharSequence?, semantic: Semantic, glyph: Glyph? = null) {
+        if (value.isNullOrEmpty()) { chip.visibility = View.GONE; return }
+        ui.restyleChip(chip, value, semantic, glyph)
+        chip.visibility = View.VISIBLE
+    }
+
+    fun trailing(value: CharSequence?, mono: Boolean = false) {
+        trailing.text = value ?: ""
+        if (mono) trailing.typeface = Typeface.MONOSPACE
+        trailing.visibility = if (value.isNullOrEmpty()) View.GONE else View.VISIBLE
+    }
+}
+
+/** Small summary card: icon and label on one line, a large value underneath. */
+internal class StatTile(ui: Ui, context: Context, private val glyph: Glyph, label: CharSequence) {
+    private val icon = ui.glyph(glyph, ui.p.muted, 16f)
+    val label: TextView = ui.text(12f, ui.p.muted).apply { text = label; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    val value: TextView = ui.text(22f, ui.p.text, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, ui.dp(6f), 0, 0) }
+    val view = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        background = ui.rounded(ui.p.surface, 14f, ui.p.border)
+        setPadding(ui.dp(12f), ui.dp(12f), ui.dp(12f), ui.dp(12f))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(icon)
+            addView(this@StatTile.label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = ui.dp(6f) })
+        })
+        addView(value)
+    }
+
+    /** Colour the tile for a semantic summary (checks page). */
+    fun tint(fg: Int, bg: Int, border: Int, ui: Ui) {
+        view.background = ui.rounded(bg, 14f, border)
+        value.setTextColor(fg)
+        label.setTextColor(fg)
+        icon.setImageDrawable(GlyphDrawable(glyph, fg, ui.dp(16f)))
+    }
+}
+
+/** The large status ring of scheme 2: an arc around a phone glyph with a title and an optional second line. */
 internal class StatusRing(context: Context, private val p: Palette) : View(context) {
-    enum class Level { ONLINE, BUSY, IDLE, BLOCKED }
-    private var level = Level.IDLE
-    private var label = ""
+    enum class Level { ONLINE, BUSY, IDLE, BLOCKED, PAUSED }
+    private var title = ""
+    private var subtitle = ""
+    private var fraction = 0f
+    private var arcColor = p.accent
+    private var dashed = false
     private val density = resources.displayMetrics.density
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 10 * density; color = p.border }
-    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 10 * density; strokeCap = Paint.Cap.ROUND }
-    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * density; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND; color = p.text }
-    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = p.text; textSize = 20 * density; textAlign = Paint.Align.CENTER
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 12 * density; color = p.border }
+    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 12 * density; strokeCap = Paint.Cap.ROUND }
+    private val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = p.surface }
+    private val fontScale = resources.displayMetrics.scaledDensity
+    private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = p.text; textSize = 19 * fontScale; textAlign = Paint.Align.CENTER
         typeface = if (Build.VERSION.SDK_INT >= 21) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT_BOLD
     }
-    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.muted; textSize = 12 * fontScale; textAlign = Paint.Align.CENTER }
     private val box = RectF()
-    private val path = Path()
+    private val phone = GlyphDrawable(Glyph.DEVICE, p.text, (44 * density).toInt())
 
-    fun show(level: Level, label: String) {
-        if (this.level == level && this.label == label) return
-        this.level = level
-        this.label = label
-        contentDescription = label
+    /** Convenience states for the gateway; [show] with an explicit fraction is used by the checks summary. */
+    fun show(level: Level, title: String, subtitle: String = "") = show(title, subtitle, when (level) {
+        Level.ONLINE -> 1f; Level.BUSY -> 0.62f; Level.IDLE -> 0.24f; Level.BLOCKED -> 1f; Level.PAUSED -> 1f
+    }, when (level) {
+        Level.ONLINE, Level.IDLE -> p.accent; Level.BUSY, Level.PAUSED -> p.warn; Level.BLOCKED -> p.err
+    }, dashed = level == Level.PAUSED)
+
+    fun show(title: String, subtitle: String, fraction: Float, color: Int, dashed: Boolean = false) {
+        if (this.title == title && this.subtitle == subtitle && this.fraction == fraction && arcColor == color && this.dashed == dashed) return
+        this.title = title; this.subtitle = subtitle; this.fraction = fraction.coerceIn(0f, 1f); arcColor = color; this.dashed = dashed
+        contentDescription = if (subtitle.isEmpty()) title else "$title. $subtitle"
         invalidate()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val size = (196 * density).toInt()
+        val base = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 128 else 152
+        val size = (base * density + maxOf(0f, fontScale - density) * 48).toInt()
         setMeasuredDimension(resolveSize(size, widthMeasureSpec), size)
+    }
+
+    private fun fit(paint: Paint, text: String, max: Float, base: Float): String {
+        paint.textSize = base
+        while (paint.measureText(text) > max && paint.textSize > base * 0.7f) paint.textSize -= density
+        if (paint.measureText(text) <= max) return text
+        var cut = text
+        while (cut.isNotEmpty() && paint.measureText("$cut…") > max) cut = cut.dropLast(1)
+        return "$cut…"
     }
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val r = minOf(width, height) / 2f - track.strokeWidth
-        halo.color = when (level) { Level.ONLINE -> p.accentSoft; Level.BLOCKED -> p.errSoft; Level.BUSY -> p.warnSoft; Level.IDLE -> p.raised }
-        canvas.drawCircle(cx, cy, r - track.strokeWidth, halo)
-        track.pathEffect = if (level == Level.IDLE) DashPathEffect(floatArrayOf(6 * density, 6 * density), 0f) else null
+        val r = minOf(width, height) / 2f - track.strokeWidth / 2 - density
+        canvas.drawCircle(cx, cy, r - track.strokeWidth / 2, inner)
         canvas.drawCircle(cx, cy, r, track)
         box.set(cx - r, cy - r, cx + r, cy + r)
-        val sweep = when (level) { Level.ONLINE -> 360f; Level.BUSY -> 250f; Level.BLOCKED -> 360f; Level.IDLE -> 0f }
-        arc.color = when (level) { Level.ONLINE -> p.accent; Level.BUSY -> p.warn; Level.BLOCKED -> p.err; Level.IDLE -> p.border }
-        if (sweep > 0) canvas.drawArc(box, -90f, sweep, false, arc)
-        // Phone glyph above the label.
-        val w = 26 * density; val h = 40 * density; val top = cy - h - 4 * density
-        box.set(cx - w / 2, top, cx + w / 2, top + h)
-        glyph.color = p.text
-        canvas.drawRoundRect(box, 6 * density, 6 * density, glyph)
-        path.reset(); path.moveTo(cx - 4 * density, top + h - 6 * density); path.lineTo(cx + 4 * density, top + h - 6 * density)
-        canvas.drawPath(path, glyph)
-        labelPaint.color = p.text
-        canvas.drawText(label, cx, cy + 30 * density, labelPaint)
+        arc.color = arcColor
+        arc.pathEffect = if (dashed) DashPathEffect(floatArrayOf(10 * density, 8 * density), 0f) else null
+        if (fraction > 0f) canvas.drawArc(box, -90f, 360f * fraction, false, arc)
+        val g = (44 * density).toInt()
+        val top = (cy - g - 6 * density).toInt()
+        phone.setBounds((cx - g / 2).toInt(), top, (cx + g / 2).toInt(), top + g)
+        phone.draw(canvas)
+        val textWidth = r * 1.6f
+        canvas.drawText(fit(titlePaint, title, textWidth, 19 * fontScale), cx, cy + 26 * density, titlePaint)
+        if (subtitle.isNotEmpty()) canvas.drawText(fit(subPaint, subtitle, textWidth, 12 * fontScale), cx, cy + 46 * density, subPaint)
+    }
+}
+
+/** Title block on the left, chips on the right; the chips drop below the title when both do not fit on one line. */
+internal class HeaderRow(context: Context, private val title: View, private val chips: View, private val trailing: View) : ViewGroup(context) {
+    private var stacked = false
+    init { addView(title); addView(chips); addView(trailing) }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        measureChild(trailing, free, free)
+        val avail = (width - paddingLeft - paddingRight - trailing.measuredWidth).coerceAtLeast(0)
+        measureChild(title, MeasureSpec.makeMeasureSpec(avail, MeasureSpec.AT_MOST), free)
+        measureChild(chips, free, free)
+        val gap = (8 * resources.displayMetrics.density).toInt()
+        stacked = title.measuredWidth + gap + chips.measuredWidth > avail
+        if (stacked) measureChild(chips, MeasureSpec.makeMeasureSpec(width - paddingLeft - paddingRight, MeasureSpec.AT_MOST), free)
+        val rowTop = maxOf(title.measuredHeight, trailing.measuredHeight, if (stacked) 0 else chips.measuredHeight)
+        val height = paddingTop + rowTop + (if (stacked) gap + chips.measuredHeight else 0) + paddingBottom
+        setMeasuredDimension(width, height)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val w = r - l
+        val rowTop = maxOf(title.measuredHeight, trailing.measuredHeight, if (stacked) 0 else chips.measuredHeight)
+        val tx = w - paddingRight - trailing.measuredWidth
+        trailing.layout(tx, paddingTop + (rowTop - trailing.measuredHeight) / 2, tx + trailing.measuredWidth, paddingTop + (rowTop + trailing.measuredHeight) / 2)
+        title.layout(paddingLeft, paddingTop + (rowTop - title.measuredHeight) / 2, paddingLeft + title.measuredWidth, paddingTop + (rowTop + title.measuredHeight) / 2)
+        if (stacked) {
+            val y = paddingTop + rowTop + (8 * resources.displayMetrics.density).toInt()
+            chips.layout(paddingLeft, y, paddingLeft + chips.measuredWidth, y + chips.measuredHeight)
+        } else {
+            val x = tx - chips.measuredWidth
+            chips.layout(x, paddingTop + (rowTop - chips.measuredHeight) / 2, tx, paddingTop + (rowTop + chips.measuredHeight) / 2)
+        }
+    }
+}
+
+/** Six-digit code entry drawn as six boxes; still a single EditText for IME, paste and accessibility. */
+internal class CodeField(context: Context, private val p: Palette) : EditText(context) {
+    private val density = resources.displayMetrics.density
+    private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f * density }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val digitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.MONOSPACE; textSize = 22 * resources.displayMetrics.scaledDensity }
+    private val box = RectF()
+    init {
+        isCursorVisible = false
+        setTextColor(Color.TRANSPARENT)
+        setBackgroundColor(Color.TRANSPARENT)
+        minHeight = (52 * density).toInt()
+        setPadding(0, 0, 0, 0)
+        filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+        isLongClickable = true
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val gap = 8 * density
+        val w = (width - gap * 5) / 6f
+        val h = height.toFloat()
+        val value = text?.toString().orEmpty()
+        digitPaint.color = p.text
+        for (i in 0 until 6) {
+            val left = i * (w + gap)
+            box.set(left + density, density, left + w - density, h - density)
+            val current = isFocused && i == minOf(value.length, 5)
+            fillPaint.color = if (isEnabled) p.raised else p.bg
+            canvas.drawRoundRect(box, 10 * density, 10 * density, fillPaint)
+            boxPaint.color = if (current) p.accentText else p.control
+            boxPaint.strokeWidth = (if (current) 2f else 1.2f) * density
+            canvas.drawRoundRect(box, 10 * density, 10 * density, boxPaint)
+            if (i < value.length) canvas.drawText(value[i].toString(), left + w / 2, h / 2 - (digitPaint.descent() + digitPaint.ascent()) / 2, digitPaint)
+        }
+    }
+
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        val end = text?.length ?: 0
+        if (selStart != end || selEnd != end) setSelection(end) else super.onSelectionChanged(selStart, selEnd)
+    }
+}
+
+/** Camera viewfinder: lime corner brackets around a centred area. */
+internal class Viewfinder(context: Context, private val color: Int, private val glyphColor: Int? = null) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 4 * density; strokeCap = Paint.Cap.ROUND; this.color = this@Viewfinder.color }
+    private val path = Path()
+    private val glyph = glyphColor?.let { GlyphDrawable(Glyph.SCAN, it, (40 * density).toInt()) }
+    var frameFraction = 1f
+
+    override fun onDraw(canvas: Canvas) {
+        val size = minOf(width, height) * frameFraction
+        val l = (width - size) / 2; val t = (height - size) / 2; val r = l + size; val b = t + size
+        val arm = size * 0.18f
+        path.reset()
+        path.moveTo(l, t + arm); path.lineTo(l, t); path.lineTo(l + arm, t)
+        path.moveTo(r - arm, t); path.lineTo(r, t); path.lineTo(r, t + arm)
+        path.moveTo(r, b - arm); path.lineTo(r, b); path.lineTo(r - arm, b)
+        path.moveTo(l + arm, b); path.lineTo(l, b); path.lineTo(l, b - arm)
+        canvas.drawPath(path, paint)
+        glyph?.let {
+            val g = (40 * density).toInt()
+            it.setBounds((width - g) / 2, (height - g) / 2, (width + g) / 2, (height + g) / 2)
+            it.draw(canvas)
+        }
     }
 }

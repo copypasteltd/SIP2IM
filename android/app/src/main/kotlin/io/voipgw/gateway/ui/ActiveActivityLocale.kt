@@ -1,5 +1,9 @@
 package io.voipgw.gateway.ui
 
+import android.content.Context
+import android.content.res.Configuration
+import io.voipgw.gateway.core.CommandLedger
+import io.voipgw.gateway.core.Credentials
 import java.util.Locale
 
 internal enum class ActiveActivityLocale(val tag: String, val locale: Locale) {
@@ -45,3 +49,20 @@ internal class ActivityLocaleRefresh {
         return true
     }
 }
+
+/** Settings choice first, then the console-provided locale of the current binding; null keeps the system locale. */
+internal fun resolveActivityLocale(context: Context): ActiveActivityLocale? {
+    UiPreferences.language(context).locale?.let { return it }
+    val credentials = lazy { Credentials(context) }
+    return ActiveActivityLocale.readCurrent({ credentials.value.fence.startBindingId() }) { bindingId ->
+        val ledger = CommandLedger(context)
+        try { ledger.config(bindingId, "locale") } finally { ledger.close() }
+    }
+}
+
+/** API 17+; only override locale/layout direction, not density or the system font scale. */
+internal fun localizedContext(base: Context, locale: ActiveActivityLocale?): Context =
+    if (locale == null) base else base.createConfigurationContext(Configuration().apply {
+        fontScale = 0f
+        setLocale(locale.locale)
+    })

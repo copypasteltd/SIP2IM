@@ -44,6 +44,23 @@ class BindingFenceTest {
         }
     }
 
+    @Test fun displayIdentityIsReadOnlyAndNeverCrossesAnUnusableBinding() {
+        val disk = SavedBinding()
+        val fence = disk.bind()
+        val original = disk.record
+        assertEquals(DEVICE, fence.displayIdentity()?.deviceId)
+        assertTrue(original!!.matches(disk.record))
+        val connection = checkNotNull(fence.openConnection())
+        assertTrue(connection.identity.matches(fence.displayIdentity()))
+        connection.observeDisconnect("ws:4010")
+        assertNull(fence.displayIdentity())
+        fence.closeConnection(connection, "ws:4010")
+        assertNull(fence.displayIdentity())
+        assertNull(disk.reopen(legacy = true).displayIdentity())
+        disk.record = BindingRecord(BindingRecord.Phase.UNBOUND)
+        assertNull(disk.reopen().displayIdentity())
+    }
+
     @Test fun explicitRetirementNeverRunsTheNetworkAndCannotRepeatAgainstAnotherBinding() {
         val disk = SavedBinding()
         val fence = disk.reopen()

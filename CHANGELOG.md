@@ -4,6 +4,13 @@
 
 ## 简体中文
 
+### 2026-12-02 · App 方案 2 交付
+
+- 补齐状态环、服务器/心跳/设备名、今日统计、SIM 列表、最近通话/短信、设置快捷入口、固定暂停/恢复、六格码与 App 内扫码；扫码仅预填并须确认。检查页改为汇总环、三张计数卡和可展开的逐项列表，含 MIUI/HyperOS 提示。
+- 明暗三态主题与简中/繁中/英/俄资源保持一致，修复俄语长度、自绘字体缩放、旧 Android 系统栏对比和横屏操作栏布局；使用指定黏土图生成启动/自适应/圆形及界面图标。
+- 新设备只读概览接口仅返回认证设备的数据，处理禁用/撤销、在途撤销、时区半开范围、20 条上限与 no-store；App 取消迟到请求并隔离换绑数据，失败及过期显示未知。
+- 123 项 Android JVM、59 项接口测试、23 项相关后台会话/导航测试通过；实机独立 QA 安装验证未绑定、主题语言、权限相机、记录、1.3 倍字体及横屏；最终覆盖安装保留原绑定并在线。完整验收与未实测边界见 [交付记录](docs/design/20261202-App方案2交付验收.md)。
+
 ### 未发布 · Admin 视觉方案
 
 - 标志定稿为方案 T13（黏土风：电话听筒 → Telegram 纸飞机），产品统一命名 SIP2IM。后台新增网页图标（favicon、Apple 触控图标、192/512 图标），侧栏和登录页使用该标志；页面标题改为 SIP2IM。素材与原始概念图放在 `docs/media/brand/`。
@@ -388,6 +395,13 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### 2026-12-02 · App scheme 2 delivery
+
+- Completed the status ring, server/heartbeat/name, today’s counts, SIMs, recent calls/SMS, settings shortcuts, fixed pause/resume, six-box code and in-app scanner; scanning only prefills a draft and still requires confirmation. Checks now has a ring summary, count tiles and expandable rows including MIUI/HyperOS guidance.
+- System/light/dark and Simplified/Traditional Chinese, English and Russian resources are aligned; fixed long labels, custom text scaling, legacy system-bar contrast and landscape actions. The chosen clay artwork supplies launcher, adaptive, round and in-app icons.
+- The read-only device overview is restricted to the authenticated device, with disabled/revoked/in-flight revocation checks, half-open local-day bounds, 20-row limits and no-store. The app cancels late reads and fences replaced bindings; failed/expired data stays unknown.
+- Passed 123 Android JVM, 59 endpoint and 23 related Web session/navigation tests. An isolated native QA install covered unbound views, themes/locales, camera permissions, history, 1.3× text and landscape. The final APK upgraded the existing phone without clearing its binding and is online. See [delivery evidence and limits](docs/design/20261202-App方案2交付验收.md) (Chinese).
 
 ### Unreleased · Admin visual direction
 

@@ -71,6 +71,10 @@ The version and license columns were read from each direct dependency's installe
 
 The root, QQ adapter, and Shizuku autostart npm manifests declare no direct npm dependencies. Android's `:protocol` is an internal project dependency. No project Gradle, Poetry, uv, or Pipfile lockfile was found; npm lockfiles were found for core, web, and packages/protocol. The core lockfile also contains an internal protocol snapshot whose dev dependencies differ from its current manifest; the protocol table uses its own current manifest and lockfile.
 
+## Android QR decoder (2026-12-02)
+
+The App uses `com.google.zxing:core:3.3.3` (Apache-2.0) for in-memory QR luminance decoding on API 19+. It does not include the ZXing Android capture application. The upstream [LICENSE](https://github.com/zxing/zxing/blob/zxing-3.3.3/LICENSE) and [NOTICE](https://github.com/zxing/zxing/blob/zxing-3.3.3/NOTICE) from the exact release tag are bundled under [Android assets/licenses](android/app/src/main/assets/licenses/). UI line icons are project-authored canvas paths. The launcher artwork is the user-selected SIP2IM clay logo, cropped and resized without changing its design.
+
 ## Copyleft and release limitations
 
 No copyleft license is declared in the **npm direct dependencies corroborated above**. This does not establish that the Android/Python unknowns, transitive dependencies, platform-specific native packages, bundled assets, or build outputs are copyleft-free. Transitive dependencies, installed license files and copyright notices, Gradle cache artifacts, Python distributions, toolchains, and shipped artifacts were not exhaustively examined. Before release, identify the actual distributed dependency graph and bundled materials, verify their licenses and versions, and include applicable full license texts and copyright/NOTICE material. No dependency installation, modification, or network access was used for this inventory.
