@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Sampled from the SIP2IM clay icon tile (docs/media/brand/sip2im-icon-1024.png). -->
-    <color name="ic_launcher_background">#C9B6F2</color>
+    <!-- Adaptive backing matched to the approved soft-pillow artwork. -->
+    <color name="ic_launcher_background">#D5C0F4</color>
 </resources>
