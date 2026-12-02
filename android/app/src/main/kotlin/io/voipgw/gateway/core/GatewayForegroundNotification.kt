@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.graphics.BitmapFactory
 import io.voipgw.gateway.R
 import io.voipgw.gateway.ui.MainActivity
 
@@ -37,7 +38,9 @@ internal object GatewayForegroundNotification {
         return builder
             .setContentTitle(context.getString(R.string.app_name))
             .setContentText(context.getString(R.string.gateway_notification_text))
+            // Android small icons are alpha-only system glyphs. Use the approved full-colour brand for the large icon.
             .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.sip2im_logo))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .also { if (Build.VERSION.SDK_INT >= 21) it.setVisibility(Notification.VISIBILITY_PRIVATE) }

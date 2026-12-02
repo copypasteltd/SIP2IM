@@ -1,0 +1,75 @@
+[
+  {
+    "file": "light-settings-zh.png",
+    "redactedSIMTextBounds": [],
+    "source": "actual upgraded phone; no business-content views opened"
+  },
+  {
+    "file": "light-status-zh.png",
+    "redactedSIMTextBounds": [
+      [
+        219,
+        1682,
+        932,
+        1738
+      ]
+    ],
+    "source": "actual upgraded phone; no business-content views opened"
+  },
+  {
+    "file": "light-checks-zh.png",
+    "redactedSIMTextBounds": [],
+    "source": "actual upgraded phone; no business-content views opened"
+  },
+  {
+    "file": "light-checks-detail-zh.png",
+    "redactedSIMTextBounds": [],
+    "source": "actual upgraded phone; no business-content views opened"
+  },
+  {
+    "file": "dark-status-zh.png",
+    "redactedSIMTextBounds": [
+      [
+        219,
+        1682,
+        932,
+        1738
+      ]
+    ],
+    "source": "actual upgraded phone; no business-content views opened"
+  },
+  {
+    "file": "dark-checks-zh.png",
+    "redactedSIMTextBounds": [],
+    "source": "actual upgraded phone; no business-content views opened"
+  },
+  {
+    "file": "dark-settings-ru.png",
+    "redactedSIMTextBounds": [],
+    "source": "actual upgraded phone; no business-content views opened"
+  },
+  {
+    "file": "dark-status-ru.png",
+    "redactedSIMTextBounds": [
+      [
+        219,
+        1682,
+        932,
+        1738
+      ]
+    ],
+    "source": "actual upgraded phone; no business-content views opened"
+  },
+  {
+    "file": "dark-status-en.png",
+    "redactedSIMTextBounds": [
+      [
+        219,
+        1682,
+        932,
+        1738
+      ]
+    ],
+    "source": "actual upgraded phone; no business-content views opened"
+  }
+]

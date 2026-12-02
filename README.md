@@ -283,7 +283,7 @@ node tools/demo/screens.mjs "<Chrome 或 Edge 可执行文件路径>"   # 输出
 
 ### 手机准备（Android / MIUI / HyperOS）
 
-网关应用名为 **SIP2IM**，采用方案 2 的大状态环和 Graphite 明暗主题。主导航为 **状态 / 检查 / 设置**：状态页显示服务器与心跳、后台设备名、今日收/发短信及通话数量、SIM 卡和设置入口，并可切换最近通话/短信记录；检查页为环形汇总、三张汇总卡和逐项展开的权限/后台列表；设置可选 **跟随系统 / 浅色 / 深色**，以及 **自动 / 简体中文 / 繁體中文（香港）/ English / Русский**。未绑定时支持 App 内扫码或手输六格码，核对服务器后显式确认。下图为实机运行的合成 QA 数据，不是真实业务记录。完整范围、验证和未实测边界见 [App 交付验收](docs/design/20261202-App方案2交付验收.md)。
+网关应用名为 **SIP2IM**，采用方案 2 的大状态环和 Graphite 明暗主题。主导航为 **状态 / 检查 / 设置**：状态页显示服务器与心跳、后台设备名、今日收/发短信及通话数量、SIM 卡和设置入口，并可切换最近通话/短信记录；检查页为环形汇总、三张汇总卡和逐项展开的权限/后台列表；设置可选 **跟随系统 / 浅色 / 深色**，以及 **自动 / 简体中文 / 繁體中文（香港）/ English / Русский**。未绑定时支持 App 内扫码或手输六格码，核对服务器后显式确认。下图为升级后的真实页面，SIM 号码已遮挡；未打开真实短信/通话内容页，记录示例保留为明确标注的历史合成 QA 截图。完整范围、验证和未实测边界见 [App 交付验收](docs/design/20261202-App方案2交付验收.md)。
 
 <img src="docs/media/app/light-status-zh.png" width="200" alt="SIP2IM 网关应用 light-status-zh"> <img src="docs/media/app/dark-status-zh.png" width="200" alt="SIP2IM 网关应用 dark-status-zh"> <img src="docs/media/app/dark-status-ru.png" width="200" alt="SIP2IM 网关应用 dark-status-ru">
 
@@ -295,9 +295,9 @@ node tools/demo/screens.mjs "<Chrome 或 Edge 可执行文件路径>"   # 输出
 | A4 | 绑定 | 点扫码框申请相机权限；拒绝可返回手输。扫码只预填，始终保留地址核对和确认，不覆盖有效绑定 |
 | A5 | 设置 | 主题与界面语言仅保存在本机；手选语言优先于后台下发。⋮ 菜单含刷新、后台入口、关于和连接详情 |
 
-<details><summary>更多 App 实机截图（合成数据）</summary>
+<details><summary>更多 App 截图（检查为当前实机；绑定/记录为旧图标历史合成示例）</summary>
 
-<img src="docs/media/app/light-bind-zh.png" width="200" alt="未绑定手输与扫码"> <img src="docs/media/app/light-checks-zh.png" width="200" alt="权限检查汇总"> <img src="docs/media/app/light-checks-detail-zh.png" width="200" alt="权限检查列表"> <img src="docs/media/app/light-calls-zh.png" width="200" alt="最近通话记录"> <img src="docs/media/app/light-sms-zh.png" width="200" alt="最近短信记录"> <img src="docs/media/app/dark-settings-ru.png" width="200" alt="俄语设置">
+<img src="docs/media/app/archive/scheme2-before-pillow/light-bind-zh.png" width="200" alt="未绑定手输与扫码"> <img src="docs/media/app/light-checks-zh.png" width="200" alt="权限检查汇总"> <img src="docs/media/app/light-checks-detail-zh.png" width="200" alt="权限检查列表"> <img src="docs/media/app/archive/scheme2-before-pillow/light-calls-zh.png" width="200" alt="最近通话记录"> <img src="docs/media/app/archive/scheme2-before-pillow/light-sms-zh.png" width="200" alt="最近短信记录"> <img src="docs/media/app/dark-settings-ru.png" width="200" alt="俄语设置">
 
 </details>
 
@@ -791,7 +791,7 @@ node tools/demo/screens.mjs "<path to Chrome or Edge>"   # writes docs/media/adm
 
 ### Phone setup (Android / MIUI / HyperOS)
 
-The **SIP2IM** gateway app implements scheme 2 with a large status ring and Graphite light/dark themes. **Status** shows server/heartbeat, the console device name, today’s SMS-in/out and call counts, SIMs, settings links and the latest call/SMS records. **Checks** has a ring summary, three count tiles and expandable permission/background rows. **Settings** offers **System / Light / Dark** and **Automatic / 简体中文 / 繁體中文（香港）/ English / Русский**. Before binding, scan in the app or enter a six-box code, then explicitly confirm the server. These are physical-device screenshots using synthetic QA data, not real business records. See [App delivery verification](docs/design/20261202-App方案2交付验收.md) (Chinese) for scope, evidence and untested limits.
+The **SIP2IM** gateway app implements scheme 2 with a large status ring and Graphite light/dark themes. **Status** shows server/heartbeat, the console device name, today’s SMS-in/out and call counts, SIMs, settings links and the latest call/SMS records. **Checks** has a ring summary, three count tiles and expandable permission/background rows. **Settings** offers **System / Light / Dark** and **Automatic / 简体中文 / 繁體中文（香港）/ English / Русский**. Before binding, scan in the app or enter a six-box code, then explicitly confirm the server. These current physical-device screenshots have private SIM numbers redacted. Binding/history examples are explicitly archived synthetic QA captures from before the pillow icon; real message/call content views were not opened. See [App delivery verification](docs/design/20261202-App方案2交付验收.md) (Chinese) for scope, evidence and untested limits.
 
 <img src="docs/media/app/light-status-zh.png" width="200" alt="SIP2IM gateway app light-status-zh"> <img src="docs/media/app/dark-status-zh.png" width="200" alt="SIP2IM gateway app dark-status-zh"> <img src="docs/media/app/dark-status-ru.png" width="200" alt="SIP2IM gateway app dark-status-ru">
 
@@ -803,7 +803,7 @@ The **SIP2IM** gateway app implements scheme 2 with a large status ring and Grap
 | A4 | Binding | Tap the scanner to request camera access, or return to manual input when denied. A QR code only prefills a draft; address review and confirmation are still required |
 | A5 | Settings | Theme and interface language are device-local; a manual choice takes precedence over the console. The ⋮ menu contains refresh, console, about and connection details |
 
-More native screens: [binding](docs/media/app/light-bind-zh.png), [checks](docs/media/app/light-checks-zh.png), [check details](docs/media/app/light-checks-detail-zh.png), [calls](docs/media/app/light-calls-zh.png), [SMS](docs/media/app/light-sms-zh.png), [Russian settings](docs/media/app/dark-settings-ru.png).
+More screens (binding/calls/SMS are historical synthetic examples with the former icon; checks/settings are current): [binding](docs/media/app/archive/scheme2-before-pillow/light-bind-zh.png), [checks](docs/media/app/light-checks-zh.png), [check details](docs/media/app/light-checks-detail-zh.png), [calls](docs/media/app/archive/scheme2-before-pillow/light-calls-zh.png), [SMS](docs/media/app/archive/scheme2-before-pillow/light-sms-zh.png), [Russian settings](docs/media/app/dark-settings-ru.png).
 
 > This delivery keeps the deployed Android **debug signing certificate** for an in-place upgrade without losing binding data; it is not a store-signed release. The native UI targets minSdk19; cellular call audio still requires Android13/API33+ and compatible device capabilities. Older physical devices have not been tested.
 

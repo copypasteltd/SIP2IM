@@ -24,6 +24,8 @@ python tools/build-brand-assets.py
 python tools/build-brand-assets.py --check
 ```
 
+实机局部证据：[启动器图标](launcher-soft-pillow.png) · [通知品牌大图](notification-soft-pillow.png)。截图仅保留本项目区域，排除壁纸、其他通知及号码。
+
 全平台定稿及交付范围见 [定稿记录](../../design/20261202-SoftPillow全平台定稿.md)。
 
-Web/document derivative hashes are recorded in [manifest.json](manifest.json). Current README screenshots are rendered from the built synthetic demo or an isolated native QA install; real phone numbers and messages are excluded.
+Web/document derivative hashes are recorded in [manifest.json](manifest.json). Current console screenshots are rendered from the synthetic demo. Current App status/checks/settings captures come from the upgraded phone with SIM numbers redacted; no real message/call content views were opened. Pre-pillow binding/history examples are explicitly archived.

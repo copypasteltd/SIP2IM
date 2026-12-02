@@ -8,7 +8,7 @@
 
 - 用户定稿的 `02-soft-pillow.png` 成为 App、管理后台、favicon、README 和品牌素材的统一来源；通用母版及 Android 别名哈希一致。原 T13 仅存于归档。
 - 重建 mdpi–xxxhdpi 五套桌面、圆形、自适应前景和 App 标志；通知增加同源彩色大图。平台要求的自适应/Apple 底色与单色通知小图保留，其他 PNG 外缘及底部保持透明。
-- 后台侧栏与登录标志使用 contain，去除二次圆角裁切；品牌 URL 带版本参数避免旧缓存。附两套可复现导出脚本、APK 像素校验和资源哈希清单。versionCode 升为 3，沿用现有安装签名；业务与绑定数据不变。
+- 后台侧栏与登录标志使用 contain，去除二次圆角裁切；品牌 URL 带版本参数避免旧缓存。附两套可复现导出脚本、APK 像素校验和资源哈希清单。versionCode 升为 3，沿用现有安装签名；业务与绑定数据不变。Android 构建、123 项测试和包内 16 张图片像素校验通过；覆盖安装后握手在线，当前实机截图已遮挡 SIM 号码，旧绑定/记录合成图移至历史归档。
 
 ### 2026-12-02 · App 方案 2 交付
 
@@ -406,7 +406,7 @@
 
 - The approved `02-soft-pillow.png` now supplies Android, console, favicon, README and shared branding. The canonical master and Android alias have the same hash; the original T13 remains archived only.
 - Regenerated all five density sets of legacy, round and adaptive launcher icons plus the in-app mark, and added the colour notification large icon. Platform-required adaptive/Apple backings and the monochrome notification small icon remain; other PNG exteriors including the bottom stay transparent.
-- Console sidebar/sign-in use contain without another corner mask; brand URLs are versioned for cache refresh. Includes reproducible exporters, APK pixel verification and a derivative hash manifest. versionCode is 3 with the existing signing identity; business behaviour and binding data are preserved.
+- Console sidebar/sign-in use contain without another corner mask; brand URLs are versioned for cache refresh. Includes reproducible exporters, APK pixel verification and a derivative hash manifest. versionCode is 3 with the existing signing identity; business behaviour and binding data are preserved. The Android build, 123 tests and all 16 packaged raster pixel checks passed; in-place upgrade is online. Current native captures redact SIM numbers, while pre-pillow binding/history examples are explicitly archived.
 
 ### 2026-12-02 · App scheme 2 delivery
 
