@@ -1,0 +1,50 @@
+[
+  {
+    "archive": "sip2im-0.1.0-linux-x64.tar.gz",
+    "sha256": "116225bba3e4c357725be1030fe369d8b89ee58bb1387fb9a75196c399453e0d",
+    "bytes": 54041035,
+    "target": "linux-x64",
+    "verification": {
+      "compiled": true,
+      "nativeSmoke": true,
+      "postgres": true,
+      "platformAccounts": false,
+      "acceptance": {
+        "platform": "linux",
+        "reportSha256": "0ce916f5a15433ff9891a4cbbb38a152d16a0b4edcd23b2af97d703f14d974cc",
+        "binarySha256": "2a127ac08c0018b4c03b3519d005e883f8b68d01db3b05c730b71ddc9107d44e",
+        "checks": 33
+      }
+    }
+  },
+  {
+    "archive": "sip2im-0.1.0-windows-x64.zip",
+    "sha256": "3f119050227af6ef4ea35b091cd591940aa5f14c0c2b8918871499a31ca3639d",
+    "bytes": 57307119,
+    "target": "windows-x64",
+    "verification": {
+      "compiled": true,
+      "nativeSmoke": true,
+      "postgres": true,
+      "platformAccounts": false,
+      "acceptance": {
+        "platform": "win32",
+        "reportSha256": "19becc209e28bbe9be714557bdd1d9f6d8cb529c7d97cd9ebca9502c307f024e",
+        "binarySha256": "4b8d7ccf198b1dcda8e32481f01b3aeb8cb0c01ba744d51c8997f9113446b786",
+        "checks": 33
+      }
+    }
+  },
+  {
+    "archive": "sip2im-0.1.0-web.zip",
+    "sha256": "a69c4181cb3dfc6cd63a1eed382bc20a0d9db1ddb4622e660c954d5032ef39ba",
+    "bytes": 731769,
+    "target": "web"
+  },
+  {
+    "archive": "sip2im-0.1.0-backend-source.tar.gz",
+    "sha256": "9f7eac6fe1faf90b95ffed469539511cdfb430a1545a7a188e67df8ac200f4c6",
+    "bytes": 598400,
+    "target": "backend-source"
+  }
+]

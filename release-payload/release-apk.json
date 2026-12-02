@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0",
+  "versionCode": 4,
+  "package": "io.voipgw.gateway",
+  "artifact": "SIP2IM-v0.1.0-android.apk",
+  "sha256": "8e98b042b30d6d7cc909186ca9269d615fb056708c607f1cfec3f1d78da0dc2b",
+  "bytes": 1871479,
+  "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d",
+  "debuggable": false,
+  "verified": true
+}
