@@ -41,7 +41,9 @@ const firstFrames = [{ type: 'auth', token: 'fixture-token' }, { type: 'ping' }]
 it('refreshes original SMS records on a forwarding result hint without sending or replaying',()=>{
  const client=new QueryClient(),invalidate=vi.spyOn(client,'invalidateQueries');
  syncEvent(client,'sms.forward.updated');
- expect(invalidate).toHaveBeenCalledExactlyOnceWith({queryKey:['sms']});
+ expect(invalidate).toHaveBeenCalledTimes(2);
+ expect(invalidate).toHaveBeenNthCalledWith(1,{queryKey:['sms']});
+ expect(invalidate).toHaveBeenNthCalledWith(2,{queryKey:['alerts']});
  expect(useLoginSteps.getState().steps).toEqual({});
 });
 

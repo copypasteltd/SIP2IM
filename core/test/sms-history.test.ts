@@ -10,13 +10,13 @@ it('reads only the Telegram state for each SMS row without changing its cursor o
  const history=new SmsHistory({query} as unknown as pg.Pool);
  const page=await history.list({limit:2});
  expect(page.data.map(row=>JSON.parse(JSON.stringify(row)))).toEqual([
-   {id:'matched',occurredAt:1000,telegramForwardState:'accepted',forwarding:{qq:null,telegram:null}},
-   {id:'absent',occurredAt:1000,telegramForwardState:null,forwarding:{qq:null,telegram:null}},
+   {id:'matched',occurredAt:1000,telegramForwardState:'accepted',forwarding:{qq:null,telegram:null,email:null}},
+   {id:'absent',occurredAt:1000,telegramForwardState:null,forwarding:{qq:null,telegram:null,email:null}},
  ]);
  expect(JSON.parse(Buffer.from(page.nextCursor!,'base64url').toString())).toEqual({time,id:'absent'});
  expect(query.mock.calls[0]![0]).toContain("(SELECT n.state FROM telegram_notification n WHERE n.sms_message_id=m.id AND n.kind='sms') AS \"telegramForwardState\"");
  query.mockResolvedValueOnce({rows:[older]});
- expect((await history.list({limit:2,cursor:page.nextCursor!})).data.map(row=>JSON.parse(JSON.stringify(row)))).toEqual([{id:'older',occurredAt:1000,forwarding:{qq:null,telegram:null}}]);
+ expect((await history.list({limit:2,cursor:page.nextCursor!})).data.map(row=>JSON.parse(JSON.stringify(row)))).toEqual([{id:'older',occurredAt:1000,forwarding:{qq:null,telegram:null,email:null}}]);
  expect(query.mock.calls[1]![1].slice(5,8)).toEqual([time,'absent',3]);
  const failure=new Error('synthetic notification lookup error');
  query.mockRejectedValueOnce(failure);

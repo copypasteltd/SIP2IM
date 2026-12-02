@@ -16,11 +16,11 @@ import { Icon, type IconName } from '../../components/ui/icon';
 import { CommandPalette, type PaletteRoute } from './command-palette';
 import { cycleTheme, resolvedTheme, subscribeTheme, themePreference } from '../../lib/theme';
 
-const routes = ['dashboard','devices','sms','calls','channels','access','commands','alerts','settings'] as const;
+const routes = ['dashboard','devices','sms','calls','channels','email','access','commands','alerts','settings'] as const;
 // Icons and "G <key>" shortcuts (Graphite design spec §8.6).
 const navMeta: Record<typeof routes[number], { icon: IconName; key: string }> = {
   dashboard: { icon: 'dashboard', key: 'd' }, devices: { icon: 'devices', key: 'v' }, sms: { icon: 'sms', key: 's' }, calls: { icon: 'calls', key: 'c' },
-  channels: { icon: 'channels', key: 'p' }, access: { icon: 'access', key: 'a' }, commands: { icon: 'commands', key: 'm' }, alerts: { icon: 'alerts', key: 'l' },
+  channels: { icon: 'channels', key: 'p' }, email: { icon: 'mail', key: 'e' }, access: { icon: 'access', key: 'a' }, commands: { icon: 'commands', key: 'm' }, alerts: { icon: 'alerts', key: 'l' },
   settings: { icon: 'settings', key: ',' },
 };
 const paletteRoutes: PaletteRoute[] = routes.map(route => ({ route, ...navMeta[route] }));

@@ -4,6 +4,33 @@
 
 ## 简体中文
 
+### Unreleased · SMTP / POP3 邮件扩展（源码与隔离验收完成）
+
+[冻结设计](<design/20261203-邮件SMTP-POP3短信与告警扩展方案.md>)与[完整双语操作 / API](<EMAIL.md>)界定本次源码实现；[独立验收台账](<EMAIL-ACCEPTANCE.md>)记录本轮最终回归、真实本机 PG 新装/升级、构建和独立审查结果。下方 v0.1.1 历史数字不是本功能通过证明。本轮不改发行版本 / 历史资产、不部署生产、不操作真实邮箱 / 邮件 / 短信 / 电话、不改手机。安全选项询问未收到回复，不能视为同意；能力只按严格安全默认提供，三个功能及总入口全部关闭。
+
+#### 分层入口、秘密与配置代次
+
+- 邮件是独立文本渠道，`/email` / `/api/email`，不扩 QQ/TG 语音平台枚举、来电 radio 或 Android 设备协议。`enabled`、`smsForwardEnabled`、`smsCommandsEnabled`、`alertsEnabled` 都默认 false；只显式开启所需路径。[类型及默认值](<../core/src/email/types.ts>) · [Web 页面](<../web/src/features/email/email.tsx>) · [服务器 SPA 路由](<../core/src/http/static-web.ts>)
+- 管理 `GET/PUT /api/email`、`POST /api/email/check`、`POST /api/email/command` 都为鉴权 / no-store / strict schema；[email 专用鉴权](<../core/src/email/auth.ts>)在 SQL await 后重采时间，不沿用等待前采样的会话有效期；保存事务再锁定原管理员会话并核时。[路由](<../core/src/email/routes.ts>)
+- 专属当前配置不放通用 settings；GET 只含 `smtpPasswordSet/pop3PasswordSet/commandKeySet`。Web 密码留空保留，显式清除发 null；API 省略保留、非空替换、null 清除，空串无效。缺必需秘密不能启用。CAS 用完整 config + `expectedRevision`，409 冲突先读回合并，不自动重提；503 `EMAIL_CONFIG_UNKNOWN` 不冒写入未发生。[ConfigStore](<../core/src/email/config.ts>) · [Web 秘密 / 草稿](<../web/src/features/email/model.ts>)
+- 每次成功保存（即使相同值）都会增 revision、换 epoch / keyId、重建 mailbox baseline；保存开始即退役旧 capture / abort socket。旧 async 结果不能发布新配置健康或借新收件人；不明提交 / 释放围住该进程直到核对与受控重启。旧 queued 邮件来源短信由原队列收口，不改投。保存不发测试邮件，但显式启用后的自然业务不是只读。
+
+| API | 当前成功返回与动作边界 |
+| --- | --- |
+| `GET /api/email` | `{data:EmailReadback}`，含 schemaVersion 1、revision、scope、公开 config、secret-set 布尔、分开 SMTP/POP3/mailbox 健康，固定 delivery unobserved |
+| `PUT /api/email` | `{expectedRevision,config,secrets?}` → 完整读回；当前配置 CAS、新 epoch；不测试发信 |
+| `POST /api/email/check` | `{expectedRevision}` → **完整 EmailReadback**；仅 SMTP EHLO/TLS/AUTH/QUIT、POP3 CAPA/TLS/USER/PASS/UIDL/LIST/QUIT，不 DATA / RETR / DELE / baseline / SMS |
+| `POST /api/email/command` | `{deviceId,simId,to,body,requestId?,expiresInSec?}` → requestId/expiresAt/to/subject/body；只生成签名邮件文本，不预留、不入队、不发送 |
+
+#### 传输、命令与原记录
+
+- 原生 net/tls 受限客户端只支持证书链 / 主机名校验的 TLS≥1.2 与强制 STARTTLS / POP3 STLS，升级后才认证，无 plain / 降级 / 生产证书绕过。SMTP AUTH PLAIN / LOGIN 是 TLS 内认证，不是明文传输模式；mail TLS 不改变管理 HTTP / SIP / SMPP。每 wire 操作总时限 15 秒，无隐式重提。[wire](<../core/src/email/wire.ts>) · [SMTP](<../core/src/email/smtp.ts>) · [POP3](<../core/src/email/pop3.ts>)
+- From 白名单仅过滤。后台生成三行 HMAC-SHA256 信封，固定数组绑定 installation / epoch / keyId / request UUID / 时间 / device / SIM / 规范目标 / 原文；有效期 60–600 秒（默认 300），未来容差 30 秒，签发不能早于基线。只 CN/HK E.164，不支持短号 / 紧急号；正文≤1000 UTF-16、有效 Unicode、无 NUL。MIME 只单 text/plain UTF-8/ASCII 和有界编码，不处理 HTML / 附件 / 转发 / 自动回复。密钥不导出，只有当前后台生成器，未实现独立 CLI。[command](<../core/src/email/command.ts>) · [MIME](<../core/src/email/mime.ts>)
+- POP3 UIDL / LIST 完整一致、最多 2048、单封 128 KiB、16 new/poll、无 DELE/RSET、无截断/LRU；每次配置后首 poll 仅基线，不 RETR 旧邮件，基线 ready 才准生成。命令 UUID / payload_hash 在原 SMS/task 事务内去重；接纳后只有原调度器发送。最末写再次校验原 config / ownership / device / SIM / expiry，unknown 不重发，不等待设备 ACK 持 SQL 锁。[repo](<../core/src/email/repo.ts>) · [runtime](<../core/src/email/runtime.ts>) · [SMS 写围栏](<../core/src/email/dispatch-authority.ts>)
+- 新收信事务捕获当时 email scope，仅既有通用 `sms_forward` 为真及设备资格合规才准备邮件意图。SMTP 正文 / 终止点写前必须确认原行单向 handoff；final 250 只是 accepted / delivery unobserved，明确拒绝不重试，交接不明 unknown。启动把 prepared→suppressed、handoff→unknown，不续发。公开 `forwarding.email` 的固定结果与旧 NULL 未观测分开；无旧短信补建。[入站短信](<../core/src/devices/inbound-sms.ts>) · [短信读回](<../core/src/sms/history.ts>)
+- 告警仅新 open INSERT 捕获意图，不靠管理员 WS；只有仍 open、同 scope、先前 accepted 的周期才有间隔当前提醒，unknown/rejected/suppressed/ack/resolved 停止。固定内容不含 raw detail/token/SMS正文，不递归发邮件错误告警。[迁移 0040](<../core/migrations/0040_email_alert_current.sql>) · [告警公开结果](<../core/src/alerts/admin-repo.ts>)
+- D08 只单例当前 config / health / mailbox，原短信一个 `email_forward_result`、原 SMS task 防重字段、原活动 alert 一个 `email_result`，无邮件归档 / 收件 / 投递历史、正文副本或日志。[0039](<../core/migrations/0039_email_current_state.sql>)与[0040](<../core/migrations/0040_email_alert_current.sql>)是旧 38 上的 additive 源码迁移，目标总数 40，不改 v0.1.1 资产。停止先停接纳/abort，再排空已接纳 SQL/原结算，后释放 pool/ownership。[main 接线](<../core/src/main.ts>)
+
 ### 0.1.1 业务健康闭环（集成待验）
 
 本节记录 0.1.1 修复边界；实际 Node 22.23.5、两项真实 PG、最终原生二进制各 54 检查及同 Linux 二进制 38 合成业务检查已回填[本版验收](<RELEASE-0.1.1.md>)，Web 最终 49 files / 339 cases 全通过，exit 0，类型与四语检查通过；APK、归档与发布仍待收口。原[健康评估](<design/20261202-业务健康检查评估与更新方案.md>)是修复前评估 / 建议，不应把其中候选字段或旧测试数字当作当前验收；当前管理字段名是 `businessHealth`，不是候选 `healthV1`。v0.1.0 的[发行验收](<RELEASE-0.1.0.md>)与资产保留历史，不覆盖。
@@ -213,6 +240,33 @@ Telegram 文本配对默认关闭。只有私有配置明确启用适配器和 `
 合成演示运行本机内存 API 和实际 Web 构建。录屏展示管理界面和模拟结果。 [演示](../README.md#development)
 
 ## English
+
+### Unreleased · SMTP / POP3 email extension (repository and isolated native acceptance completed)
+
+The [frozen design](<design/20261203-邮件SMTP-POP3短信与告警扩展方案.md>) and [bilingual operating / API guide](<EMAIL.md>) define this source implementation. The [separate acceptance ledger](<EMAIL-ACCEPTANCE.md>) leaves final test / real local-PG / build / review evidence for the integrating owner. Historical v0.1.1 figures below do not verify email. No release bump / asset replacement, production deployment, real mailbox / mail / SMS / call action or phone change is claimed. The security-options question received no reply; silence is not consent. The capability is provided strictly safe by default, with all three features and the master gate off.
+
+#### Independent API, secrets and generations
+
+- Email is a text-only `/email` / `/api/email` channel, not a QQ/TG voice enum, incoming-call radio target or Android protocol change. `enabled/smsForwardEnabled/smsCommandsEnabled/alertsEnabled` all default false. [Types / defaults](<../core/src/email/types.ts>) · [Web page](<../web/src/features/email/email.tsx>) · [SPA routing](<../core/src/http/static-web.ts>)
+- Admin GET/PUT and check/command routes use strict schemas, no-store and original-session checks. [Email-specific authentication](<../core/src/email/auth.ts>) samples time after awaited SQL; saving locks / rechecks the original admin session in the transaction. [Routes](<../core/src/email/routes.ts>)
+- Dedicated current configuration never uses generic settings. GET exposes only `smtpPasswordSet/pop3PasswordSet/commandKeySet`; blank Web replacement keeps, explicit clear sends null. API omission keeps, nonempty replaces, null clears, empty string is invalid. CAS requires complete config plus `expectedRevision`; read back / reconcile 409, never auto-resubmit. 503 `EMAIL_CONFIG_UNKNOWN` does not prove no write. [Store](<../core/src/email/config.ts>) · [Web secret / draft model](<../web/src/features/email/model.ts>)
+- Every successful save, even identical values, increments revision, changes epoch / keyId and resets baseline. Save start fences old captures / aborts sockets; old results cannot publish new health or inherit recipients. Uncertain commit / release fences the process pending investigation / controlled restart. Original queue logic retires old email-origin queued tasks without retargeting. Save sends no test mail, but explicit enablement allows later business work.
+
+| Endpoint | Current success / side-effect boundary |
+| --- | --- |
+| `GET /api/email` | `{data:EmailReadback}`: schemaVersion 1, revision / scope, public config, secret booleans, separate SMTP / POP3 / mailbox observations, fixed delivery unobserved |
+| `PUT /api/email` | `{expectedRevision,config,secrets?}` → full readback; CAS / new epoch, no test mail |
+| `POST /api/email/check` | `{expectedRevision}` → **full EmailReadback**; SMTP EHLO/TLS/AUTH/QUIT, POP3 CAPA/TLS/USER/PASS/UIDL/LIST/QUIT only, no DATA / RETR / DELE / baseline / SMS |
+| `POST /api/email/command` | `{deviceId,simId,to,body,requestId?,expiresInSec?}` → requestId/expiresAt/to/subject/body; signed text only, no reservation / enqueue / send |
+
+#### Transport, commands and original-record state
+
+- Native net/tls clients require chain / hostname-validated TLS≥1.2 or mandatory STARTTLS / POP3 STLS before authentication, no plain / downgrade / production certificate bypass. AUTH PLAIN / LOGIN name mechanisms inside TLS. Mail TLS does not change admin HTTP / SIP / SMPP. Each wire operation has a total 15-second monotonic deadline, no implicit resend. [Wire](<../core/src/email/wire.ts>) · [SMTP](<../core/src/email/smtp.ts>) · [POP3](<../core/src/email/pop3.ts>)
+- From is a filter, not authentication. The admin generator produces three-line HMAC-SHA256 bound to installation / epoch / keyId / request UUID / time / explicit device / SIM / normalized target / exact body. Lifetime 60–600 seconds (default 300), 30-second future tolerance, issued at / after baseline. CN/HK E.164 only, no short / emergency codes; body≤1000 UTF-16 units, valid Unicode, no NUL. MIME accepts one bounded plain UTF-8 / ASCII part, no HTML / attachments / forwarding / automatic mail. Keys are not exported; no standalone CLI is implemented. [Command](<../core/src/email/command.ts>) · [MIME](<../core/src/email/mime.ts>)
+- POP3 requires full matching UIDL / LIST, maximum 2048 mail / 128 KiB each / 16 new per poll, no DELE/RSET or truncation / LRU. First successful poll after every save only baselines, no old RETR; generator requires ready baseline. UUID / payload hash deduplication is atomic on original SMS / task. Only the existing dispatcher sends, with final config / ownership / device / SIM / expiry checks, no SQL lock waiting for device ACK and no unknown retry. [Repo](<../core/src/email/repo.ts>) · [Runtime](<../core/src/email/runtime.ts>) · [Final SMS authority](<../core/src/email/dispatch-authority.ts>)
+- Only new SMS ingress captures an email scope, subject to shared `sms_forward` and device eligibility. A durable one-way original-row handoff precedes SMTP body / dot; final 250 is accepted, not delivered; rejection never retries and uncertain handoff remains unknown. Startup settles prepared→suppressed / handoff→unknown, never resumes mail. Public `forwarding.email` stays separate from legacy NULL / unobserved; no old-SMS intent backfill. [Ingress](<../core/src/devices/inbound-sms.ts>) · [SMS readback](<../core/src/sms/history.ts>)
+- Only new open alert INSERT captures an intent, independently of admin WS. Only still-open, same-scope, prior-accepted episodes remind; unknown/rejected/suppressed/ack/resolved stop. Fixed content omits raw detail / tokens / SMS body and no recursive mail-error alerts exist. [0040](<../core/migrations/0040_email_alert_current.sql>) · [Public alert result](<../core/src/alerts/admin-repo.ts>)
+- D08 adds only singleton current config / health / mailbox, one original-SMS `email_forward_result`, original-task deduplication and one current-alert `email_result`: no mail archive, inbox / delivery history, body copy or log. [0039](<../core/migrations/0039_email_current_state.sql>) / [0040](<../core/migrations/0040_email_alert_current.sql>) are additive source migrations over 38 (target 40), not changed published v0.1.1 assets. Shutdown stops admission / aborts, drains accepted SQL / original settlements, then releases pool / ownership. [Main wiring](<../core/src/main.ts>)
 
 ### 0.1.1 business-health closure (integration pending)
 

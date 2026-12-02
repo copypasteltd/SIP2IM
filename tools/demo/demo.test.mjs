@@ -110,7 +110,8 @@ test('locks transport to the exact local authority and bounds request bodies', a
 test('exposes public health, guards admin data, and revokes demo sessions', async t => {
   const { request, signedIn } = await harness(t);
   const health = data(await request('/api/health'));
-  assert.deepEqual(health.adapters, { qq: 'offline', telegram: 'offline' });
+  assert.deepEqual(health.adapters, { qq: 'online', telegram: 'offline' });
+  // IPC online is deliberately independent from the confirmed synthetic authentication block.
   assert.equal(health.synthetic, true);
   const bad = await request('/api/auth/login', { method: 'POST', body: { username: 'sample', password: 'sample' } });
   error(bad, 401, 'UNAUTHORIZED');

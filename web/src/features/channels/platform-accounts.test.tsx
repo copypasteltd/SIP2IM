@@ -32,7 +32,7 @@ it('saves Telegram and QQ account settings and never sends an empty secret', asy
 it('rejects a non-numeric ID before sending', async () => {
   await i18n.changeLanguage('en');
   useSession.setState({ session: { token: 't', expiresAt: Date.now() + 60_000 } as never });
-  const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ data: empty }), { status: 200 }));
+  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => { expect(init?.method ?? 'GET').toBe('GET'); expect(typeof _url).toBe('string'); return new Response(JSON.stringify({ data: empty }), { status: 200 }); });
   vi.stubGlobal('fetch', fetchMock);
   render(<QueryClientProvider client={new QueryClient()}><PlatformAccounts/></QueryClientProvider>);
   fireEvent.change(await screen.findByLabelText('API ID (from my.telegram.org)'), { target: { value: 'abc' } });

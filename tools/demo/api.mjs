@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { accessRoute } from './access.mjs';
+import {demoEmailReadback} from './email.mjs';
 import { activeDevices, bindingId, bindingRecordId, dashboard, fixtureId, locales, platforms, publicDevice, seedDemo, syntheticNumber, threads } from './fixtures.mjs';
 
 export const HOST = '127.0.0.1';
@@ -529,6 +530,8 @@ export function makeDemoApi({ now = Date.now, port = DEFAULT_PORT, onEvent = () 
       return data({ locale });
     }
     if (path === '/api/auth/password') fail(403, 'DEMO_DISABLED');
+    if (path === '/api/email' && method === 'GET') {queryKeys(query);return data(demoEmailReadback());}
+    if (path === '/api/email' || path.startsWith('/api/email/')) fail(403,'DEMO_DISABLED');
     if (method === 'GET' && path === '/api/business-health') return data({schemaVersion:1,generatedAt:now(),channels:state.channels});
     if (method === 'GET' && path === '/api/dashboard') return data(dashboard(state, now()));
     if (path === bindingPath || path.startsWith(bindingPath + '/')) return bindingRoute(method, path, query, readAuthorized);

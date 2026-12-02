@@ -59,7 +59,7 @@ export function SettingsPage() {
   const query = useQuery({ queryKey: settingsKey, queryFn: ({ signal }) => fetchSettings(signal), retry: false });
   const { status } = useSettingsWriter();
   const readbackFailed = status.kind === 'recovery' && status.read === 'failed';
-  return <><h1>{t('settings')}</h1>{query.data ? <>
+  return <><h1>{t('settings')}</h1><p className="page-note"><a href="/email">{t('emailPage.settingsLink')}</a> · {t('emailPage.independent')}</p>{query.data ? <>
     {query.isError && !readbackFailed && <p role="alert">{t('settingsPage.refreshFailed')}</p>}
     <SectionIndex label={t('shell.sections')}><Form settings={query.data.data}/><MoreSettings settings={query.data.data}/><AccountSettings/></SectionIndex>
   </> : query.isPending ? <p role="status">{t('loading')}</p> : <p role="alert">{t('loadError')}</p>}</>;

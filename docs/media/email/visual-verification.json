@@ -1,0 +1,62 @@
+{
+  "synthetic": true,
+  "realMailSent": false,
+  "checks": [
+    {
+      "locale": "zh-CN",
+      "theme": "light",
+      "path": "/email",
+      "title": "邮件",
+      "hasSmtp": true,
+      "hasPop": true,
+      "overflow": false,
+      "passwordsBlank": true,
+      "networkError": false
+    },
+    {
+      "locale": "en",
+      "theme": "dark",
+      "path": "/email",
+      "title": "Email",
+      "hasSmtp": true,
+      "hasPop": true,
+      "overflow": false,
+      "passwordsBlank": true,
+      "networkError": false
+    },
+    {
+      "locale": "zh-HK",
+      "theme": "light",
+      "path": "/email",
+      "title": "郵件",
+      "hasSmtp": true,
+      "hasPop": true,
+      "overflow": false,
+      "passwordsBlank": true,
+      "networkError": false
+    },
+    {
+      "locale": "ru",
+      "theme": "dark",
+      "path": "/email",
+      "title": "Почта",
+      "hasSmtp": true,
+      "hasPop": true,
+      "overflow": false,
+      "passwordsBlank": true,
+      "networkError": false
+    },
+    {
+      "mobile": true,
+      "theme": "light",
+      "overflow": false,
+      "passwordsBlank": true
+    },
+    {
+      "mobile": true,
+      "theme": "dark",
+      "overflow": false,
+      "passwordsBlank": true
+    }
+  ]
+}

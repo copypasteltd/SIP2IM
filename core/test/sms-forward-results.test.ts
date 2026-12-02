@@ -46,7 +46,7 @@ describe('fixed SMS forwarding projections',()=>{
     const query=vi.fn(async()=>({rows:[{id:'sms_fixture',occurredAt:'10',qqForwardResult:privateProjection,telegramForwardResult:null,telegramForwardState:'accepted'}]}));
     const page=await new SmsHistory({query} as unknown as pg.Pool).list({limit:2});
     expect(page.data).toEqual([{id:'sms_fixture',cursorTime:undefined,occurredAt:10,telegramForwardState:'accepted',
-      forwarding:{qq:projectSmsForwardResult(privateProjection),telegram:null}}]);
+      forwarding:{qq:projectSmsForwardResult(privateProjection),telegram:null,email:null}}]);
     expect(JSON.stringify(page.data)).not.toMatch(/private_pair|accountId|authEpoch|qqForwardResult/);
   });
   it('writes a blocked result only on new inbound insert, never on replay or in place of the device ACK',async()=>{

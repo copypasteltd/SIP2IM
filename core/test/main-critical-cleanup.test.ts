@@ -28,9 +28,10 @@ function fixture() {
   const dispatcher={stop:vi.fn()}, incomingOutbox={stop:vi.fn()}, maintenanceInvalidation={stop:vi.fn()}, adapterRuntime={close:vi.fn()};
   const rejectWorker={stop:vi.fn()}, stopSessions=vi.fn(), media={close:vi.fn(),drain:vi.fn()};
   const qqText={stop:vi.fn()}, textRuntime=adapterRuntime;
+  const emailRuntime={stop:vi.fn()},emailStore={stop:vi.fn(),drain:vi.fn()};
   const smpp={close:vi.fn()},notificationSends={stop:vi.fn()},pairingReplies={stop:vi.fn()},smsFeedback={stop:vi.fn()},callBridge={close:vi.fn()},sipAccess={stop:vi.fn()};
   const wsCloser={start:vi.fn(),wait:vi.fn()}, presence={stop:vi.fn()}, activeSmsRateRuntime={stop:vi.fn()}, deviceConfigSync={stop:vi.fn()};
-  return {pool,ownership,hub,settings,browserCalls,dispatcher,incomingOutbox,maintenanceInvalidation,adapterRuntime,rejectWorker,stopSessions,media,wsCloser,presence,activeSmsRateRuntime,deviceConfigSync,qqText,textRuntime,smpp,notificationSends,pairingReplies,smsFeedback,callBridge,sipAccess};
+  return {pool,ownership,hub,settings,browserCalls,dispatcher,incomingOutbox,maintenanceInvalidation,adapterRuntime,rejectWorker,stopSessions,media,wsCloser,presence,activeSmsRateRuntime,deviceConfigSync,qqText,textRuntime,emailRuntime,emailStore,smpp,notificationSends,pairingReplies,smsFeedback,callBridge,sipAccess};
 }
 const deferred=()=>{let resolve!:()=>void; const promise=new Promise<void>(r=>{resolve=r;}); return {promise,resolve};};
 

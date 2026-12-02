@@ -8,6 +8,8 @@
 
 [简体中文](#简体中文) · [English](#english) · [完整截图 / Screenshots](#screenshots) · [SIP / SMPP](#protocols) · [源码开发 / Development](#development) · [文档 / Docs](#references)
 
+> **Unreleased 源码扩展 / source extension：** SMTP 新短信转发、POP3 签名短信指令和告警邮件已在仓库接线，三个业务开关及总入口默认关闭。**不在下方 v0.1.1 已发布资产内**；本轮源码、回归、真实隔离 PG 新装/升级与构建已完成，精确结果见[邮件验收](<docs/EMAIL-ACCEPTANCE.md>)，旧版数字不是邮件成功证据。独立 `/email` 的配置、严格 TLS 和操作门槛见[邮件说明](<docs/EMAIL.md>)。No real mailbox / SMS / call test, production deployment or phone change is claimed; an unanswered security question is not consent.
+
 ## 简体中文
 
 ### 下载与功能边界
@@ -169,6 +171,17 @@ App 主导航为**状态 / 检查 / 设置**，显示自身设备的统计及最
 | `拨打 号码`（或 `打电话` / `电话` / `call`） | 仅支持此能力的语音后端；先呼叫你，接听后再拨蜂窝号码 |
 
 入站短信可转发给配对用户，通知和短信指令各有开关。[平台登录恢复](<docs/platform-login-recovery.md>)与[部署模板](<deploy/README.md>)含既有组件资料；其中旧端口、分离 Web 和能力说明应结合当前代码核对，不是首发二进制的一键全功能安装器。
+
+### 邮件 SMTP / POP3（Unreleased，默认关闭）
+
+邮件是独立 `/email` 管理页和 `/api/email` 文本能力，不是 QQ / Telegram 语音平台或来电目标。三个开关 `smsForwardEnabled`、`smsCommandsEnabled`、`alertsEnabled` 与总入口 `enabled` 均默认 `false`。仅支持校验证书的 TLS / 强制 STARTTLS，无 plain、无降级；管理台自身 HTTP 不会因此加密，输入凭据前须使用可信网络或既有安全反代。
+
+- **收信转发：** 只处理启用后的新蜂窝短信；还受通用“转发短信”策略及设备资格约束。SMTP 最终 250 仅上游受理，不是邮箱收到、已读或 SMS 送达。旧 NULL = 未观测，不补发；unknown 不重试。
+- **邮件发短信：** From 白名单不是鉴权；先等专用 POP3 邮箱基线 ready，再在后台选择确切设备 / SIM 生成三行 HMAC 命令，人工用纯文本寄出。生成 / 复制不寄信、不入队。首 poll 仅基线，最多 2048 封 / 单封 128 KiB / 每轮 16 new，不 DELE；只接纳有效 CN/HK E.164 目标，排除短号和紧急号。无独立签名 CLI。
+- **告警邮件：** 只捕获新 open 周期；先前 accepted 且仍活动的同 scope 周期才按间隔提醒。unknown / rejected / suppressed / 确认 / 解决停止提醒，无旧告警补推。D08 仅原短信与活动告警固定当前结果，无邮件归档 / 投递历史。
+- **保存与秘密：** 密码留空保留，明确 null 清除，GET 只返回 Set 布尔；CAS 冲突须读回合并，不自动重提。每次成功保存均换 epoch / keyId、重建基线并退役旧 queued 授权；保存不发测试邮件，但明确启用会允许后续业务。连接检查仅认证 / 能力，不 DATA / RETR / 发短信。
+
+安全选项未收到答复不代表启用授权。本轮未测试真实邮箱 / 邮件 / 短信 / 电话，未部署生产、未改手机，也未更新发行版本。完整双语步骤、API 和限制见[邮件操作说明](<docs/EMAIL.md>)；本轮最终证据与真实世界未验范围见[邮件验收](<docs/EMAIL-ACCEPTANCE.md>)，不要套用下方历史 0.1.1 测试数。
 
 ### 健康状态与 QQ 故障恢复
 
@@ -364,6 +377,17 @@ Issue an eight-digit pairing code in **Platform channels** and send it privately
 | `拨打 number` (also `打电话` / `电话` / `call`) | Requires a backend exposing that voice capability; ring you first, then dial through the phone after you answer |
 
 Incoming SMS can be forwarded to the paired user; notifications and SMS commands have separate switches. [Login recovery](<docs/platform-login-recovery.md>) and [deployment templates](<deploy/README.md>) describe existing components. Reconcile historical ports, separate-Web instructions and capability notes with current code; these are not an all-feature installer for the standalone release.
+
+### Email SMTP / POP3 (Unreleased, disabled by default)
+
+Email is an independent `/email` admin page / `/api/email` **text** capability, not a QQ / Telegram voice platform or incoming-call target. The three switches `smsForwardEnabled`, `smsCommandsEnabled`, `alertsEnabled` and master `enabled` all default to `false`. Only certificate-validated TLS or mandatory STARTTLS is offered, without plaintext / downgrade. This does not encrypt admin HTTP: use a trusted network or existing secure reverse proxy before entering secrets.
+
+- **Forward received SMS:** NEW ingress only, also requiring the shared Forward SMS policy and eligible device. Final SMTP 250 means upstream acceptance, not inbox / read / SMS delivery. Legacy NULL is unobserved, never backfilled; unknown never retries.
+- **Mail-to-SMS command:** From is only an allowlist filter, not authentication. Wait for a dedicated POP3 baseline, then select an exact device / SIM in the admin generator and manually mail its three-line HMAC envelope as plain text. Generation / copy does not send or enqueue. First poll baselines only; maximum 2048 mail / 128 KiB each / 16 new per poll, no DELE. Valid CN / HK E.164 only, excluding short / emergency codes. No standalone signing CLI exists.
+- **Alerts:** Only new open episodes capture an intent. Same-scope, still-active episodes may remind only after a previous accepted attempt. Unknown / rejected / suppressed / acknowledgement / resolution stop reminders; old alerts are not backfilled. D08 keeps fixed current outcomes on original SMS / active alerts, no mail archive / delivery history.
+- **Save and secrets:** Blank keeps, explicit null clears, GET returns set booleans only. Read back / reconcile CAS conflicts; no automatic resubmit. Every successful save changes epoch / keyId, resets baseline and retires old queued authority. Save sends no test mail, but explicit enablement permits later business work. Connection check is authentication / capability-only, never DATA / RETR / SMS.
+
+An unanswered security question is not enablement authorization. No live mailbox / mail / SMS / call test, production deployment, phone change or release bump is claimed. See [bilingual operations / API](<docs/EMAIL.md>) and the [new acceptance ledger](<docs/EMAIL-ACCEPTANCE.md>), which records final repository and isolated acceptance results, not live delivery; historical v0.1.1 counts below do not verify email.
 
 ### Health and QQ recovery
 
@@ -652,6 +676,7 @@ Web 构建后运行 `node tools/demo/server.mjs`，打开 [127.0.0.1:41730](http
 | 安装、PostgreSQL、恢复 / Installation, PostgreSQL, recovery | [INSTALL](<docs/INSTALL.md>) · [QUICKSTART](<docs/QUICKSTART.md>) |
 | 使用与可选平台 / Operations and optional platforms | [使用手册 / Usage](<docs/USAGE.md>) · [登录恢复 / Login recovery](<docs/platform-login-recovery.md>) · [部署模板 / Deployment](<deploy/README.md>) |
 | 当前代码与边界 / Current implementation and limits | [Implementation](<docs/IMPLEMENTATION.md>) · [SIP / SMPP](<docs/20261201SIP-SMPP接口接入适配方案.md>) |
+| 未发布邮件扩展 / Unreleased email extension | [Email 操作与 API / Operations and API](<docs/EMAIL.md>) · [Email 验收 / Acceptance](<docs/EMAIL-ACCEPTANCE.md>) · [冻结设计 / Frozen design](<docs/design/20261203-邮件SMTP-POP3短信与告警扩展方案.md>) |
 | 开发与发布 / Development and release | [AGENTS](<AGENTS.md>) · [Contributing](<CONTRIBUTING.md>) · [Changelog](<CHANGELOG.md>) · [Release checklist](<docs/RELEASE-CHECKLIST.md>) · [0.1.1 acceptance](<docs/RELEASE-0.1.1.md>) · [0.1.1 release notes](<docs/RELEASE-NOTES-0.1.1.md>) · [Release tools](<tools/release/README.md>) |
 | 界面与素材 / UI and media | [Graphite](<docs/design/20261201-Graphite设计规范.md>) · [App UI record](<docs/design/20261202-App方案2交付验收.md>) · [Brand](<docs/media/brand/README.md>) |
 

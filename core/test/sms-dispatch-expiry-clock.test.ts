@@ -26,7 +26,7 @@ describe('database-authoritative dispatch expiry',()=>{
  it('reads expiry from the database query',async()=>{
   const query=vi.fn(async(_sql:string)=>({rows:[{id:'t',createdAt:'3',expired:true}]}));
   const tasks=await new SmsQueueRepository({query} as unknown as pg.Pool).queued('d');
-  expect(query.mock.calls[0]![0]).toContain("t.created_at<=now()-interval '24 hours' AS expired");expect(tasks[0]).toMatchObject({createdAt:3,expired:true});
+  expect(query.mock.calls[0]![0]).toContain("t.created_at<=now()-interval '24 hours'");expect(query.mock.calls[0]![0]).toContain("t.origin='email' AND t.expires_at<=now()");expect(tasks[0]).toMatchObject({createdAt:3,expired:true});
  });
  it.each([true,false])('atomically checks expiry and replays/notifies only when update wins: %s',async wins=>{
   const query=vi.fn(async(sql:string)=>{

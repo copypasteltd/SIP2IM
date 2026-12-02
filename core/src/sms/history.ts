@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import {validPgTimestamp} from '../util/cursor.js';
 import {projectSmsForwardResult} from '../channels/sms-forward-results.js';
+import {readEmailForwardProjection} from '../email/repo.js';
 
 // Accept PostgreSQL's timestamp text and ISO UTC cursors while retaining the original precision.
 const validCursorTime=(value:unknown):value is string => typeof value==='string' && validPgTimestamp(value.endsWith('Z') ? value.slice(0,-1)+'+00' : value);
@@ -51,7 +52,7 @@ export class SmsHistory {
       m.device_id AS "deviceId",m.sim_id AS "simId",m.direction,m.peer,m.peer_kind AS "peerKind",m.body,m.parts,
       floor(extract(epoch from m.occurred_at)*1000) AS "occurredAt",
       (SELECT n.state FROM telegram_notification n WHERE n.sms_message_id=m.id AND n.kind='sms') AS "telegramForwardState",
-      m.qq_forward_result AS "qqForwardResult",m.telegram_forward_result AS "telegramForwardResult",
+      m.qq_forward_result AS "qqForwardResult",m.telegram_forward_result AS "telegramForwardResult",m.email_forward_result AS "emailForwardResult",
       CASE WHEN t.id IS NULL THEN NULL ELSE json_build_object('id',t.id,'state',t.state,'errorCode',t.error_code,'origin',t.origin,'updatedAt',floor(extract(epoch from t.updated_at)*1000)) END AS task
       FROM sms_message m LEFT JOIN LATERAL (SELECT * FROM sms_task WHERE sms_message_id=m.id ORDER BY created_at,id LIMIT 1) t ON true
       WHERE ($1::text IS NULL OR m.device_id=$1) AND ($2::text IS NULL OR ($2='null' AND m.sim_id IS NULL) OR ($2<>'null' AND m.sim_id=$2))
@@ -61,9 +62,9 @@ export class SmsHistory {
       [f.deviceId??null,f.simId??null,f.peer??null,f.from===undefined?null:new Date(f.from),f.to===undefined?null:new Date(f.to),cursor?.time??null,cursor?.id??null,f.limit+1,f.toExclusive===undefined?null:new Date(f.toExclusive)]);
     const rows=r.rows as Record<string,unknown>[];
     const data=rows.slice(0,f.limit).map(row=>{
-      const {qqForwardResult,telegramForwardResult,...message}=row;
+      const {qqForwardResult,telegramForwardResult,emailForwardResult,...message}=row;
       return {...message,cursorTime:undefined,occurredAt:Number(row.occurredAt),forwarding:{
-        qq:projectSmsForwardResult(qqForwardResult),telegram:projectSmsForwardResult(telegramForwardResult)}};
+        qq:projectSmsForwardResult(qqForwardResult),telegram:projectSmsForwardResult(telegramForwardResult),email:readEmailForwardProjection(emailForwardResult)}};
     });
     const last=rows[f.limit-1];
     return {data,nextCursor:rows.length>f.limit&&last?Buffer.from(JSON.stringify({time:last.cursorTime,id:last.id})).toString('base64url'):null};

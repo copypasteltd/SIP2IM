@@ -6,7 +6,7 @@ const eventKeys: Record<string, string[][]> = {
   'device.updated': [['devices'], ['dashboard']], 'device.invalidated': [['devices'], ['dashboard'], ['settings']], 'device.online': [['devices'], ['dashboard']], 'device.offline': [['devices'], ['dashboard']],
   'sms.new': [['sms']], 'sms.task.updated': [['commands'], ['sms']], 'call.updated': [['calls'], ['dashboard']],
   'telegram.notification.updated': [['sms'], ['alerts']],
-  'sms.forward.updated': [['sms']],
+  'sms.forward.updated': [['sms'], ['alerts']],
   'channel.updated': [['channels'], ['dashboard'], ['health']], 'channel.login.step': [['channels']], 'pairing.updated': [['channels']],
   'alert.raised': [['alerts'], ['dashboard']], 'alert.resolved': [['alerts'], ['dashboard']], 'settings.updated': [['settings'], ['channels', 'readback']],
 };

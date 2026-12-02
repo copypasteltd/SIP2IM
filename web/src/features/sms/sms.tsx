@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/client';
 import { api, readSmsForwardProjection, type SmsMessage, type SmsThread } from '../../api/endpoints';
 import { Status } from '../../components/ui/status';
+import { EmailResult } from '../email/result';
 import { statusSemantic } from '../../lib/status-map';
 import { SendSms } from './send-sms';
 import { PendingSms } from './pending-sms';
@@ -50,7 +51,7 @@ function RecordedAttribution({ thread }: { thread: SmsThread }) {
 }
 
 /** Incoming records only; NULL is not a queue item, and acceptance never means delivery. */
-export function SmsForwardingStatus({ forwarding }: { forwarding: SmsMessage['forwarding'] }) {
+export function SmsForwardingStatus({ forwarding }: { forwarding: (NonNullable<SmsMessage['forwarding']> & { email?: unknown }) | undefined }) {
   const { t, i18n } = useTranslation();
   return <details className="sms-forwarding-details"><summary>{t('smsForwarding.title')}</summary>
     <dl className="channel-readback business-health-readback">{(['qq', 'telegram'] as const).map(platform => {
@@ -65,7 +66,7 @@ export function SmsForwardingStatus({ forwarding }: { forwarding: SmsMessage['fo
           {projection && <small className="business-health-reason">{t('smsForwarding.noRetry')}</small>}
         </dd>
       </div>;
-    })}</dl>
+    })}<div className="sms-forwarding-result"><dt>{t('email')}</dt><dd><EmailResult value={forwarding?.email}/></dd></div></dl>
   </details>;
 }
 

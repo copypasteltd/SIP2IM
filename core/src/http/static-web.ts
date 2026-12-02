@@ -3,7 +3,7 @@ import { extname, join, relative, isAbsolute, sep } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 
 const types: Record<string,string> = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.png':'image/png', '.ico':'image/x-icon', '.svg':'image/svg+xml', '.webp':'image/webp', '.woff2':'font/woff2', '.woff':'font/woff' };
-const spa = /^\/(?:login|setup|install-guide|dashboard|devices(?:\/[A-Za-z0-9_-]+)?|sms(?:\/[A-Za-z0-9_.~-]+)?|calls(?:\/[A-Za-z0-9_-]+)?|channels|access|settings|commands|alerts)?\/?$/;
+const spa = /^\/(?:login|setup|install-guide|dashboard|devices(?:\/[A-Za-z0-9_-]+)?|sms(?:\/[A-Za-z0-9_.~-]+)?|calls(?:\/[A-Za-z0-9_-]+)?|channels|email|access|settings|commands|alerts)?\/?$/;
 const asset = /^(?:assets\/[A-Za-z0-9_.-]+|favicon(?:-\d+)?\.(?:png|ico)|apple-touch-icon\.png|sip2im-(?:mark|icon-\d+)\.png)$/;
 
 /** Only built public assets. Config, secrets and arbitrary filesystem paths never become routes. */

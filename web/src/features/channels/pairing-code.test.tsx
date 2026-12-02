@@ -88,7 +88,7 @@ it.each([
   ['qq', { data: { available: false } }, 'Pairing codes are not available for this channel right now.'],
   ['telegram', { data: { available: 'true' } }, 'Could not confirm pairing availability.'],
 ] as const)('keeps issuance shut when %s does not return boolean true', async (platform, payload, text) => {
-  const fetcher = vi.fn(async (_path: string, _init?: RequestInit) => response(payload));
+  const fetcher = vi.fn(async (path: string, init?: RequestInit) => { expect(path).toBe('/api/channels/' + platform + '/pairing-availability'); expect(init?.method ?? 'GET').toBe('GET'); return response(payload); });
   vi.stubGlobal('fetch', fetcher);
   show(platform);
   expect(await screen.findByText(text)).toBeInTheDocument();

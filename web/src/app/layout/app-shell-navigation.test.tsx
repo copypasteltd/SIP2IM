@@ -67,10 +67,11 @@ it('keeps the desktop sidebar, native route links, tab order and active subroute
   expect(screen.queryByRole('button', { name: 'Navigation' })).not.toBeInTheDocument();
   const links = within(navigation());
   expect(links.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
-    '/dashboard', '/devices', '/sms', '/calls', '/channels', '/access', '/commands', '/alerts', '/settings',
+    '/dashboard', '/devices', '/sms', '/calls', '/channels', '/email', '/access', '/commands', '/alerts', '/settings',
   ]);
   expect(links.getByRole('link', { name: 'Devices' })).toHaveAttribute('aria-current', 'page');
   expect(links.getByRole('link', { name: 'Alerts' })).toHaveAttribute('href', '/alerts');
+  expect(links.getByRole('link', { name: 'Email' })).toHaveAttribute('href', '/email');
   expect(links.getByRole('link', { name: 'Settings' }).tabIndex).toBe(0);
 });
 

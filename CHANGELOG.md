@@ -4,6 +4,15 @@
 
 ## 简体中文
 
+### Unreleased · SMTP / POP3 邮件短信与告警（源码与隔离验收完成）
+
+- 新增独立 `/email` 管理页与 `/api/email` 配置 / 连接检查 / 签名生成接口；总入口及新短信转发、邮件短信指令、告警三个开关全部默认关闭，不是 QQ/TG 语音平台，不改 Android 协议。四语、明暗 / 移动端、短信 / 告警固定结果读回随现有后台。
+- 邮件只提供证书与主机名校验的 TLS≥1.2 / 强制 STARTTLS，无 plain / 降级。From 白名单非鉴权，邮件发短信使用绑定安装 / epoch / keyId / UUID / 到期 / 设备 / SIM 的三行 HMAC；后台生成只返回文本、不寄出 / 入队，无独立签名 CLI。
+- POP3 UIDL / LIST 全量一致，首轮仅基线不取旧信；最多 2048 封、单封 128 KiB、每轮 16 new，无 DELE / RSET / LRU。SMTP 原行 handoff 确认后一次交接；final 250 仅上游受理，送达未观测，unknown / 拒绝不自动重试。
+- 专属配置秘密只写，Web blank 保留 / null 清除，GET 只返 Set 布尔；严格管理员会话 / CAS / ownership 围栏。每次成功保存新 epoch / keyId、重建基线并退役旧 queued 授权；未知写入先读回 / 调查，不盲重提。
+- additive 0039 / 0040 为原短信、原 SMS/task 和活动告警保存固定当前状态 / 防重，无旧 NULL 回填、邮件档案 / 投递历史 / 正文副本 / 日志（D08）。告警只新 open INSERT，同 scope 先前 accepted 且仍活动才提醒，unknown / 拒绝 / 跳过 / 确认 / 解决停止。
+- 完整使用与 API 见[邮件说明](<docs/EMAIL.md>)；Protocol 43、Core 1681 pass/8条件skip、Web 392全过，两项本机真实PG新装/升级与构建通过，详见[邮件验收](<docs/EMAIL-ACCEPTANCE.md>)，不借 0.1.1 历史数字宣称新功能通过。安全选项无回复不是授权；未做真实邮箱 / 邮件 / 短信 / 电话测试、未部署生产、未改手机、不改发行版本 / 旧资产。
+
 ### 0.1.1 · 2026-12-03 · 业务健康修复（集成待验）
 
 - 分层健康接口：旧 `/api/health` 仅保留 DB / IPC 兼容并标明 legacy scope，不作为业务监控总绿；`/livez` 看进程，`/readyz` 看 Core DB / ownership（200 / 503）。鉴权 `/api/business-health` 与 `/api/channels` 的 `businessHealth` 使用同一投影。
@@ -418,6 +427,15 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### Unreleased · SMTP / POP3 email SMS and alerts (repository and isolated acceptance completed)
+
+- Add independent `/email` admin and `/api/email` configuration / connection-check / signed-generator APIs. Master and all three features (new-SMS forwarding, mail-to-SMS commands, alerts) default off. Email is not a QQ/TG voice platform and does not change Android protocol. Existing four-language / theme / narrow-screen UI shows fixed original-SMS / current-alert results.
+- Require hostname / certificate-validated TLS≥1.2 or mandatory STARTTLS, no plain / downgrade. From is a filter, not authentication; three-line HMAC binds installation / epoch / keyId / UUID / expiry / device / SIM. Admin generation returns text only, no send / enqueue; no standalone signing CLI exists.
+- Require complete matching POP3 UIDL / LIST, baseline-only first poll, maximum 2048 mail / 128 KiB each / 16 new per poll, no DELE / RSET / LRU. SMTP confirms durable original-row handoff before a single write; final 250 is upstream acceptance, delivery unobserved, no unknown / rejection retry.
+- Dedicated write-only secrets: Web blank keeps / null clears, GET returns set booleans only. Admin-session / CAS / ownership guards apply. Every successful save changes epoch / keyId, resets baseline and retires old queued authority; uncertain write requires original readback / investigation, never blind resubmit.
+- Additive 0039 / 0040 retain fixed current state / deduplication on original SMS / task / active alert, no old-NULL backfill, mail archive / delivery history / body copy / log (D08). Only new open alert INSERT creates intent; same-scope, prior-accepted active episodes may remind. Unknown / rejection / suppression / acknowledgement / resolution stop reminders.
+- See [operations / API](<docs/EMAIL.md>) and the [separate acceptance ledger](<docs/EMAIL-ACCEPTANCE.md>): Protocol 43, Core 1681 pass/8 conditional skips, Web 392, two real local PG tests and strict builds passed; historical 0.1.1 counts are not email proof. No reply to a security question is not consent. No real mailbox / mail / SMS / call test, production deployment, phone change or release / old-asset replacement is claimed.
 
 ### 0.1.1 · 2026-12-03 · Business health repair (integration pending)
 

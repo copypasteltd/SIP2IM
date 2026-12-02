@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { transaction } from '../db/pool.js';
 import { validPgTimestamp } from '../util/cursor.js';
+import {readEmailForwardProjection} from '../email/repo.js';
 
 export type AlertState = 'open' | 'acked' | 'resolved';
 type Cursor = { v: 1; state: AlertState | null; time: string; id: string };
@@ -14,7 +15,7 @@ const projection = `id,type,subject_type AS "subjectType",subject_id AS "subject
   floor(extract(epoch from resolved_at)*1000)::double precision AS "resolvedAt"`;
 
 // The episode ID, not the alert's subject, scopes the most recent notification.
-const listProjection = `${projection},
+const listProjection = `${projection},email_result AS "emailPushResult",
   (SELECT n.state FROM telegram_notification n WHERE n.alert_id=alert.id AND n.kind='alert'
     ORDER BY n.ordinal DESC LIMIT 1) AS "telegramPushState"`;
 
@@ -65,7 +66,7 @@ export async function listAlerts(pool: pg.Pool, state: AlertState | null,
   if (options.limit === undefined && options.cursor === undefined) {
     const result = await pool.query<AlertRow>(`SELECT ${listProjection} FROM alert
       WHERE ($1::text IS NULL OR state=$1) ORDER BY first_at DESC,id DESC`, [state]);
-    return { data: result.rows, nextCursor: null };
+    return { data: result.rows.map(projectEmailAlert), nextCursor: null };
   }
   const limit = options.limit ?? 50;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid alert page size');
@@ -83,8 +84,10 @@ export async function listAlerts(pool: pg.Pool, state: AlertState | null,
     nextCursor = encode({ v: 1, state, time: last.cursorTime, id: last.id });
     if (nextCursor.length > alertCursorMax) throw new Error('Alert cursor exceeds limit');
   }
-  return { data: rows.map(({ cursorTime: _, ...row }) => row), nextCursor };
+  return { data: rows.map(({ cursorTime: _, ...row }) => projectEmailAlert(row)), nextCursor };
 }
+
+function projectEmailAlert(row:AlertRow):AlertRow {const {emailPushResult,...publicRow}=row;return {...publicRow,emailPushState:readEmailForwardProjection(emailPushResult)};}
 
 type AckResult = { status: 'unauthorized' | 'missing' } | { status: 'acknowledged'; data: AlertRow };
 

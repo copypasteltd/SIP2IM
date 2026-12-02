@@ -14,7 +14,7 @@ export function initialSetupDraft(): SetupDraft {
 export function withoutSecrets(draft: SetupDraft): SetupDraft { return { ...draft, token: '', databasePassword: '', password: '', passwordConfirm: '' }; }
 export function validPort(value: string): boolean { return /^\d{1,5}$/.test(value) && Number(value) >= 1 && Number(value) <= 65535; }
 export function validHost(value: string): boolean {
-  if (value.length > 253 || /[\s/\\?#@\[\]%]/.test(value)) return false;
+  if (value.length > 253 || /[\s/\\?#@[\]%]/.test(value)) return false;
   if (value.includes(':')) {
     if (!/^[0-9a-fA-F:]+$/.test(value)) return false;
     try { return new URL('http://[' + value + ']/').hostname.length > 0; } catch { return false; }

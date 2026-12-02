@@ -1,4 +1,10 @@
 import { QqText } from './channels/qq-text.js';
+import {EmailConfigStore} from './email/config.js';
+import {authenticateEmailSession} from './email/auth.js';
+import {EmailRepository} from './email/repo.js';
+import {EmailRuntime} from './email/runtime.js';
+import {registerEmailRoutes} from './email/routes.js';
+import {sendAuthorizedEmailSms} from './email/dispatch-authority.js';
 import { PairingService } from './channels/pairing-service.js';
 import { PairingRepository } from './channels/pairing-repo.js';
 import { describeOverlay, platformConfigPath, readPlatformOverlay } from './config/platforms.js';
@@ -137,8 +143,13 @@ let adapterRuntime: AdapterRuntime | undefined;
 const telegramPairing=telegramTextAccount===null ? null : new TelegramPairingStore(pool);
 const telegramSms=telegramPairing && telegramConfig.sms_commands_enabled===true ? new TelegramSmsCommandStore(pool) : null;
 const telegramSmsFeedback=telegramSms ? new TelegramSmsFeedback(pool) : null;
+const emailStore=new EmailConfigStore(pool,{assertOwnership:()=>ownership.assertHeld()});
+await emailStore.init();
+lifecycle.defer(()=>emailStore.drain(),{critical:true});
+const emailRepo=new EmailRepository(pool,{assertOwnership:()=>ownership.assertHeld()});
+let emailRuntime:EmailRuntime|undefined;
 const qqAccount=describeOverlay(await readPlatformOverlay(platformConfigPath(process.env.VOIPGW_CONFIG ?? '/etc/voip-gateway/config.toml')).catch(()=>({telegram:{},qq:{}}))).qq;
-const events=new DeviceEvents(pool,{telegramForwardAccount:telegramForward?telegramTextAccount??undefined:undefined,qqForwardIntent:()=>{if(!config.adapters.qq.enabled||!qqAccount.smsForwardEnabled)return null;return adapterRuntime?.qqForwardIntentScope()??{suppressedReason:'not_ready'};}});
+const events=new DeviceEvents(pool,{telegramForwardAccount:telegramForward?telegramTextAccount??undefined:undefined,qqForwardIntent:()=>{if(!config.adapters.qq.enabled||!qqAccount.smsForwardEnabled)return null;return adapterRuntime?.qqForwardIntentScope()??{suppressedReason:'not_ready'};},emailForwardIntent:()=>{const capture=emailStore.capture();if(!capture?.config.enabled||!capture.config.smsForwardEnabled)return null;const {installationId,epoch,revision}=capture.scope;return {installationId,epoch,revision};}});
 const qqPairing=new PairingService(new PairingRepository(pool));
 const qqReady=()=>config.adapters.qq.enabled && adapterRuntime?.manager.accountReadback('qq')==='logged_in';
 const pairingPort:PairingIssuer|undefined={
@@ -201,6 +212,7 @@ const app=createServer({inspectSmsIdempotency:key=>new SmsIdempotencyRepository(
   },
   probeDevice:async id=>{const r=await pool.query('SELECT online,enabled,paused FROM device WHERE id=$1 AND revoked_at IS NULL',[id]);const d=r.rows[0] as {online:boolean;enabled:boolean;paused:boolean}|undefined;if(!d)return 'DEVICE_OFFLINE';if(!d.enabled||d.paused)return 'DEVICE_DISABLED';if(!d.online)return 'DEVICE_OFFLINE';try{assertAdmission();const ack=await commands.send(id,'probe.run',{items:['smsSend','smsReceive','dial','answer','hangup','dtmf','downlink','uplink','earlyMedia']});if(ack.ok)return 'ok';switch(ack.error){case 'CAPABILITY_UNSUPPORTED':case 'CONFLICT':case 'BAD_MESSAGE':case 'DEVICE_OFFLINE':case 'DEVICE_DISABLED':case 'SMS_PERMISSION_MISSING':case 'TIMEOUT_UNKNOWN':return ack.error;default:return 'INTERNAL';}}catch{return 'TIMEOUT_UNKNOWN';}},listDevices:f=>deviceAdmin.page(f),deviceDetail:id=>deviceDetail.get(id),revokeDevice:(id,authority)=>deviceOperations.revokeDevice(id,authority),updateDevice:async(id,patch,authority)=>{const result=await deviceOperations.updateDevice(id,patch,authority);if(result&&!(typeof result==='object'&&'error' in result))invalidateDevice(id);return result;},publicHost:config.server.public_host,port:config.server.port});
 closeApp=()=>app.close();
+registerEmailRoutes(app,emailStore,{authenticate:t=>authenticateEmailSession(pool,t),assertAdmission,generate:(input,capture)=>{if(!emailRuntime)throw new Error("EMAIL_UNAVAILABLE");return emailRuntime.generate(input,capture);},check:capture=>{if(!emailRuntime)throw new Error("EMAIL_UNAVAILABLE");return emailRuntime.check(capture);}});
 registerPlatformConfig(app, {
   authenticate: token => auth.authenticate(token),
   mainConfigPath: process.env.VOIPGW_CONFIG ?? '/etc/voip-gateway/config.toml',
@@ -255,7 +267,7 @@ const notifyAlert = (id: string) => hub.publishLatest('alert.raised', async () =
     floor(extract(epoch from last_at)*1000)::double precision AS "lastAt",
     floor(extract(epoch from pushed_at)*1000)::double precision AS "pushedAt",
     floor(extract(epoch from resolved_at)*1000)::double precision AS "resolvedAt"
-    FROM alert WHERE state='open' AND (type,subject_type) IN (('sms_ingestion_blocked','device')))
+    FROM alert WHERE state='open' AND (type,subject_type) IN (('sms_ingestion_blocked','device'))
     AND detail->>'eventId' = $1 ORDER BY last_at DESC LIMIT 1`, [id]);
   return result.rows[0] ?? null;
 });
@@ -309,7 +321,10 @@ const dispatcher=new SmsDispatcher({
   prepare: task => {
     if(stopping.aborted)return null;
     const t=task as DispatchRecord;
-    if(t.origin!=='admin'&&t.origin!=='command'&&t.origin!=='api')return null;
+    if(t.origin!=='admin'&&t.origin!=='command'&&t.origin!=='api'&&t.origin!=='email')return null;
+    const emailCapture=t.origin==='email'?emailStore.capture():null;
+    if(t.origin==='email'&&(!emailCapture||!emailCapture.config.enabled||!emailCapture.config.smsCommandsEnabled||!t.emailScope||t.emailScope.installationId!==emailCapture.scope.installationId||t.emailScope.epoch!==emailCapture.scope.epoch||t.emailScope.revision!==emailCapture.scope.revision))return null;
+    const emailAuthority=emailCapture?{scope:emailCapture.scope,isCurrent:()=>{try{assertAdmission();emailCapture.assertCurrent();return true;}catch{return false;}}}:undefined;
     const attached=t.origin==='command' && telegramSms ? adapterRuntime?.captureTelegramText(true)??null : null;
     if(t.origin==='command'&&(!attached||attached.accountId!==t.telegramAccountId))return null;
     const scope=attached && {accountId:attached.accountId,isCurrent:()=>{
@@ -318,13 +333,16 @@ const dispatcher=new SmsDispatcher({
     const transport=commands.prepareSms(t.deviceId,{taskId:t.id,subId:t.subId,slot:t.slot,to:t.to,body:t.body});
     if(!transport)return null;
     const identity={taskId:t.id,deviceId:t.deviceId,simId:t.simId,slot:t.slot,subId:t.subId,commandId:transport.commandId};
-    const attempt=smsAttempts.prepare({...identity,origin:t.origin,telegram:scope??undefined});
+    const attempt=smsAttempts.prepare({...identity,origin:t.origin,telegram:scope??undefined,email:emailAuthority});
     return {
       ...attempt,
       ackDeadline: 'transport',
       send:scope ? (admit?:()=>void)=>{
         const finalWrite=()=>{assertAdmission();admit?.();if(!scope.isCurrent())throw new Error('Telegram SMS authority changed');};
         return sendAuthorizedTelegramSms(pool,identity,scope,finalWrite,()=>transport.send(finalWrite));
+      } : emailAuthority ? (admit?:()=>void)=>{
+        const finalWrite=()=>{assertAdmission();admit?.();if(!emailAuthority.isCurrent())throw new Error('Email SMS authority changed');};
+        return sendAuthorizedEmailSms(pool,identity,emailAuthority,finalWrite,()=>transport.send(finalWrite));
       } : transport.send,
       claim: async () => {
         const claimed = await attempt.claim();
@@ -347,6 +365,11 @@ const activeSmsRateRuntime = new SmsRateRuntime({
   report: () => app.log.error('SMS scheduling failed'),
 });
 smsRateRuntime = activeSmsRateRuntime;
+emailRuntime=new EmailRuntime({store:emailStore,repo:emailRepo,assertAdmission,wakeDevice:id=>smsRateRuntime?.request(id),publish:()=>hub.publish('sms.forward.updated',{platform:'email'},()=>!stopping.aborted)});
+transportLifecycle.defer(()=>emailRuntime!.stop(),{critical:true});
+stopping.addEventListener('abort',()=>{void emailRuntime?.stop();emailStore.stop();},{once:true});
+await emailRuntime.start();
+if(stopping.aborted)return;
 stopping.addEventListener('abort', () => { void activeSmsRateRuntime.stop(); }, { once: true });
 if (stopping.aborted) void activeSmsRateRuntime.stop();
 transportLifecycle.defer(()=>activeSmsRateRuntime.stop(),{critical:true});

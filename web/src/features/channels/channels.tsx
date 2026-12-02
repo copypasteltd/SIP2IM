@@ -52,6 +52,7 @@ export function Channels() {
   if (!query.rows.length && query.isPending && query.mayRead) return <p role="status">{t('loading')}</p>;
   if (!query.rows.length && query.isError) return <p role="alert">{t('loadError')}</p>;
   return <><h1>{t('channels')}</h1>
+    <p className="page-note"><a href="/email">{t('emailPage.settingsLink')}</a> · {t('emailPage.independent')}</p>
     <p>{t('channelReadback.localOnly')}</p>
     {query.stale && <p role="status">{t('businessHealth.staleHelp')}</p>}
     {query.isError && <p role="alert">{t('businessHealth.refreshFailed')}</p>}

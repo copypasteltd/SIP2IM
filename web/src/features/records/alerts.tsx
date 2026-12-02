@@ -8,6 +8,7 @@ import type { Page } from '../../api/client';
 import { ErrorMessage } from '../../components/ui/error-message';
 import { useConnection } from '../../realtime/use-admin-socket';
 import { TelegramNotificationStatus } from '../sms/telegram-notification-status';
+import { EmailResult } from '../email/result';
 
 const states: AlertState[] = ['open', 'acked', 'resolved'];
 const pageSize = 50;
@@ -116,6 +117,7 @@ export function Alerts() {
           <p>{t('records.alertLastAt')}: {timestamp(row.lastAt)}</p>
           <p>{t('records.alertPush')}: {row.pushedAt === null ? t('records.noPushRecorded') : timestamp(row.pushedAt)}</p>
           <TelegramNotificationStatus kind="push" state={row.telegramPushState}/>
+          <dl className="channel-readback"><dt>{t('emailPage.alertResult')}</dt><dd><EmailResult value={(row as Alert & { emailPushState?: unknown }).emailPushState}/></dd></dl>
           {row.detail !== undefined && <details><summary>{t('records.details')}</summary>
             <pre>{JSON.stringify(row.detail, null, 2)}</pre></details>}
           {row.state === 'open' && <button type="button" className="secondary" disabled={busy || !query.data}

@@ -1,0 +1,14 @@
+/* Reuse Graphite / Soft Pillow surfaces and semantic tokens; no new brand. */
+.email-page,.email-config{display:grid;gap:var(--space-3);min-width:0}
+.email-page .panel+.panel,.email-config .panel+.panel{margin-top:0}
+.email-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--space-4)}
+.email-fields .field{max-width:none;margin-bottom:var(--space-2)}
+.email-toggle{display:flex;align-items:center;gap:var(--space-2);min-height:44px;padding:var(--space-1) 0;cursor:pointer}
+.email-secret{border-top:1px solid var(--border-subtle);margin-top:var(--space-3);padding-top:var(--space-1)}
+.email-command-fields{margin:0;padding:0;border:0;min-width:0}
+.email-config .panel>p,.email-page>.panel>p{color:var(--fg-muted)}
+.email-generated{margin-top:var(--space-4);border-top:1px solid var(--border-subtle);padding-top:var(--space-3)}
+.email-generated textarea{font-family:var(--font-mono);overflow-wrap:anywhere}
+.email-health-result{display:contents}
+.email-page .action-row button,.email-config button{min-height:44px}
+@media(max-width:640px){.email-fields{grid-template-columns:minmax(0,1fr)}}

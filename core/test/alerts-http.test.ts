@@ -71,7 +71,7 @@ describe('alert history routes', () => {
       const response = await app.inject({ url: '/api/alerts?state=open', headers });
       expect(response.statusCode).toBe(200);
       expect(response.headers['cache-control']).toBe('no-store');
-      expect(response.json()).toEqual({ data: rows, nextCursor: null });
+      expect(response.json()).toEqual({ data: rows.map(row=>({...row,emailPushState:null})), nextCursor: null });
       expect(query.mock.calls[0]?.[1]).toEqual(['open']);
       expect(query.mock.calls[0]?.[0]).toMatch(/ORDER BY first_at DESC,id DESC$/);
       await app.inject({ url: '/api/alerts', headers });

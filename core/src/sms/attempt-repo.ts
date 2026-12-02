@@ -6,6 +6,7 @@ import type { PreparedSmsDispatch, SmsCommandAck } from './dispatch.js';
 import { replaySmsResults } from './results.js';
 import { enqueueSmsTaskInvalidation } from './task-invalidation.js';
 import {hasTelegramTaskPair,lockTelegramChannel,refuseTelegramTask,type TelegramCommandScope} from './telegram-command-authority.js';
+import {emailConfigurationMatches,hasCurrentEmailTask,lockEmailConfiguration,refuseEmailTask,type EmailSmsAuthority} from '../email/dispatch-authority.js';
 
 type Client = pg.PoolClient;
 
@@ -16,8 +17,9 @@ export interface SmsAttemptClaim {
   slot: number;
   subId: number | null;
   commandId: string;
-  origin?: 'admin'|'command'|'api';
+  origin?: 'admin'|'command'|'api'|'email';
   telegram?: TelegramCommandScope;
+  email?: EmailSmsAuthority;
 }
 type AttemptIdentity = Pick<SmsAttemptClaim, 'taskId' | 'deviceId' | 'commandId'>;
 type LocatedAttempt = { commandId: string };
@@ -66,9 +68,11 @@ export class SmsAttemptRepository {
   }
 
   private async claim(input: SmsAttemptClaim, staged: (xid: string) => void): Promise<boolean> {
+    let claimedEmail = false;
     try {
       return await this.transact(async client => {
-        // Command writers acquire Telegram first; admin tasks retain device → SIM → task order.
+        // Scoped writers acquire their own configuration first; ordinary tasks retain device → SIM → task order.
+        const emailConfiguration = input.origin==='email' ? await lockEmailConfiguration(client) : undefined;
         if(input.origin==='command'){
           const scope=input.telegram;
           if(!scope?.isCurrent())return false;
@@ -81,10 +85,18 @@ export class SmsAttemptRepository {
         }
         const device = await client.query('SELECT id FROM device WHERE id=$1 AND online=true AND enabled=true AND paused=false AND revoked_at IS NULL FOR UPDATE', [input.deviceId]);
         if (device.rowCount !== 1) return false;
-        const sim = await client.query("SELECT id FROM sim WHERE id=$1 AND device_id=$2 AND retired_at IS NULL AND state='ready' AND last_seen_at >= clock_timestamp()-interval '2 hours' AND (NOT $5::boolean OR (needs_review=false AND last_seen_at<=clock_timestamp())) AND slot=$3 AND sub_id IS NOT DISTINCT FROM $4 FOR UPDATE", [input.simId, input.deviceId, input.slot, input.subId, input.origin==='command']);
+        const sim = await client.query("SELECT id FROM sim WHERE id=$1 AND device_id=$2 AND retired_at IS NULL AND state='ready' AND last_seen_at >= clock_timestamp()-interval '2 hours' AND (NOT $5::boolean OR (needs_review=false AND last_seen_at<=clock_timestamp())) AND slot=$3 AND sub_id IS NOT DISTINCT FROM $4 FOR UPDATE", [input.simId, input.deviceId, input.slot, input.subId, input.origin==='command'||input.origin==='email']);
         if (sim.rowCount !== 1) return false;
         const task = await client.query("SELECT t.id FROM sms_task t JOIN sms_message m ON m.id=t.sms_message_id WHERE t.id=$1 AND m.device_id=$2 AND m.sim_id=$3 AND m.direction='out' AND t.state='queued' AND t.origin=$4 FOR UPDATE OF t", [input.taskId, input.deviceId, input.simId,input.origin??'admin']);
         if (task.rowCount !== 1) return false;
+        if(input.origin==='email'){
+          const authority=input.email;
+          const current=authority ? await hasCurrentEmailTask(client,input.taskId,authority.scope) : false;
+          if(!authority || !emailConfigurationMatches(emailConfiguration,authority.scope) || !current || !authority.isCurrent()){
+            await refuseEmailTask(client,input.taskId,'queued');
+            return false;
+          }
+        }
 
         const legacy = await client.query(`SELECT 1 FROM call_outbound_attempt WHERE command_id=$1
           UNION ALL SELECT 1 FROM sms_dispatch_attempt WHERE command_id=$1 OR task_id=$2 LIMIT 1`, [input.commandId, input.taskId]);
@@ -96,16 +108,19 @@ export class SmsAttemptRepository {
         const inserted = await client.query('INSERT INTO sms_dispatch_attempt(task_id,device_id,command_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING task_id', [input.taskId, input.deviceId, input.commandId]);
         if (inserted.rowCount !== 1) throw new AttemptCollision();
         // The statement runs after locking. Expiry can pass while waiting for locks.
-        const updated = await client.query("UPDATE sms_task SET state='dispatched',error_code=NULL,updated_at=now() WHERE id=$1 AND state='queued' AND created_at>clock_timestamp()-interval '24 hours'", [input.taskId]);
+        const updated = await client.query("UPDATE sms_task SET state='dispatched',error_code=NULL,updated_at=now() WHERE id=$1 AND state='queued' AND created_at>clock_timestamp()-interval '24 hours' AND (origin<>'email' OR (expires_at>clock_timestamp() AND created_at<=clock_timestamp()))", [input.taskId]);
         if (updated.rowCount !== 1) throw new AttemptCollision();
         await enqueueSmsTaskInvalidation(client, input.taskId);
         const tx = await client.query<{ xid: string }>('SELECT pg_current_xact_id()::text AS xid');
         const xid = tx.rows[0]?.xid;
         if (!xid) throw new Error('SMS claim transaction identity is unavailable');
         staged(xid);
+        claimedEmail=input.origin==='email';
         return true;
       }, input.origin==='command' ? ()=>{
         if(!input.telegram?.isCurrent())throw new AttemptCollision();
+      } : input.origin==='email' ? ()=>{
+        if(claimedEmail && !input.email?.isCurrent())throw new AttemptCollision();
       } : undefined);
     } catch (error) {
       // Only the original abort with clean rollback/release is a normal no-claim.
