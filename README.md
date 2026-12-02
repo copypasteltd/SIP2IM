@@ -236,7 +236,9 @@ node tools/demo/server.mjs
 
 #### 标志
 
-产品与应用统一命名为 **SIP2IM**，标志采用选型方案 T13（黏土风：电话听筒 → Telegram 纸飞机）。后台的网页图标、侧栏标志和登录页标志都来自这一标志；素材在 [docs/media/brand/](docs/media/brand/)。
+产品与应用统一命名为 **SIP2IM**，当前标志全面采用用户定稿的 **02 Soft Pillow（饱满软枕圆角）**：粉色电话听筒 → 白色箭头 → 蓝色纸飞机圆牌。App、后台侧栏、登录页、favicon 和本文页首标志全部来自同一张 [透明母版](docs/media/brand/sip2im-soft-pillow-master.png)。原 T13 概念图仅存于 [历史归档](docs/media/brand/archive/T13-original-concept.png)，不再用于当前界面。
+
+图标外侧及底部为真实 Alpha 透明；不再叠加网页圆角裁切。Android 多密度资源由 `python tools/export-android-brand.py` 导出，Web/文档资源由 `python tools/build-brand-assets.py` 导出（加 `--check` 校验）；[Android 母版别名](docs/media/brand/android-soft-pillow-master.png)与通用母版字节一致，附 [启动器遮罩预览](docs/media/brand/android-soft-pillow-preview.png)。Android 自适应图标及 Apple 触控图标按平台规范添加匹配紫色底，通知大图使用彩色标志，小通知图维持系统要求的单色。
 
 #### 通用操作
 
@@ -742,7 +744,9 @@ The console supports four interface languages: 简体中文, 繁體中文（香�
 
 #### Logo
 
-Product and app are both named **SIP2IM**. The logo is concept T13 (clay style: phone handset → Telegram paper plane); the favicon, sidebar mark and sign-in mark all derive from it. Assets live in [docs/media/brand/](docs/media/brand/).
+Product and app are both named **SIP2IM**. The approved **02 Soft Pillow** icon is now used throughout: Android, console sidebar, sign-in, favicon and this README share the same [transparent master](docs/media/brand/sip2im-soft-pillow-master.png). The pink handset, white arrow and blue paper-plane badge retain their clay material. The [original T13 concept](docs/media/brand/archive/T13-original-concept.png) is an archive, not a current UI asset.
+
+The exterior including the bottom is real alpha transparency, with no additional CSS corner mask. Reproduce Android assets with `python tools/export-android-brand.py` and Web/document assets with `python tools/build-brand-assets.py` (use `--check` to verify). The [Android master alias](docs/media/brand/android-soft-pillow-master.png) is byte-identical to the shared master; see the [launcher mask preview](docs/media/brand/android-soft-pillow-preview.png). Android adaptive and Apple touch icons use a matching lavender backing where the platform requires it. Notifications use the colour logo as the large icon and retain a monochrome system small icon.
 
 #### Everyday use
 

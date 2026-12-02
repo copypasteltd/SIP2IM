@@ -1,2 +1,2 @@
-/* SIP2IM logo (T13 clay concept, docs/media/brand). Icons elsewhere are inline SVG (components/ui/icon.tsx). */
-.brand-mark{inline-size:28px;block-size:28px;flex:none;border-radius:7px;display:block;object-fit:cover}
+/* Approved 02 soft-pillow: preserve its transparent contour without an extra CSS mask. */
+.brand-mark{inline-size:28px;block-size:28px;flex:none;display:block;object-fit:contain}

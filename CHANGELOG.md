@@ -4,6 +4,12 @@
 
 ## 简体中文
 
+### 2026-12-02 · 全平台采用 02 Soft Pillow
+
+- 用户定稿的 `02-soft-pillow.png` 成为 App、管理后台、favicon、README 和品牌素材的统一来源；通用母版及 Android 别名哈希一致。原 T13 仅存于归档。
+- 重建 mdpi–xxxhdpi 五套桌面、圆形、自适应前景和 App 标志；通知增加同源彩色大图。平台要求的自适应/Apple 底色与单色通知小图保留，其他 PNG 外缘及底部保持透明。
+- 后台侧栏与登录标志使用 contain，去除二次圆角裁切；品牌 URL 带版本参数避免旧缓存。附两套可复现导出脚本、APK 像素校验和资源哈希清单。versionCode 升为 3，沿用现有安装签名；业务与绑定数据不变。
+
 ### 2026-12-02 · App 方案 2 交付
 
 - 补齐状态环、服务器/心跳/设备名、今日统计、SIM 列表、最近通话/短信、设置快捷入口、固定暂停/恢复、六格码与 App 内扫码；扫码仅预填并须确认。检查页改为汇总环、三张计数卡和可展开的逐项列表，含 MIUI/HyperOS 提示。
@@ -395,6 +401,12 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### 2026-12-02 · 02 Soft Pillow across all platforms
+
+- The approved `02-soft-pillow.png` now supplies Android, console, favicon, README and shared branding. The canonical master and Android alias have the same hash; the original T13 remains archived only.
+- Regenerated all five density sets of legacy, round and adaptive launcher icons plus the in-app mark, and added the colour notification large icon. Platform-required adaptive/Apple backings and the monochrome notification small icon remain; other PNG exteriors including the bottom stay transparent.
+- Console sidebar/sign-in use contain without another corner mask; brand URLs are versioned for cache refresh. Includes reproducible exporters, APK pixel verification and a derivative hash manifest. versionCode is 3 with the existing signing identity; business behaviour and binding data are preserved.
 
 ### 2026-12-02 · App scheme 2 delivery
 

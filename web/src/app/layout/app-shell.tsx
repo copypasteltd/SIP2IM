@@ -104,7 +104,7 @@ export function AppShell() {
     }
   }
   return <div className="shell"><a className="skip" href="#main">{t('skip')}</a>
-    <aside className="sidebar"><div className="brand"><img className="brand-mark" src="/sip2im-mark.png" alt="" width="28" height="28"/><div><strong>{t('brand')}</strong><small>{t('subtitle')}</small></div></div>
+    <aside className="sidebar"><div className="brand"><img className="brand-mark" src="/sip2im-mark.png?v=soft-pillow-02" alt="" width="28" height="28"/><div><strong>{t('brand')}</strong><small>{t('subtitle')}</small></div></div>
       <SidebarNavigation>{routes.map(route => route === 'alerts'
         ? <AlertNavLink key={route} session={session} version={version} enabled={!signingOut}/>
         : <NavLink className="nav-link" key={route} to={'/' + route}><Icon name={navMeta[route].icon}/><span className="nav-text">{t(route)}</span>
