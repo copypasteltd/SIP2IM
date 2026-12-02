@@ -4,6 +4,11 @@
 
 ## 简体中文
 
+### 2026-12-03 · 持续交付包含生产部署，邮件扩展上线
+
+- 用户要求后续需求同步部署与线上验证，已写入AGENTS双语长期指令；阻塞须说明原因及版本差异，不以仅本地实现冒交付。真实探测、账号操作、破坏性变更等仍单独授权。
+- 邮件快照 0.1.1-email.b59280f 已部署（功能b59280f、构建baede82）；PG14.24备份克隆迁移演练后生产38→40，邮件默认全关、无凭据。业务记录、QQ原认证阻断保留，公网12资源、接口及设备重连已验证。[部署记录](<docs/deployments/20261203-email-b59280f.md>)。公开v0.1.1资产未覆盖。
+
 ### Unreleased · SMTP / POP3 邮件短信与告警（源码与隔离验收完成）
 
 - 新增独立 `/email` 管理页与 `/api/email` 配置 / 连接检查 / 签名生成接口；总入口及新短信转发、邮件短信指令、告警三个开关全部默认关闭，不是 QQ/TG 语音平台，不改 Android 协议。四语、明暗 / 移动端、短信 / 告警固定结果读回随现有后台。
@@ -427,6 +432,11 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### 2026-12-03 · Deployment-complete delivery and online email extension
+
+- Persisted the user’s standing instruction: future project delivery includes verified production deployment, with backups and live checks. Report blockers and local/production revision differences. Sensitive real-message/account/destructive actions still require specific authorization.
+- Deployed private source snapshot 0.1.1-email.b59280f (feature b59280f, build baede82) after a PG14.24 backup-clone rehearsal, applying production migrations38→40. Email remains disabled and unconfigured; existing records and QQ authentication block are preserved. Public assets, endpoints and device reconnect were verified. [Deployment record](<docs/deployments/20261203-email-b59280f.md>). Historical v0.1.1 assets remain unchanged.
 
 ### Unreleased · SMTP / POP3 email SMS and alerts (repository and isolated acceptance completed)
 

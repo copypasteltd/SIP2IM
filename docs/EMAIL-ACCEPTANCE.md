@@ -2,6 +2,8 @@
 
 [简体中文](#简体中文) · [English](#english) · [操作说明 / Operations](<EMAIL.md>) · [冻结设计 / Frozen design](<design/20261203-邮件SMTP-POP3短信与告警扩展方案.md>)
 
+> **后续部署补充 / Subsequent deployment：** 用户要求后续需求同步生产部署后，邮件实现已上线为 0.1.1-email.b59280f。先在PG14.24生产备份克隆完成38→40迁移和实际二进制启动，再切换生产；邮件全关闭、未设凭据，详见[生产部署记录](<deployments/20261203-email-b59280f.md>)。下文“未部署”是前一源码任务的真实历史边界，不是当前线上仍缺功能。Public release v0.1.1 remains immutable; deployments are tracked by source commit.
+
 > **2026-12-03 · Unreleased · 本轮源码实现与隔离验收记录。** 基线为 v0.1.1 / 8932988；本轮未提升发行版本、覆盖旧资产或部署生产。以下为实际执行结果，不继承旧 [v0.1.1 验收](<RELEASE-0.1.1.md>)数字。源码身份以包含本记录的本地提交为准；真实邮箱、邮件和短信送达未验。
 
 ## 简体中文

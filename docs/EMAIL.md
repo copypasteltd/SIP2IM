@@ -2,6 +2,8 @@
 
 [简体中文](#简体中文) · [English](#english) · [验收状态 / Acceptance](<EMAIL-ACCEPTANCE.md>) · [冻结设计 / Frozen design](<design/20261203-邮件SMTP-POP3短信与告警扩展方案.md>)
 
+> **后续生产部署 / Subsequent deployment（2026-12-03）：** 邮件能力已部署至 [生产 /email](https://sip.mwm.mom/email)，私有快照 0.1.1-email.b59280f；四开关全关、主机/收件人空、秘密未设置。见[生产部署记录](<deployments/20261203-email-b59280f.md>)。下文“未部署”属于此前源码交付阶段的历史范围，不是当前线上状态；未做真实邮箱/短信操作、未改登录或手机。The feature is now deployed disabled, separately from immutable public v0.1.1 assets.
+
 > **Unreleased · 仓库实现与本机隔离验收已完成 / Repository implementation and isolated native acceptance completed.** 此功能不在已发布 v0.1.1 资产内；本文不是启用、真实邮箱测试、真实短信或部署授权。安全选项询问未收到回复，不能将超时、跳过或沉默视为同意。只交付默认关闭的能力；生产未部署、手机未改。This feature is not in the published v0.1.1 assets. No reply to a security-options question is not consent. Capability ships disabled; no production deployment or phone change is claimed.
 
 ## 简体中文

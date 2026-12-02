@@ -8,6 +8,8 @@
 
 [简体中文](#简体中文) · [English](#english) · [完整截图 / Screenshots](#screenshots) · [SIP / SMPP](#protocols) · [源码开发 / Development](#development) · [文档 / Docs](#references)
 
+> **生产部署同步（2026-12-03）：** 邮件扩展已部署到 [线上邮件管理](https://sip.mwm.mom/email)，版本标识为 0.1.1-email.b59280f，四个开关默认关闭且未配置真实邮箱；详见[生产部署与回滚记录](<docs/deployments/20261203-email-b59280f.md>)。后续本项目需求默认包含部署及线上验证，敏感动作仍单独授权。The feature is deployed disabled; public v0.1.1 release assets remain unchanged.
+
 > **Unreleased 源码扩展 / source extension：** SMTP 新短信转发、POP3 签名短信指令和告警邮件已在仓库接线，三个业务开关及总入口默认关闭。**不在下方 v0.1.1 已发布资产内**；本轮源码、回归、真实隔离 PG 新装/升级与构建已完成，精确结果见[邮件验收](<docs/EMAIL-ACCEPTANCE.md>)，旧版数字不是邮件成功证据。独立 `/email` 的配置、严格 TLS 和操作门槛见[邮件说明](<docs/EMAIL.md>)。No real mailbox / SMS / call test, production deployment or phone change is claimed; an unanswered security question is not consent.
 
 ## 简体中文
