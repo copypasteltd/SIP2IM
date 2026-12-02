@@ -1,75 +1,80 @@
 [
   {
-    "file": "light-settings-zh.png",
+    "file": "dark-status-ru.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
     "redactedSIMTextBounds": [],
-    "source": "actual upgraded phone; no business-content views opened"
-  },
-  {
-    "file": "light-status-zh.png",
-    "redactedSIMTextBounds": [
-      [
-        219,
-        1682,
-        932,
-        1738
-      ]
-    ],
-    "source": "actual upgraded phone; no business-content views opened"
-  },
-  {
-    "file": "light-checks-zh.png",
-    "redactedSIMTextBounds": [],
-    "source": "actual upgraded phone; no business-content views opened"
-  },
-  {
-    "file": "light-checks-detail-zh.png",
-    "redactedSIMTextBounds": [],
-    "source": "actual upgraded phone; no business-content views opened"
-  },
-  {
-    "file": "dark-status-zh.png",
-    "redactedSIMTextBounds": [
-      [
-        219,
-        1682,
-        932,
-        1738
-      ]
-    ],
-    "source": "actual upgraded phone; no business-content views opened"
-  },
-  {
-    "file": "dark-checks-zh.png",
-    "redactedSIMTextBounds": [],
-    "source": "actual upgraded phone; no business-content views opened"
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
   },
   {
     "file": "dark-settings-ru.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
     "redactedSIMTextBounds": [],
-    "source": "actual upgraded phone; no business-content views opened"
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
   },
   {
-    "file": "dark-status-ru.png",
-    "redactedSIMTextBounds": [
-      [
-        219,
-        1682,
-        932,
-        1738
-      ]
-    ],
-    "source": "actual upgraded phone; no business-content views opened"
+    "file": "light-settings-zh.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
+    "redactedSIMTextBounds": [],
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
+  },
+  {
+    "file": "light-status-zh.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
+    "redactedSIMTextBounds": [],
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
+  },
+  {
+    "file": "light-calls-zh.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
+    "redactedSIMTextBounds": [],
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
+  },
+  {
+    "file": "light-sms-zh.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
+    "redactedSIMTextBounds": [],
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
+  },
+  {
+    "file": "light-checks-zh.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
+    "redactedSIMTextBounds": [],
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
+  },
+  {
+    "file": "light-checks-detail-zh.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
+    "redactedSIMTextBounds": [],
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
+  },
+  {
+    "file": "dark-status-zh.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
+    "redactedSIMTextBounds": [],
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
+  },
+  {
+    "file": "dark-checks-zh.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
+    "redactedSIMTextBounds": [],
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
   },
   {
     "file": "dark-status-en.png",
-    "redactedSIMTextBounds": [
-      [
-        219,
-        1682,
-        932,
-        1738
-      ]
-    ],
-    "source": "actual upgraded phone; no business-content views opened"
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
+    "redactedSIMTextBounds": [],
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
+  },
+  {
+    "file": "light-unbound-zh.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
+    "redactedSIMTextBounds": [],
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
+  },
+  {
+    "file": "light-bind-zh.png",
+    "source": "Release 0.1.0 / versionCode 4: isolated io.voipgw.gateway.preview QA package on physical Android, official release certificate, local synthetic backend only; no production gateway data read",
+    "redactedSIMTextBounds": [],
+    "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d"
   }
 ]

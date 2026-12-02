@@ -21,7 +21,7 @@ const telegram = adapter.extend({
 });
 export const configSchema = z.object({
  server: z.object({ host: z.string().min(1), port, public_host: z.string().min(1) }),
- database: z.object({ host: z.string().min(1), port, database: z.string().min(1), user: z.string().min(1), password: z.string().min(1) }),
+ database: z.object({ host: z.string().min(1), port, database: z.string().min(1), user: z.string().min(1), password: z.string().min(1), sslMode: z.enum(['disable','require','verify-full']).optional() }),
  paths: z.object({ assets: z.string().min(1), web: z.string().min(1), run: z.string().min(1) }),
  adapters: z.object({ qq: adapter, telegram }),
  // Deprecated and ignored: runtime logging is disabled (D03/D08). Accepted so existing configs still load.
@@ -45,7 +45,7 @@ export type Config = z.infer<typeof configSchema>;
 
 const safePaths = new Set([
   'server','server.host','server.port','server.public_host',
-  'database','database.host','database.port','database.database','database.user','database.password',
+  'database','database.host','database.port','database.database','database.user','database.password','database.sslMode',
   'paths','paths.assets','paths.web','paths.run',
   'adapters','adapters.qq','adapters.qq.enabled','adapters.qq.socket','adapters.telegram',
   'adapters.telegram.enabled','adapters.telegram.socket','adapters.telegram.api_id','adapters.telegram.api_hash',

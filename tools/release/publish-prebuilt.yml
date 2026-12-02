@@ -1,0 +1,115 @@
+name: Publish reviewed prebuilt release
+on:
+  push:
+    branches:
+      - 'release-assets/**'
+permissions:
+  contents: read
+concurrency:
+  group: prebuilt-release
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    outputs:
+      source_commit: ${{ steps.identity.outputs.source_commit }}
+      release_tag: ${{ steps.identity.outputs.release_tag }}
+    steps:
+      - name: Read explicitly pushed asset branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: asset-branch
+      - name: Match existing release tag to current final main commit
+        id: identity
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+          data=json.loads(Path('asset-branch/release-payload/release-input.json').read_text())
+          version=data.get('version',''); tag=data.get('tag',''); commit=data.get('sourceCommit','')
+          if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?',version) or tag!='v'+version or not re.fullmatch(r'[0-9a-f]{40}',commit):
+              raise SystemExit('Invalid declared release identity')
+          def api(route): return json.loads(subprocess.check_output(['gh','api','repos/'+os.environ['GH_REPO']+route],text=True))
+          main=api('/git/ref/heads/main')['object']
+          target=api('/git/ref/tags/'+tag)['object']
+          for _ in range(5):
+              if target['type']!='tag': break
+              target=api('/git/tags/'+target['sha'])['object']
+          if main['type']!='commit' or target['type']!='commit' or main['sha']!=commit or target['sha']!=commit:
+              raise SystemExit('Existing tag and current main must both identify the declared final commit; no tag is created or moved')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as output:
+              output.write('source_commit='+commit+'\nrelease_tag='+tag+'\n')
+          PY
+      - name: Read verifier from that exact main commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ steps.identity.outputs.source_commit }}
+          path: trusted-source
+      - name: Locate preinstalled native Android build tools
+        id: android_tools
+        shell: bash
+        run: |
+          RELEASE_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$RELEASE_BUILD_TOOLS/apksigner"
+          test -x "$RELEASE_BUILD_TOOLS/aapt"
+          printf 'directory=%s\n' "$RELEASE_BUILD_TOOLS" >> "$GITHUB_OUTPUT"
+      - name: Verify all archive hashes, manifests, native evidence and official APK signature
+        shell: bash
+        env:
+          RELEASE_SOURCE_COMMIT: ${{ steps.identity.outputs.source_commit }}
+          RELEASE_ANDROID_TOOLS: ${{ steps.android_tools.outputs.directory }}
+        run: |
+          python3 trusted-source/tools/release/verify-prebuilt.py --payload asset-branch/release-payload --source-commit "$RELEASE_SOURCE_COMMIT" --apksigner "$RELEASE_ANDROID_TOOLS/apksigner" --aapt "$RELEASE_ANDROID_TOOLS/aapt"
+      - name: Hand off immutable verified payload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-release-payload
+          path: asset-branch/release-payload/*
+          if-no-files-found: error
+          retention-days: 2
+  publish:
+    needs: verify
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verified-release-payload
+          path: release-payload
+      - name: Recheck immutable source identity then publish all verified assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_SOURCE_COMMIT: ${{ needs.verify.outputs.source_commit }}
+          RELEASE_TAG: ${{ needs.verify.outputs.release_tag }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          root=Path('release-payload'); data=json.loads((root/'release-input.json').read_text())
+          repo=os.environ['GH_REPO']; commit=os.environ['RELEASE_SOURCE_COMMIT']; tag=os.environ['RELEASE_TAG']
+          def api(route): return json.loads(subprocess.check_output(['gh','api','repos/'+repo+route],text=True))
+          main=api('/git/ref/heads/main')['object']; target=api('/git/ref/tags/'+tag)['object']
+          for _ in range(5):
+              if target['type']!='tag': break
+              target=api('/git/tags/'+target['sha'])['object']
+          if data['sourceCommit']!=commit or data['tag']!=tag or main['sha']!=commit or target['type']!='commit' or target['sha']!=commit:
+              raise SystemExit('Release identity changed after verification')
+          assets=[item['name'] for item in data['artifacts']]+['release-input.json','SHA256SUMS']
+          expected={item['name']:item['sha256'] for item in data['artifacts']}
+          for name, checksum in expected.items():
+              if hashlib.sha256((root/name).read_bytes()).hexdigest()!=checksum:
+                  raise SystemExit('Transferred artifact changed: '+name)
+          existing=subprocess.run(['gh','release','view',tag],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          if existing.returncode==0: raise SystemExit('Release already exists; refusing to replace assets')
+          notes='Native Core/Web packages include their runtime, Web and migrations. PostgreSQL is external. The APK uses the official certificate identified in release-apk.json. QQ/Telegram/Asterisk and other platform runtimes are separate optional components. Real SMS, platform accounts and two-way telephone acceptance are separate from the recorded native installation checks.'
+          subprocess.run(['gh','release','create',tag,'--verify-tag','--target',commit,'--title','SIP2IM '+tag,'--notes-file',str(root/'RELEASE-NOTES.md'),*[str(root/name) for name in assets]],check=True)
+          PY

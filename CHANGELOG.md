@@ -4,6 +4,14 @@
 
 ## 简体中文
 
+### 0.1.0 · 2026-12-02 · 首次正式发行
+
+- 新增四语首次安装向导与内置安装指南：本机初始化口令、只读数据库连接测试、空库迁移、Argon2id 管理员初始化及持久完成围栏。首次安装沿用实际监听地址和端口，完成后关闭所有安装写入口；配置故障与数据库故障不重开安装。
+- 新增内嵌 Web、36 个迁移及原生密码模块的 Linux x86-64 二进制和 Windows x64 ZIP；无需 Node/npm，PostgreSQL 和平台组件单独安装。另提供独立 Web 和完整后端源码/Node dist 包、安装脚本、依赖许可证、哈希清单与受校验的发布工作流。
+- 重写双语 How to start、安装、升级、备份、卸载与排障。更新 49 张 Admin、13 张正式签名 QA 真机截图及 8 张实际安装页截图；合成记录与真实业务验收明确区分。
+- Android 0.1.0 / versionCode 4 使用专用正式发布证书，签名与 Lint 验证通过；QA 包独立安装，不替换现有 debug 网关、不清绑定或队列。最终 Linux 与 Windows 成品各 33 项原生专用空库检查通过。验证范围与限制见 [发行验收](docs/RELEASE-0.1.0.md)。
+
+
 ### 2026-12-02 · 全平台采用 02 Soft Pillow
 
 - 用户定稿的 `02-soft-pillow.png` 成为 App、管理后台、favicon、README 和品牌素材的统一来源；通用母版及 Android 别名哈希一致。原 T13 仅存于归档。
@@ -401,6 +409,14 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### 0.1.0 · 2026-12-02 · First formal release
+
+- Add a four-language first-run wizard and embedded installation guide with a local initialization key, read-only database test, empty-database migrations, Argon2id administrator creation and durable completion fencing. Initial configuration keeps the actual listener; installed or broken configurations never reopen setup writes.
+- Ship Linux x86-64 and Windows x64 self-contained Core/Web binaries with 36 migrations and the native password module. Node/npm is not required; PostgreSQL and platform components remain separate. Include independent Web and complete backend source/Node dist bundles, install scripts, dependency licenses, hashes and verified release automation.
+- Rewrite How to start, install, upgrade, backup, removal and troubleshooting in both languages. Refresh 49 Admin, 13 release-signed isolated QA physical-device and eight actual installer screenshots; distinguish synthetic records from real communications acceptance.
+- Sign Android 0.1.0 / versionCode 4 with a dedicated release certificate and pass signature/Lint checks. The QA install is separate from the existing debug gateway and preserves its binding and queue. Final Linux and Windows artifacts each pass 33 native dedicated-database checks. See [release acceptance](docs/RELEASE-0.1.0.md) for scope and limits.
+
 
 ### 2026-12-02 · 02 Soft Pillow across all platforms
 

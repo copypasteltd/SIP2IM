@@ -1,5 +1,6 @@
 import pg from 'pg';
 import type { Config } from '../config/load.js';
+import { databaseOptions } from './pool.js';
 
 // A separate advisory-lock key from the migration lock. All Core instances
 // accessing the same database must use this exact key.
@@ -33,7 +34,7 @@ export interface OwnershipGuard {
 export async function acquireCoreOwnership(
   config: Config['database'],
   onLost: (error: Error) => void,
-  createClient: () => OwnershipClient = () => new pg.Client({ ...config, connectionTimeoutMillis: 10000, keepAlive: true }),
+  createClient: () => OwnershipClient = () => new pg.Client({ ...databaseOptions(config), connectionTimeoutMillis: 10000, keepAlive: true }),
   timeoutMs = 10000,
   probeIntervalMs = 0,
 ): Promise<OwnershipGuard> {

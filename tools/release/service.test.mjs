@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { chmod, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+const script=fileURLToPath(new URL('./install-native.sh',import.meta.url));
+test('Linux user-unit registration is explicit, quotes paths and removal retains data',{skip:process.platform!=='linux'},async t=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'sip2im-service-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const bin=path.join(root,'bin');await mkdir(bin);const log=path.join(root,'systemctl.log');
+ await writeFile(path.join(bin,'systemctl'),'#!/bin/sh\nprintf "%s\\n" "$*" >> "$SIP2IM_TEST_LOG"\n');await chmod(path.join(bin,'systemctl'),0o755);
+ const binary=path.join(root,'app %$"quote'),data=path.join(root,'private %$"data');await writeFile(binary,'synthetic executable');await chmod(binary,0o755);
+ const env={...process.env,XDG_CONFIG_HOME:path.join(root,'config'),PATH:bin+':'+process.env.PATH,SIP2IM_TEST_LOG:log};
+ const run=args=>spawnSync('bash',[script,...args],{env,encoding:'utf8'});
+ const installed=run(['--action','install','--binary',binary,'--data-dir',data]);assert.equal(installed.status,0,installed.stderr);
+ const unit=await readFile(path.join(root,'config/systemd/user/sip2im.service'),'utf8');assert.ok(unit.includes('%%$$\\"quote'));assert.ok(unit.includes('--host 127.0.0.1'));assert.ok(!unit.includes('User=root'));
+ assert.equal((await lstat(data)).mode&0o777,0o700);assert.equal((await readFile(log,'utf8')).trim(),'--user daemon-reload');
+ assert.notEqual(run(['--action','install','--binary',binary,'--data-dir',data]).status,0);
+ assert.equal(run(['--action','remove']).status,0);assert.ok((await lstat(data)).isDirectory());await assert.rejects(lstat(path.join(root,'config/systemd/user/sip2im.service')),{code:'ENOENT'});
+ const commands=await readFile(log,'utf8');assert.ok(commands.includes('--user disable --now sip2im.service'));assert.ok(!commands.includes('--user start'));
+});

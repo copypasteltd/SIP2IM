@@ -18,6 +18,22 @@ config.toml
 __pycache__/
 .venv/
 release/
+!core/src/release/
+!core/src/release/*.ts
+!tools/release/
+!tools/release/*.mjs
+!tools/release/*.md
+!tools/release/*.py
+!tools/release/*.json
+!tools/release/*.sh
+!tools/release/*.ps1
+!tools/release/*.yml
+!tools/release/.gitignore
+!tools/release/templates/
+!tools/release/templates/*
+tools/release/.native-input-check/
+tools/release/.argon2-poc-*/
+output/
 
 # Never commit local live data, archives or signing and authentication material.
 *.tgz

@@ -4,6 +4,11 @@
 
 ## 简体中文
 
+### 0.1.0 首次安装与成品发行
+
+当前简化启动入口为 [serve](../core/src/serve.ts) → [launch](../core/src/launch.ts)，正常运行保留原 main；无配置时仅启动安全安装服务，不启动业务调度或平台桥接。安装完成以文件锁、尝试 ID、数据库所有权和管理员事务核对，失败不盲重试；正常配置故障不重开初始化。内嵌 Web 与迁移的成品见 [发行验收](RELEASE-0.1.0.md)，首次启动、配置、升级与外置依赖见 [安装指南](INSTALL.md)。
+
+
 > 2026-11-30 起按 [D08](20261130冲突解决文档.md#6-补充决议2026-11-30-第三轮) 只保留来电、去电、通话、收信、发信五类记录：操作审计已移除（迁移 0029），下文提到“审计”的段落描述的是历史实现；其余历史记录的清理见 [22 号方案](22-20261130系统更新迭代方案.md) I1。
 
 ### App 方案 2（2026-12-02）
@@ -176,6 +181,11 @@ Telegram 文本配对默认关闭。只有私有配置明确启用适配器和 `
 合成演示运行本机内存 API 和实际 Web 构建。录屏展示管理界面和模拟结果。 [演示](../README.md#快速演示)
 
 ## English
+
+### First-run setup and native 0.1.0 release
+
+The [serve](../core/src/serve.ts) → [launch](../core/src/launch.ts) wrapper preserves normal main startup and runs only bootstrap routes when genuinely unconfigured. File locks, installation IDs, database ownership and administrator transaction checks fence initialization; failures never authorize blind reinstall. Native packages embed Web/migrations. See [release acceptance](RELEASE-0.1.0.md) and the [installation guide](INSTALL.md).
+
 
 > Since 2026-11-30, per D08 only incoming, outgoing, call, received-SMS and sent-SMS records are kept. Operation audit has been removed (migration 0029); paragraphs below that mention audit describe the previous implementation. Removal of other history follows plan 22, I1.
 

@@ -4,6 +4,9 @@
 
 ## 简体中文
 
+0.1.0 的具体已验证项、最终成品边界与截图来源见 [本次发行验收](RELEASE-0.1.0.md)；下表未勾选的生产/通信门槛不会因创建 Release 自动通过。
+
+
 ### 仓库与演示
 
 - [ ] 双语变更说明、受影响的文档、演示和媒体对应同一份源码。核对中英文入口、相对链接和界面词汇。[接入](../AGENTS.md) · [变更记录](../CHANGELOG.md)
@@ -21,6 +24,9 @@
 - [ ] 在分别授权的原生真机、SIM 和账号上验收权限、SIM 切换、后台恢复、短信回执及平台能力。电话桥接需要实际双向音频和项目人工听测证据。发布材料准确标注已完成门槛及仍待验收的能力。[G0 验收计划](08-测试与验收计划.md) · [历史交接](18-开发部署与交接现状-2026-11-21.md)
 
 ## English
+
+See [0.1.0 acceptance](RELEASE-0.1.0.md) for this release’s exact checks, artifact boundaries and screenshots. Creating a Release does not pass the unchecked production or communications gates below.
+
 
 ### Repository and demo
 

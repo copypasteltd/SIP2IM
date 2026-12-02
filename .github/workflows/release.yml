@@ -1,0 +1,73 @@
+name: Verify native SIP2IM builds
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to verify
+        required: true
+        default: 0.1.0
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: windows-2022
+            target: windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.4.5'
+      - name: Install locked build dependencies
+        shell: bash
+        run: |
+          npm ci --prefix packages/protocol --workspaces=false
+          npm run --prefix packages/protocol build --workspaces=false
+          npm ci --prefix core --workspaces=false
+          npm ci --prefix web --workspaces=false
+      - name: Verify source and resource tests
+        shell: bash
+        run: |
+          node --test tools/release/helpers.test.mjs tools/release/inputs.test.mjs tools/release/service.test.mjs tools/staging/release-pack.test.mjs tools/staging/pack.test.mjs
+          npm run --prefix core typecheck --workspaces=false
+          npm run --prefix core test --workspaces=false -- test/auth.test.ts test/migrate-lifecycle.test.ts test/migration-versions.test.ts test/release-resources.test.ts test/launch-options.test.ts test/static-web.test.ts test/setup-files.test.ts test/setup-database.test.ts test/setup-routes.test.ts
+          npm run --prefix web build --workspaces=false
+      - name: Parse Windows logon-task script
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./tools/release/check-powershell.ps1
+      - name: Compile and smoke test native artifact
+        shell: bash
+        env:
+          RELEASE_TARGET: ${{ matrix.target }}
+          RELEASE_TAG: v${{ inputs.version }}
+        run: |
+          RELEASE_BUN="$(command -v bun)"
+          if [[ "$RUNNER_OS" == Windows ]]; then RELEASE_BUN="$(cygpath -w "$RELEASE_BUN")"; fi
+          node tools/release/build.mjs --target "$RELEASE_TARGET" --version "${RELEASE_TAG#v}" --bun "$RELEASE_BUN" --out-dir release-output
+      - name: Upload reviewed deliverables
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sip2im-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            release-output/sip2im-*.tar.gz
+            release-output/sip2im-*.zip
+            release-output/sip2im-*.sha256
+            release-output/release-summary.json

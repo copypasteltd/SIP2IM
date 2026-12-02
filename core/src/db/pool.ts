@@ -1,6 +1,10 @@
 import pg from 'pg';
 import type { Config } from '../config/load.js';
-export function createPool(config: Config['database']): pg.Pool { return new pg.Pool({ ...config, max: 10, connectionTimeoutMillis: 10000, query_timeout: 10000, statement_timeout: 10000 }); }
+export function databaseOptions(config: Config['database']) {
+  const { sslMode, ...connection } = config;
+  return { ...connection, ssl: sslMode === 'require' ? {rejectUnauthorized:false} : sslMode === 'verify-full' ? {rejectUnauthorized:true} : false };
+}
+export function createPool(config: Config['database']): pg.Pool { return new pg.Pool({ ...databaseOptions(config), max: 10, connectionTimeoutMillis: 10000, query_timeout: 10000, statement_timeout: 10000 }); }
 
 export class TransactionCommitUnknown extends Error {
   constructor(cause: unknown) { super('Transaction COMMIT outcome is uncertain', { cause }); this.name = 'TransactionCommitUnknown'; }

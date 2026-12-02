@@ -32,6 +32,7 @@ import { AuthService,tokenHash } from './auth/service.js';
 import { PgAuthRepository } from './auth/repo.js';
 import { BindingRepository } from './devices/binding.js';
 import { createServer } from './http/server.js';
+import { registerStaticWeb } from './http/static-web.js';
 import { DeviceSessions } from './ws-device/session.js';
 import { AdminSessions } from './ws-admin/session.js';
 import { AdminHub } from './ws-admin/hub.js';
@@ -632,6 +633,7 @@ transportLifecycle.defer(async()=>{
 transportLifecycle.defer(()=>presence.stop(),{critical:true});
 if (stopping.aborted) return;
 assertAdmission();
+if (process.env.SIP2IM_SERVE_WEB === '1') await registerStaticWeb(app, process.env.SIP2IM_WEB_ROOT ?? config.paths.web);
 await app.listen({host:config.server.host,port:config.server.port});
 if (!stopping.aborted) void activeSmsRateRuntime.refresh();
 }, async () => {

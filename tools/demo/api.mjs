@@ -493,6 +493,10 @@ export function makeDemoApi({ now = Date.now, port = DEFAULT_PORT, onEvent = () 
   async function handle({ method, url, headers, body }) {
     const path = url.pathname;
     const query = url.searchParams;
+    if (method === 'GET' && path === '/api/setup/status') {
+      queryKeys(url.searchParams);
+      return data({required:false,phase:'complete',tokenRequired:false});
+    }
     if (method === 'GET' && path === '/api/health') {
       return data({ ok: true, db: 'disabled', adapters: { qq: 'offline', telegram: 'offline' }, synthetic: true });
     }
