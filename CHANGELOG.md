@@ -4,11 +4,18 @@
 
 ## 简体中文
 
+### 0.1.2 · SMTP / POP3 / HMAC 与 QQ 重登（正式成品验收完成）
+
+- SMTP 新短信转发、POP3 HMAC 短信指令与告警邮件纳入 v0.1.2。新安装 / 新配置四开关默认关闭；当前生产已由用户启用的配置、revision / 代次及秘密摘要保留，不恢复默认值。
+- QQ durable operationId 全程保留，login_pending 与认证 latch 分离；retired_unknown 只在确认旧控制连接退役后记录，原执行结果仍未知。公开 online / reconnecting 提示不算登录成功。
+- 目标为 41 迁移与五个主资产加元数据；新正式 APK 0.1.2 / code 6 仅版本元数据，必须重新构建签名，不复用旧包。
+- 当前线上仍是 0.1.2（含已部署邮件能力）；真实 QQ 仍待用户通过官方 QQ 退出桌面会话后手动刷新扫码。未做真实消息、SMS 或电话探测；最终测试、正式APK签名/Lint和生产同步已通过。[发布说明](<docs/RELEASE-NOTES-0.1.2.md>) · [验收记录](<docs/RELEASE-0.1.2.md>)。
+
 ### 2026-12-03 · 修复QQ重新登录无反馈并部署
 
 - 修复Core接纳包装丢失登录operationId、认证阻断覆写pending使QR被拒收、缓存在线提示清空二维码。强认证latch保持，只有同操作真实离线/新认证证据可恢复。
 - 横幅精确定位QQ区域、10秒请求反馈、只读操作状态与精确审计释放；新增0041的retired_unknown仅记录旧连接退役，不自动清unknown，不代表成功或未执行。
-- 精确展示公开NapCat在线拒绝/重连提示，官方QQ退出桌面会话后手动刷新，不自动logout/restart或取缓存二维码。已部署0.1.1-qqfix.2fff7fb，用户已配置的邮件及业务记录保留。[实测与部署](<docs/deployments/20261203-qq-relogin-2fff7fb.md>)。
+- 精确展示公开NapCat在线拒绝/重连提示，官方QQ退出桌面会话后手动刷新，不自动logout/restart或取缓存二维码。已部署0.1.2，用户已配置的邮件及业务记录保留。[实测与部署](<docs/deployments/20261203-qq-relogin-2fff7fb.md>)。
 
 ### 2026-12-03 · 持续交付包含生产部署，邮件扩展上线
 
@@ -443,7 +450,7 @@
 
 - Preserve durable operation IDs through final admission, keep pending QR flow separate from authentication failure, and retain the QR during cached-online warnings. Correlated fresh offline/authentication proof remains required.
 - Add precise banner navigation, bounded request feedback and exact operation/audit reconciliation. Migration0041 adds retired_unknown for explicitly retired old transports, without automatically changing unknown work or claiming success/nonexecution.
-- Show fixed actionable public NapCat online/reconnecting refusals; no implicit logout, restart or cached-QR fallback. Deployed0.1.1-qqfix.2fff7fb while preserving enabled email settings and business records. [Validation and deployment](<docs/deployments/20261203-qq-relogin-2fff7fb.md>).
+- Show fixed actionable public NapCat online/reconnecting refusals; no implicit logout, restart or cached-QR fallback. Deployed0.1.2 while preserving enabled email settings and business records. [Validation and deployment](<docs/deployments/20261203-qq-relogin-2fff7fb.md>).
 
 ### 2026-12-03 · Deployment-complete delivery and online email extension
 

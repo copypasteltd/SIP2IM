@@ -20,8 +20,8 @@ def load_tool(name, filename):
 module = load_tool('verify_prebuilt', 'verify-prebuilt.py')
 COMMIT = '1' * 40
 CERT = '2' * 64  # Synthetic, never the official signing identity.
-VERSION = '0.1.1'
-APK_VERSION_CODE = 5
+VERSION = '0.1.2'
+APK_VERSION_CODE = 6
 
 
 def zip_bytes(files):
@@ -233,7 +233,7 @@ def synthetic_channels():
     } for platform in ('qq', 'telegram')]
 
 
-def resource_fixture(count=38, extra_web=2):
+def resource_fixture(count=41, extra_web=2):
     resources = {'web/index.html': b'<html>synthetic</html>'}
     resources.update({f'web/assets/fixture-{index}.js': b'synthetic web asset' for index in range(extra_web)})
     resources.update({f'migrations/{index:04}_fixture.sql': b'SELECT 1;' for index in range(1, count + 1)})
@@ -415,8 +415,40 @@ class NativeSmokeTests(unittest.TestCase):
         self.assertFalse(smoke.fresh_channels_ok(invalid))
         self.assertFalse(smoke.fresh_channels_ok([]))
 
+    def test_email_defaults_require_strict_false_redacted_secrets_and_unobserved_delivery(self):
+        data = {'schemaVersion': 1, 'revision': 0,
+                'config': {key: False for key in ('enabled', 'smsForwardEnabled', 'smsCommandsEnabled', 'alertsEnabled')},
+                'secrets': {'smtpPasswordSet': False, 'pop3PasswordSet': False, 'commandKeySet': False},
+                'health': {'smtp': {'state': 'disabled', 'reason': 'DISABLED', 'observedAt': None},
+                           'pop3': {'state': 'disabled', 'reason': 'DISABLED', 'observedAt': None},
+                           'mailbox': {'state': 'uninitialized', 'reason': 'DISABLED', 'observedAt': None},
+                           'delivery': 'unobserved'}}
+        body = json.dumps({'data': data}).encode()
+        self.assertTrue(smoke.fresh_email_ok(200, {'cache-control': 'no-store'}, body))
+        self.assertFalse(smoke.fresh_email_ok(200, {}, body))
+        self.assertFalse(smoke.fresh_email_ok(503, {'cache-control': 'no-store'}, body))
+        for key in data['config']:
+            for value in (True, 0, 'false', None):
+                invalid = json.loads(body)
+                invalid['data']['config'][key] = value
+                self.assertFalse(smoke.fresh_email_ok(200, {'cache-control': 'no-store'}, json.dumps(invalid).encode()))
+        for section, key, value in (('secrets', 'smtpPassword', 'private'), ('secrets', 'smtpPasswordSet', True),
+                                    ('health', 'delivery', 'delivered')):
+            invalid = json.loads(body)
+            invalid['data'][section][key] = value
+            self.assertFalse(smoke.fresh_email_ok(200, {'cache-control': 'no-store'}, json.dumps(invalid).encode()))
+
+    def test_pre_email_manifest_keeps_existing_read_only_acceptance_flow(self):
+        manifest, _ = resource_fixture(38)
+        binary = Path(self.cfg['binary'])
+        manifest['binary'] = {'path': binary.name, 'bytes': binary.stat().st_size, 'sha256': module.digest(binary.read_bytes())}
+        binary.with_name('release-manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+        runner = self.runner()
+        self.assertFalse(runner.has_email)
+        self.assertEqual(runner.spa_paths, smoke.SPA_PATHS)
+
     def test_manifest_migration_and_web_counts_are_not_hardcoded(self):
-        for count, extra_web in ((36, 1), (38, 4), (39, 8)):
+        for count, extra_web in ((36, 1), (38, 4), (39, 8), (41, 10)):
             manifest, _ = resource_fixture(count, extra_web)
             records, summary = smoke.manifest_resources(manifest)
             self.assertEqual(summary, {'migrationCount': count, 'schemaVersion': count, 'webResourceCount': extra_web + 1})
@@ -427,7 +459,7 @@ class NativeSmokeTests(unittest.TestCase):
         for records in (manifest['resources'][1:],
                         manifest['resources'][:-1] + [manifest['resources'][-2]],
                         [r for r in manifest['resources'] if r['path'] != 'migrations/0002_fixture.sql'],
-                        manifest['resources'] + [{**manifest['resources'][-1], 'path': 'migrations/0038_duplicate.sql'}],
+                        manifest['resources'] + [{**manifest['resources'][-1], 'path': 'migrations/0041_duplicate.sql'}],
                         manifest['resources'] + [{**manifest['resources'][0], 'path': 'web/../private.key'}]):
             with self.assertRaises(ValueError):
                 smoke.manifest_resources({'resources': records})
@@ -439,8 +471,8 @@ class NativeSmokeTests(unittest.TestCase):
             path = base / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(raw)
-        self.assertEqual(smoke.verify_materialized_resources(self.root / 'data', manifest)['migrationCount'], 38)
-        (base / 'migrations/0038_fixture.sql').write_bytes(b'changed')
+        self.assertEqual(smoke.verify_materialized_resources(self.root / 'data', manifest)['migrationCount'], 41)
+        (base / 'migrations/0041_fixture.sql').write_bytes(b'changed')
         with self.assertRaisesRegex(RuntimeError, 'identity mismatch'):
             smoke.verify_materialized_resources(self.root / 'data', manifest)
 
@@ -491,7 +523,17 @@ class NativeSmokeTests(unittest.TestCase):
                 if kwargs.get('auth_token') != 'synthetic-admin-token':
                     return reply(401, {'error': {'code': 'UNAUTHORIZED'}})
                 return reply(200, {'data': channels if path == '/api/channels' else {'schemaVersion': 1, 'generatedAt': 1, 'channels': channels}})
-            if path in smoke.SPA_PATHS:
+            if path == '/api/email':
+                if kwargs.get('auth_token') != 'synthetic-admin-token':
+                    return reply(401, {'error': {'code': 'UNAUTHORIZED'}})
+                return reply(200, {'data': {'schemaVersion': 1, 'revision': 0,
+                    'config': {key: False for key in ('enabled', 'smsForwardEnabled', 'smsCommandsEnabled', 'alertsEnabled')},
+                    'secrets': {'smtpPasswordSet': False, 'pop3PasswordSet': False, 'commandKeySet': False},
+                    'health': {'smtp': {'state': 'disabled', 'reason': 'DISABLED', 'observedAt': None},
+                               'pop3': {'state': 'disabled', 'reason': 'DISABLED', 'observedAt': None},
+                               'mailbox': {'state': 'uninitialized', 'reason': 'DISABLED', 'observedAt': None},
+                               'delivery': 'unobserved'}}})
+            if path in smoke.SPA_PATHS + smoke.EMAIL_SPA_PATHS:
                 headers['content-type'] = 'text/html'
                 return 200, headers, b'<html>synthetic</html>'
             if path.startswith('/sip2im-mark'):
@@ -504,8 +546,8 @@ class NativeSmokeTests(unittest.TestCase):
         with patch.object(runner, 'start', side_effect=start), patch.object(runner, 'stop') as stop, patch.object(runner, 'wait') as wait, patch.object(runner, 'request', side_effect=response), patch.object(smoke.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout=b'{"ok":true}', stderr=b'')) as run:
             report = runner.run()
         self.assertTrue(report['ok'], report)
-        self.assertEqual(len(report['checks']), 54)
-        self.assertEqual(report['resources']['migrationCount'], 38)
+        self.assertEqual(len(report['checks']), 61)
+        self.assertEqual(report['resources']['migrationCount'], 41)
         self.assertEqual(state['starts'], 2)
         self.assertEqual(run.call_count, 3)
         self.assertEqual([call.args[0] for call in wait.call_args_list], ['/api/setup/status', '/readyz', '/readyz'])
@@ -557,7 +599,7 @@ class ArtifactTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def create_archives(self, version='7.8.9', count=38, extra_web=3, mismatch=False):
+    def create_archives(self, version='7.8.9', count=41, extra_web=3, mismatch=False):
         for target, extension, binary in artifacts.TARGETS:
             body = b'synthetic binary ' + target.encode()
             manifest, _ = resource_fixture(count, extra_web + (1 if mismatch and target == 'windows-x64' else 0))
@@ -572,7 +614,7 @@ class ArtifactTests(unittest.TestCase):
             (self.root / (name + '.sha256')).write_text(module.digest(raw) + '  ' + name + '\n', encoding='utf-8')
 
     def test_archive_version_and_resource_counts_are_dynamic_and_default_read_only(self):
-        for count in (36, 38, 39):
+        for count in (36, 38, 39, 41):
             self.create_archives(count=count)
             with patch.object(artifacts.subprocess, 'run') as run:
                 results = artifacts.verify_archives(self.root, '7.8.9')

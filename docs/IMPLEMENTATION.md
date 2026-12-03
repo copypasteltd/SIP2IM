@@ -4,17 +4,26 @@
 
 ## 简体中文
 
+### v0.1.2 正式发行与当前生产
+
+当前生产运行 **0.1.2 / schema41**，包含此前 0.1.1-email.b59280f 邮件实现；用户明确启用的邮件配置、revision / 代次与秘密摘要保持。v0.1.2成品与生产同步已完成，五个主资产、code6正式APK和最终回归结果见[新版验收](<RELEASE-0.1.2.md>)。[双语发行说明](<RELEASE-NOTES-0.1.2.md>)。
+
+- [接纳包装](<../core/src/channels/login-admission.ts>)把 durable operationId 完整传给适配器；login_pending 与认证 latch 分离。恢复只接受同账号、同连接 / 代次、同 operation 的新鲜公开离线→登录证据。
+- [0041](<../core/migrations/0041_login_retired_unknown.sql>)只扩 retired_unknown 终态约束，不自动修改、释放旧行或清认证 latch；它记录已确证的控制连接退役，原执行结果仍未知。
+- [QQ 公开登录流程](<../adapters/qq/src/napcat-login.mjs>)保留 QR 并精确区分仍在线与重连提示。QQfix 已上线，但真实 QQ 仍待用户通过官方 QQ 退出桌面会话后手动刷新扫码；online / QR / ACK 不是登录成功，不做真实消息、SMS 或电话探测。
+- 新安装 / 新邮件配置四个开关默认 false；现有生产启用配置保留。SMTP / POP3 / HMAC 的生成、基线和单次交接边界见下文及[邮件说明](<EMAIL.md>)。
+
 ### 当前生产：QQ重新登录修复（2026-12-03）
 
-线上0.1.1-qqfix.2fff7fb、schema41；参数保留包装传递durable operationId，适配器pending与认证latch分离，严格同操作公开离线证据才能进入恢复。旧连接退役记录retired_unknown不冒称未执行；UI支持精确状态/release审计，公开在线拒绝有四语说明。已配置的邮件revision3保持启用。[原因、测试、部署及用户步骤](<deployments/20261203-qq-relogin-2fff7fb.md>)。
+线上0.1.2、schema41；参数保留包装传递durable operationId，适配器pending与认证latch分离，严格同操作公开离线证据才能进入恢复。旧连接退役记录retired_unknown不冒称未执行；UI支持精确状态/release审计，公开在线拒绝有四语说明。已配置的邮件revision3保持启用。[原因、测试、部署及用户步骤](<deployments/20261203-qq-relogin-2fff7fb.md>)。
 
 ### 此前邮件生产部署（2026-12-03）
 
 后续需求默认包含测试、备份、生产部署与线上验证，见[长期指令](<../AGENTS.md>)。邮件已部署为 0.1.1-email.b59280f、schema40、默认关闭，原QQ登录与业务记录保留；见[实际部署记录](<deployments/20261203-email-b59280f.md>)。公开Release和线上提交快照分别跟踪，以下源码阶段的未部署表述保留历史。
 
-### Unreleased · SMTP / POP3 邮件扩展（源码与隔离验收完成）
+### v0.1.2 · SMTP / POP3 邮件扩展
 
-[冻结设计](<design/20261203-邮件SMTP-POP3短信与告警扩展方案.md>)与[完整双语操作 / API](<EMAIL.md>)界定本次源码实现；[独立验收台账](<EMAIL-ACCEPTANCE.md>)记录本轮最终回归、真实本机 PG 新装/升级、构建和独立审查结果。下方 v0.1.1 历史数字不是本功能通过证明。本轮不改发行版本 / 历史资产、不部署生产、不操作真实邮箱 / 邮件 / 短信 / 电话、不改手机。安全选项询问未收到回复，不能视为同意；能力只按严格安全默认提供，三个功能及总入口全部关闭。
+[冻结设计](<design/20261203-邮件SMTP-POP3短信与告警扩展方案.md>)与[双语操作 / API](<EMAIL.md>)界定实现；[邮件源码验收](<EMAIL-ACCEPTANCE.md>)是此前隔离范围，v0.1.2 最终新版验收单独回填。能力在当前 QQfix 生产版本中已部署，用户已启用配置保留；新配置三个功能及总入口默认关闭，不新增真实邮箱、短信或电话探测授权。
 
 #### 分层入口、秘密与配置代次
 
@@ -37,7 +46,7 @@
 - POP3 UIDL / LIST 完整一致、最多 2048、单封 128 KiB、16 new/poll、无 DELE/RSET、无截断/LRU；每次配置后首 poll 仅基线，不 RETR 旧邮件，基线 ready 才准生成。命令 UUID / payload_hash 在原 SMS/task 事务内去重；接纳后只有原调度器发送。最末写再次校验原 config / ownership / device / SIM / expiry，unknown 不重发，不等待设备 ACK 持 SQL 锁。[repo](<../core/src/email/repo.ts>) · [runtime](<../core/src/email/runtime.ts>) · [SMS 写围栏](<../core/src/email/dispatch-authority.ts>)
 - 新收信事务捕获当时 email scope，仅既有通用 `sms_forward` 为真及设备资格合规才准备邮件意图。SMTP 正文 / 终止点写前必须确认原行单向 handoff；final 250 只是 accepted / delivery unobserved，明确拒绝不重试，交接不明 unknown。启动把 prepared→suppressed、handoff→unknown，不续发。公开 `forwarding.email` 的固定结果与旧 NULL 未观测分开；无旧短信补建。[入站短信](<../core/src/devices/inbound-sms.ts>) · [短信读回](<../core/src/sms/history.ts>)
 - 告警仅新 open INSERT 捕获意图，不靠管理员 WS；只有仍 open、同 scope、先前 accepted 的周期才有间隔当前提醒，unknown/rejected/suppressed/ack/resolved 停止。固定内容不含 raw detail/token/SMS正文，不递归发邮件错误告警。[迁移 0040](<../core/migrations/0040_email_alert_current.sql>) · [告警公开结果](<../core/src/alerts/admin-repo.ts>)
-- D08 只单例当前 config / health / mailbox，原短信一个 `email_forward_result`、原 SMS task 防重字段、原活动 alert 一个 `email_result`，无邮件归档 / 收件 / 投递历史、正文副本或日志。[0039](<../core/migrations/0039_email_current_state.sql>)与[0040](<../core/migrations/0040_email_alert_current.sql>)是旧 38 上的 additive 源码迁移，目标总数 40，不改 v0.1.1 资产。停止先停接纳/abort，再排空已接纳 SQL/原结算，后释放 pool/ownership。[main 接线](<../core/src/main.ts>)
+- D08 只单例当前 config / health / mailbox，原短信一个 `email_forward_result`、原 SMS task 防重字段、原活动 alert 一个 `email_result`，无邮件归档 / 收件 / 投递历史、正文副本或日志。[0039](<../core/migrations/0039_email_current_state.sql>)与[0040](<../core/migrations/0040_email_alert_current.sql>)是旧 38 上的 additive 源码迁移，邮件阶段总数 40；再加[0041](<../core/migrations/0041_login_retired_unknown.sql>)后 v0.1.2 目标总数 41，不覆盖 v0.1.1 资产。停止先停接纳/abort，再排空已接纳 SQL/原结算，后释放 pool/ownership。[main 接线](<../core/src/main.ts>)
 
 ### 0.1.1 业务健康闭环（集成待验）
 

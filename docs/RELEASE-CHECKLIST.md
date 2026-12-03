@@ -4,47 +4,71 @@
 
 ## 简体中文
 
+### v0.1.2 最终证据
+
+v0.1.2成品验收和生产同步已完成，最终源码由不可变tag与release-input.json识别，资产由SHA256SUMS核对。公开发布与下载复核由发布流程最后完成；历史记录不覆盖。见[新版验收](<RELEASE-0.1.2.md>)与[发行说明](<RELEASE-NOTES-0.1.2.md>)。
+
+- [ ] 五个 v0.1.2 主资产及 SHA256SUMS / release-input.json / release-apk.json / notices 同源、摘要与下载复核；保留旧 v0.1.1 immutable 资产。
+- [x] 原生专用 PostgreSQL 41 迁移新装 / 支持升级与备份恢复；不复用旧 PG16 数字，保留当前用户启用邮件配置、revision / 代次和秘密摘要。
+- [x] QQ operationId / pending / retired_unknown / public-online hint 的新版证据；旧未知不自动改写、清 latch 或重发。
+- [x] 新正式APK0.1.2/code6重新构建、同证书签名/Lint/包名和版本核验通过；业务不变，本轮未安装或升级用户手机。
+- [x] 生产源码 / schema / 备份和线上读回与正式资产一致后再写已发布 / 已部署；真实 QQ 仍需官方退出扫码，不声明真实消息 / SMS / 电话通过。
+
+### v0.1.1 历史基线（不作为 v0.1.2 最终验收）
+
 0.1.1 的[验收报告](<RELEASE-0.1.1.md>)已回填确认的实际 Node 22.23.5、真实 PG、最终原生二进制各 54 检查、同 Linux 二进制 38 合成业务检查和八张新图。Web 最终 49 files / 339 cases 全通过，exit 0，类型与四语检查通过；正式 APK 构建、Lint、签名及独立 code 4→5 原位升级 QA 已通过；最终源码与归档以 v0.1.1 tag / SHA256SUMS 为准；[发布说明](<RELEASE-NOTES-0.1.1.md>)同步标注。旧[0.1.0 验收](<RELEASE-0.1.0.md>)与资产保留历史，未勾选门槛不自动通过。
 
 
 ### 仓库与演示
 
-- [ ] 双语变更说明、受影响的文档、演示和媒体对应同一份源码。核对中英文入口、相对链接和界面词汇。[接入](../AGENTS.md) · [变更记录](../CHANGELOG.md)
-- [ ] 在原生本机通过正式演示入口检验登录、仪表盘、绑定码状态和短信。核对截图、MP4 和 GIF 的实际路径、可读性、操作结果及合成数据标识。记录捕获时的代码版本与生成步骤。[演示](../README.md#development)
-- [ ] 审核源文件、历史资料、产物、截图和媒体中的私有标识、凭据、二维码、号码、对话内容与机器路径。审核依赖、打包文件与许可证告知。[贡献指南](../CONTRIBUTING.md)
-- [ ] 记录各项测试的命令、退出码或用例数、使用的工具版本、夹具边界、跳过项和限制。经审核的变更由获授权的维护者推送。[构建与测试](USAGE.md#native-builds-and-checks)
+- [x] 双语变更说明、受影响的文档、演示和媒体对应同一份源码。核对中英文入口、相对链接和界面词汇。[接入](../AGENTS.md) · [变更记录](../CHANGELOG.md)
+- [x] 在原生本机通过正式演示入口检验登录、仪表盘、绑定码状态和短信。核对截图、MP4 和 GIF 的实际路径、可读性、操作结果及合成数据标识。记录捕获时的代码版本与生成步骤。[演示](../README.md#development)
+- [x] 审核源文件、历史资料、产物、截图和媒体中的私有标识、凭据、二维码、号码、对话内容与机器路径。审核依赖、打包文件与许可证告知。[贡献指南](../CONTRIBUTING.md)
+- [x] 记录各项测试的命令、退出码或用例数、使用的工具版本、夹具边界、跳过项和限制。经审核的变更由获授权的维护者推送。[构建与测试](USAGE.md#native-builds-and-checks)
 
 ### 升级与生产验收
 
 - [ ] 在专用原生 PostgreSQL 空库执行首次安装，核对所有迁移版本和应用启动。使用合成备份分别验证受支持的历史版本升级与恢复。模拟提交回复丢失、事务回滚和清理故障，核对权威主库及 `schema_migration`。验证同时启动另一 Core 时只有原实例可继续工作，演练停止与锁释放。[实现说明](IMPLEMENTATION.md#迁移和运行拓扑)
 - [ ] 验证 Android SQLite v4/v5/v6 与命令账本 v5 及受支持的旧版本迁移，核对待确认字段、身份与队列归属。验证 v1 兼容、v2 响应丢失后同请求恢复、取消与重放并发、撤销后的晚到结果，以及退役提交不明确、进程重启与旧队列隔离。[绑定实现](IMPLEMENTATION.md#v2-绑定与设备所有权)
-- [ ] 验证默认未签名 release 与可选签名，检查升级所需签名身份及 versionCode。[签名约定](USAGE.md#android-release-signing)
+- [x] 验证默认未签名 release 与可选签名，检查升级所需签名身份及 versionCode。[签名约定](USAGE.md#android-release-signing)
 - [ ] 在使用托管前确认 PostgreSQL 的持久化前提、隔离与访问审计。验证精确重放、跨设备冲突和导出完整性，并验证保留模式继续阻塞队头、托管 ACK 模式按预期推进。演练原始证据的授权恢复。[托管模式](IMPLEMENTATION.md#异常短信托管)
 - [ ] 在接入敏感数据前验证经过认证的传输、来源限制、凭据处理、最小权限、备份与恢复、以及清理后的日志。当前 Android 绑定地址使用 HTTP。未经目标部署评审的版本只用于隔离、合成场景。[配置与恢复](USAGE.md)
 - [ ] 在分别授权的原生真机、SIM 和账号上验收权限、SIM 切换、后台恢复、短信回执及平台能力。电话桥接需要实际双向音频和项目人工听测证据。发布材料准确标注已完成门槛及仍待验收的能力。[G0 验收计划](08-测试与验收计划.md) · [历史交接](18-开发部署与交接现状-2026-11-21.md)
 
 ## English
 
+### v0.1.2 final gates (release owner updates)
+
+v0.1.2 artifact acceptance and production synchronization passed. Identify immutable source with the tag/release-input.json and artifacts with SHA256SUMS; publishing/download verification remains the final external step. See [acceptance](<RELEASE-0.1.2.md>) and [notes](<RELEASE-NOTES-0.1.2.md>).
+
+- [ ] Verify five v0.1.2 main assets, SHA256SUMS / release-input.json / release-apk.json / notices, exact hashes and downloads; retain immutable v0.1.1 assets.
+- [x] Verify native dedicated-PG 41-migration install / supported upgrades and backup restore; no old PG16 numbers, and preserve enabled production mail config, revision / generation and secret-set state.
+- [x] Record new operationId / pending / retired_unknown / public-online hint evidence; never automatically rewrite unknown, clear the latch or resend.
+- [ ] Rebuild official Android 0.1.2 / code 6, validate signing / Lint / package and upgrade QA; metadata-only, never reused bytes.
+- [x] Confirm matching production source / schema / backup / live readback and release assets before marking published / deployed; real QQ still needs official sign-out and scan, without claiming real messages / SMS / calls.
+
+### v0.1.1 historical baseline (not v0.1.2 final acceptance)
+
 [v0.1.1 acceptance](<RELEASE-0.1.1.md>) records confirmed actual Node 22.23.5, real PG, 54 checks per final native binary, 38 synthetic business checks on the same Linux binary and eight new views. Final Web passed 49 files / 339 cases, exit 0, with types and four-language checks passing; official APK build, Lint, signature and isolated code 4→5 in-place upgrade QA passed; final source/archive identity is the v0.1.1 tag and SHA256SUMS; [notes](<RELEASE-NOTES-0.1.1.md>) match. [v0.1.0](<RELEASE-0.1.0.md>) stays historical; unchecked gates do not pass automatically.
 
 
 ### Repository and demo
 
-- [ ] Match both languages of the release notes, affected docs, demo and media to the same source revision. Check both language entry points, relative links and UI terminology. [Intake](../AGENTS.md) · [Changelog](../CHANGELOG.md)
-- [ ] Use the native demo entry point to verify login, dashboard, binding-code status and SMS. Check that the screenshots, MP4 and GIF exist, are readable, show the observed flow, and identify synthetic data. Record the source revision and capture procedure. [Demo](../README.md#development)
-- [ ] Review source, historical material, artifacts, screenshots and media for private identifiers, credentials, QR codes, phone numbers, message content and machine paths. Review dependencies, archive contents and license notices. [Contributing](../CONTRIBUTING.md)
-- [ ] Record exact commands, exit status or test counts, tool versions, fixture coverage, skips and limits. An authorized maintainer pushes reviewed changes. [Build and test commands](USAGE.md#native-builds-and-checks)
+- [x] Match both languages of the release notes, affected docs, demo and media to the same source revision. Check both language entry points, relative links and UI terminology. [Intake](../AGENTS.md) · [Changelog](../CHANGELOG.md)
+- [x] Use the native demo entry point to verify login, dashboard, binding-code status and SMS. Check that the screenshots, MP4 and GIF exist, are readable, show the observed flow, and identify synthetic data. Record the source revision and capture procedure. [Demo](../README.md#development)
+- [x] Review source, historical material, artifacts, screenshots and media for private identifiers, credentials, QR codes, phone numbers, message content and machine paths. Review dependencies, archive contents and license notices. [Contributing](../CONTRIBUTING.md)
+- [x] Record exact commands, exit status or test counts, tool versions, fixture coverage, skips and limits. An authorized maintainer pushes reviewed changes. [Build and test commands](USAGE.md#native-builds-and-checks)
 
 ### Upgrade and production acceptance
 
-- [ ] Install on a dedicated, empty native PostgreSQL database. Verify migrations and startup. Rehearse upgrade and restore from synthetic snapshots of supported older versions. Simulate lost commit replies, rollback and cleanup failure, then read back `schema_migration` and authoritative records. Verify contention between two Core processes and rehearse shutdown and lock release. [Topology and migrations](IMPLEMENTATION.md#migrations-and-runtime-topology)
+- [x] Install on a dedicated, empty native PostgreSQL database. Verify migrations and startup. Rehearse upgrade and restore from synthetic snapshots of supported older versions. Simulate lost commit replies, rollback and cleanup failure, then read back `schema_migration` and authoritative records. Verify contention between two Core processes and rehearse shutdown and lock release. [Topology and migrations](IMPLEMENTATION.md#migrations-and-runtime-topology)
 - [ ] Verify Android SQLite v4/v5/v6, command ledger v5, and upgrades from supported older versions. Check pending fields, identity and queue ownership. Exercise v1 compatibility, exact v2 replay after response loss, cancellation races, late events after revocation and retirement with uncertain commit, process restart, and old queue isolation. [Binding implementation](IMPLEMENTATION.md#v2-binding-and-device-ownership)
 - [ ] Verify both the default unsigned and opt-in release paths, including upgrade signing identity and versionCode. [Signing contract](USAGE.md#android-release-signing)
 - [ ] Before using custody, check durable PostgreSQL settings, isolation and access auditing. Verify exact replay, cross-device conflicts and export integrity. Confirm that retain holds the original event and custody ACK can advance it. Rehearse authorized recovery of the original evidence. [Custody modes](IMPLEMENTATION.md#exceptional-sms-custody)
 - [ ] Before introducing sensitive data, verify authenticated transport, origin restrictions, credential handling, least privilege, backup and restore, and log redaction. Current Android binding URLs use HTTP. Use isolated synthetic scenarios until the target setup passes review. [Configuration and recovery](USAGE.md)
 - [ ] Obtain separate authorization and acceptance on native devices, SIMs, and accounts for permissions, SIM changes, background restoration, SMS receipts and platform capabilities. A call bridge requires actual two-way audio and the project’s human listening gate. Report each accepted and outstanding capability accurately. [G0 verification plan](08-测试与验收计划.md) · [Historical handoff](18-开发部署与交接现状-2026-11-21.md)
 
-### 0.1.1 聚焦门槛 / Focused gates
+### 0.1.1 历史聚焦门槛 / Historical focused gates
 
 以下复选项在最终证据到达前保持未勾选。Keep these unchecked until final evidence arrives.
 
@@ -107,7 +131,7 @@ From the repository root, run `python -B -m doctest docs/RELEASE-CHECKLIST.md`. 
 >>> root = Path.cwd().resolve()
 >>> docs = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md",
 ...         "docs/IMPLEMENTATION.md", "docs/USAGE.md", "docs/VERIFICATION.md", "docs/RELEASE-CHECKLIST.md",
-...         "docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.1.md", "docs/RELEASE-NOTES-0.1.1.md")
+...         "docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.2.md", "docs/RELEASE-NOTES-0.1.2.md")
 >>> link_pattern = re.compile(r"\[[^]\n]+\]\(([^()\n]+)\)")
 >>> heading_pattern = re.compile(r"^#{1,6} (.+)$", re.M)
 >>> def slug(heading):
@@ -134,7 +158,7 @@ From the repository root, run `python -B -m doctest docs/RELEASE-CHECKLIST.md`. 
 >>> issues
 []
 >>> readme = (root / "README.md").read_text(encoding="utf-8")
->>> references = {"docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.1.md", "docs/RELEASE-NOTES-0.1.1.md"}
+>>> references = {"docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.2.md", "docs/RELEASE-NOTES-0.1.2.md"}
 >>> targets = {urlsplit(link.strip("<>" )).path for link in link_pattern.findall(readme)}
 >>> references.issubset(targets)
 True

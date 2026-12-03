@@ -6,9 +6,9 @@
 
 ### 先让服务跑起来
 
-面向首次下载 [v0.1.1 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.1) 的用户：先准备 PostgreSQL 15+ 的专用角色和专用空库，再下载适合本机的 Linux x86_64 baseline 成品或 Windows ZIP。成品包含 Core、Web 和全部迁移；不需要另装 Bun / Node.js，也不包含 PostgreSQL。原生建库和完整初始化步骤见[安装指南](INSTALL.md#简体中文)。
+面向首次下载 [v0.1.2 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.2) 的用户：先准备 PostgreSQL 15+ 的专用角色和专用空库，再下载适合本机的 Linux x86_64 baseline 成品或 Windows ZIP。成品包含 Core、Web 和全部迁移；不需要另装 Bun / Node.js，也不包含 PostgreSQL。原生建库和完整初始化步骤见[安装指南](INSTALL.md#简体中文)。
 
-> **v0.1.1 已确认：** 最终 Windows / Linux 二进制各 54 项原生首装 / 健康鉴权检查、Linux 同二进制 38 项合成业务检查通过；真实 PG 验证 38 迁移首装 / 36→38 升级和不回填旧 NULL。实际 Node 22.23.5：Protocol 41、QQ 94 通过；Core 1383 通过 / 6 条件跳过。Web 最终 **49 files / 339 cases 全通过，exit 0**，类型与四语检查通过；**正式 APK 构建、Lint、签名与独立 code 4→5 保数据升级 QA 已通过**，详见[本版验收](<RELEASE-0.1.1.md>)；不表示真实 QQ 或生产恢复。
+> **v0.1.2 已完成成品验收：** Linux/Windows各61项原生检查、同Linux二进制38项合成业务检查、41迁移新装/升级及正式APK构建/Lint/签名通过；生产同步同一Linux字节，现有邮件配置和业务记录保留。未做用户手机安装/升级或真实消息/电话验收。[完整范围](<RELEASE-0.1.2.md>)。
 
 在解压后包含程序的目录中运行：
 
@@ -40,7 +40,7 @@ Windows PowerShell：
 
 **手机上的 `127.0.0.1` 指手机自己。** 初装默认 loopback，先按[安装指南的手机网络步骤](INSTALL.md#简体中文)停止 Core、备份配置并设置：监听地址 `0.0.0.0`，公开主机为手机可达的服务器 IP / 域名，端口示例 `47860`。安装后可按上述流程编辑 `data/config.toml`，重启仍保持安装入口关闭。用原绝对数据目录重启，在手机浏览器打开例如 `http://192.168.1.20:47860/login`，先确认网络可达，再签发绑定码。当前使用明文 HTTP / WebSocket，请使用可信局域网或 VPN，保留 WebSocket 通路。
 
-从 [v0.1.1 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.1) 下载 `SIP2IM-v0.1.1-android.apk`，版本为 **0.1.1 / versionCode 5**；沿用正式证书 SHA-256 `5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d`，用同页 [SHA256SUMS](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/SHA256SUMS) 与 `release-apk.json` 核对。code 5 可原位升级同证书正式 code 4 并保留数据，独立正式签名 QA 包已完成 code 4→5 保数据升级，见[本版验收](<RELEASE-0.1.1.md>)。Android 本次只改版本元数据。**不能覆盖 debug 签名应用**；遇到不兼容就停止，保留绑定、队列与应用数据，不卸载或清数据强行安装，按[受控迁移说明](<INSTALL.md#简体中文>)处理。
+正式SIP2IM-v0.1.2-android.apk已重新构建，0.1.2/code6，Lint和同证书签名核验通过；本轮不执行手机原位升级。下载后核对SHA256SUMS/release-apk.json，签名不兼容时停止，不卸载或清数据。
 
 ### 3. 绑定一台 Android 网关
 
@@ -73,7 +73,7 @@ Windows PowerShell：
 
 Shizuku 需在手机上单独安装并按 [Shizuku 官方指南](https://shizuku.rikka.app/guide/setup/)启动，随后回到 App 的「检查」请求授权。它是本机可选权限，**不是基本短信收发的前提**；「已授权」也不能证明通话控制或双向音频可用。设备重启后按实际状态手动恢复 Shizuku 与网关，不假设它会自动恢复。
 
-历史 v0.1.0 / code 4 UI 参考（非 code 5 新 QA）：[App 状态](media/app/light-status-zh.png) · [权限与后台检查](media/app/light-checks-zh.png) · [检查明细](media/app/light-checks-detail-zh.png) · [App 设置](media/app/light-settings-zh.png)。截图中出现的服务器、权限或能力仅用于展示界面，不是新设备的默认配置。
+历史 v0.1.0 / code 4 UI 参考（非本版 code 6 新 QA）：[App 状态](media/app/light-status-zh.png) · [权限与后台检查](media/app/light-checks-zh.png) · [检查明细](media/app/light-checks-detail-zh.png) · [App 设置](media/app/light-settings-zh.png)。截图中出现的服务器、权限或能力仅用于展示界面，不是新设备的默认配置。
 
 ### 5. 从短信开始使用
 
@@ -99,13 +99,17 @@ App 的投递报告默认关闭，开启只影响之后的新任务。没有投�
 
 QQ / Telegram 后端、Python、ntgcalls、QQ、NapCat、Koishi 等独立平台组件不随服务器成品捆绑。SIP2IM 自有代码采用 MIT，内置 Bun 包含 LGPL 许可 JavaScriptCore 等独立授权组件，随包 notices（含 `DEPENDENCY-LICENSES.txt` 与 [Bun 许可说明](../tools/release/BUN-LICENSE.md)）保留各自许可。第一版 Windows 仅支持 Web + Core + 外置 PostgreSQL + 直接设备网关，QQ / TG 本地 IPC 及本版 SIP / Asterisk 集成不支持。原生独立组件资料见[安装指南](INSTALL.md#简体中文)，历史 [deploy 说明](../deploy/README.md)包含旧部署入口，首次安装以本指南为准，不把旧说明当成全部功能已验证。
 
+### 邮件与 QQ 重登
+
+邮件位于独立 `/email`，新配置四开关默认关闭；生产当前为 0.1.2 / schema41，已启用的用户邮件配置必须保留。HMAC 生成只返回文本，SMTP 250 不证明送达。QQ 的 operationId、pending、retired_unknown 和公开 online 提示不代表登录成功；真实 QQ 仍待用户官方退出桌面会话、手动刷新扫码。详见[邮件说明](<EMAIL.md>)和[新发行验收](<RELEASE-0.1.2.md>)，不执行真实消息 / SMS / 电话探测。
+
 ### 7. 看懂健康状态再恢复
 
 顶栏、仪表盘和平台渠道共用 `businessHealth`。`/livez` 只看进程，`/readyz` 看 Core 的 DB / ownership（200 / 503）；旧 `/api/health` 只兼容 DB / IPC，不能监控平台业务。管理员鉴权的 `/api/business-health` 与 `/api/channels` 读同一业务投影；旧 QQ adapter 缺业务证据为 unknown / legacy，不冒绿。
 
 QQ w21 / kernel -10003 表示该次认证拒绝：新外发被阻断，重启、online 或登录 ACK 不清除；仅当前恢复操作的新鲜公开 QR 完成证据可进入“认证完成，业务待验”。实际 QQ 恢复需单独授权，不靠发探测消息刷绿。
 
-在原短信详情分别读 QQ / TG 的“未观测、跳过、拒绝、未知、上游受理（送达未确认）”；旧 NULL 不是待发。0037 / 0038 后总计 38 个迁移，不回填旧意图，新意图 single handoff / noRetry，恢复后也不自动补发。完整[健康与恢复说明](<INSTALL.md#简体中文>)。
+在原短信详情分别读 QQ / TG 的“未观测、跳过、拒绝、未知、上游受理（送达未确认）”；旧 NULL 不是待发。本版目标总计 41 个迁移（邮件当前状态与 retired_unknown 为增量），不回填旧意图，新意图 single handoff / noRetry，恢复后也不自动补发。完整[健康与恢复说明](<INSTALL.md#简体中文>)。
 
 ### 停止、升级或遇到问题
 
@@ -117,9 +121,9 @@ QQ w21 / kernel -10003 表示该次认证拒绝：新外发被阻断，重启、
 
 ### Start the service
 
-For your first [v0.1.1 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.1) download, prepare a PostgreSQL 15+ dedicated role and empty database, then choose the Linux x86_64 baseline binary or Windows ZIP. The executable includes Core, Web and all migrations; it needs no separately installed Bun / Node.js and does not include PostgreSQL. Follow the [installation guide](INSTALL.md#english) for native database creation and complete setup.
+For your first [v0.1.2 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.2) download, prepare a PostgreSQL 15+ dedicated role and empty database, then choose the Linux x86_64 baseline binary or Windows ZIP. The executable includes Core, Web and all migrations; it needs no separately installed Bun / Node.js and does not include PostgreSQL. Follow the [installation guide](INSTALL.md#english) for native database creation and complete setup.
 
-> **Confirmed v0.1.1:** Final Windows / Linux binaries each passed 54 native setup / health / auth checks; the same Linux binary passed 38 synthetic business checks. Real PG covered 38-migration setup / 36→38 upgrade without old-NULL backfill. Actual Node 22.23.5 passed Protocol 41, QQ 94 and Core 1383 with 6 conditional skips. Final Web passed **49 files / 339 cases, exit 0**, with types and four-language checks passing; **official APK build, Lint, signing and isolated data-preserving code 4→5 upgrade QA passed**; see [acceptance](<RELEASE-0.1.1.md>). This does not recover a live QQ account or production service.
+> **v0.1.2 artifact acceptance completed:**61native checks per Linux/Windows binary,38synthetic Linux business checks, real41-migration install/upgrade and official APK build/Lint/signature passed. Production uses the same Linux bytes with existing mail settings and business data preserved. No phone install/upgrade or live communication acceptance was run. [Evidence](<RELEASE-0.1.2.md>).
 
 From the extracted program directory:
 
@@ -149,7 +153,7 @@ The [Devices screenshot](media/admin/light-devices.png) uses synthetic demonstra
 
 **On a phone, `127.0.0.1` refers to that phone.** Setup defaults to loopback. Follow the [installation guide’s device-network steps](INSTALL.md#english): stop Core, back up configuration and select bind host `0.0.0.0`, a server IP / DNS name reachable by the phone, and the service port, for example `47860`. After setup, editing `data/config.toml` while Core is stopped is supported; setup remains closed after restart. Restart using the original absolute data directory. Open an address such as `http://192.168.1.20:47860/login` in the phone browser before issuing a binding code. HTTP / WebSocket is currently cleartext; use a trusted LAN or VPN and preserve WebSocket connectivity.
 
-Download `SIP2IM-v0.1.1-android.apk` from [v0.1.1 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.1): **0.1.1 / versionCode 5**, retaining release certificate SHA-256 `5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d`. Verify [SHA256SUMS](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.1/SHA256SUMS) and `release-apk.json` from the same release. It can upgrade same-certificate release code 4 in place while preserving data; the isolated release-signed QA package passed data-preserving code 4→5 upgrade checks; see [acceptance](<RELEASE-0.1.1.md>). Android changes version metadata only. It **cannot overwrite debug-signed installations**. Stop on incompatibility, preserve binding, queues and app data, and use the [controlled migration guidance](<INSTALL.md#english>); do not uninstall or clear data to force it.
+The rebuilt SIP2IM-v0.1.2-android.apk is0.1.2/code6 with verified Lint and unchanged release signing identity. No phone upgrade was tested this round. Verify SHA256SUMS/release-apk.json; never uninstall or clear data to force a signature mismatch.
 
 ### 3. Bind an Android gateway
 
@@ -182,7 +186,7 @@ Open the App’s checks screen, inspect each permission and use the correspondin
 
 Install and start Shizuku separately on the phone using its [official setup guide](https://shizuku.rikka.app/guide/setup/), then return to the App checks to request access. Shizuku is an optional local permission, **not a prerequisite for basic SMS**. Granted access does not prove call control or two-way audio. Check and restore Shizuku and gateway operation manually after a device reboot.
 
-Historical v0.1.0 / code-4 UI references (not new code-5 QA): [App status](media/app/light-status-zh.png) · [Permission and background checks](media/app/light-checks-zh.png) · [Check details](media/app/light-checks-detail-zh.png) · [App settings](media/app/light-settings-zh.png). These screenshots show interface examples; their servers, permissions and capabilities are not defaults for a new device.
+Historical v0.1.0 / code-4 UI references (not new code-6 QA): [App status](media/app/light-status-zh.png) · [Permission and background checks](media/app/light-checks-zh.png) · [Check details](media/app/light-checks-detail-zh.png) · [App settings](media/app/light-settings-zh.png). These screenshots show interface examples; their servers, permissions and capabilities are not defaults for a new device.
 
 ### 5. Begin with SMS
 
@@ -208,13 +212,17 @@ Delivery reports are off by default in the App and enabling them affects future 
 
 The server binary does not bundle QQ / Telegram backends, Python, ntgcalls, QQ, NapCat, Koishi or other separate platform components. SIP2IM’s own code uses MIT; the included Bun runtime contains LGPL-licensed JavaScriptCore and other separately licensed libraries, whose notices are retained with the package, including `DEPENDENCY-LICENSES.txt` and the [Bun license notes](../tools/release/BUN-LICENSE.md). The first Windows release supports Web + Core + external PostgreSQL + direct device gateways; QQ / TG local IPC and this release’s SIP / Asterisk integration are unsupported. See the [installation guide](INSTALL.md#english) for native components. The historical [deployment guide](../deploy/README.md) contains older entry points; use this guide for the first installation and do not treat historical instructions as acceptance of every function.
 
+### Mail and QQ re-login
+
+Mail has an independent `/email` page and fresh configuration defaults off. Current production is 0.1.2 / schema41; preserve the user-enabled mail configuration. HMAC generation only returns text and SMTP 250 is not delivery. QQ operationId, pending, retired_unknown and public online hints are not successful login. The user must sign out through official QQ, then manually refresh and scan. See [mail operations](<EMAIL.md>) and [new-release acceptance](<RELEASE-0.1.2.md>); no real message / SMS / call probe is claimed.
+
 ### 7. Read health before recovery
 
 The top bar, dashboard and channels share `businessHealth`. `/livez` is process-only; `/readyz` checks Core DB / ownership (200 / 503). Legacy `/api/health` is DB / IPC compatibility, not platform-business monitoring. Admin-authenticated `/api/business-health` and `/api/channels` read the same business projection. A legacy QQ adapter without evidence is unknown / legacy, never business-green.
 
 QQ w21 / kernel -10003 is authentication rejecting that send. The outbound block survives restart, online and login ACK; only fresh public-QR completion for the current recovery operation permits authenticated-but-unverified. Live account recovery requires separate authorization, not probe messages to turn the UI green.
 
-Original SMS details show separate QQ / TG unobserved, suppressed, rejected, unknown or upstream-accepted (delivery unconfirmed) results. Legacy NULL is not pending. 0037 / 0038 bring the total to 38 migrations without backfilling old intents; new intents are single handoff / noRetry and are not automatically resent after recovery. See [health and recovery](<INSTALL.md#english>).
+Original SMS details show separate QQ / TG unobserved, suppressed, rejected, unknown or upstream-accepted (delivery unconfirmed) results. Legacy NULL is not pending. This version targets 41 migrations, including mail current state and retired_unknown without backfilling old intents; new intents are single handoff / noRetry and are not automatically resent after recovery. See [health and recovery](<INSTALL.md#english>).
 
 ### Stop, upgrade or troubleshoot
 

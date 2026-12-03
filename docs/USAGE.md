@@ -4,6 +4,14 @@
 
 ## 简体中文
 
+### v0.1.2 当前运维入口
+
+v0.1.2成品验收及生产同步已完成，精确测试、签名与二进制身份见[验收](<RELEASE-0.1.2.md>)。生产schema41，保留用户已启用的邮件配置、revision/代次和秘密；新安装默认关闭。
+
+邮件使用独立 `/email`；SMTP / POP3 需要验证 TLS / 强制 STARTTLS，HMAC 文本生成不寄出 / 入队，连接检查不投递。每次保存会更新配置代次、重建基线，不能为升级或刷新而保存默认值。详见[邮件操作](<EMAIL.md>)。
+
+QQfix 已上线：durable operationId 保留、pending 与认证 latch 分离；retired_unknown 只代表确证旧连接退役，原结果仍未知。公开 online hint 不算登录成功；真实 QQ 仍待用户官方退出桌面会话后手动刷新扫码。对原操作只读核对，不连续重新提交，不以真实消息、SMS 或电话试探。下文旧开发 / 托管入口保留历史，首次安装使用[安装指南](<INSTALL.md>)与[快速开始](<QUICKSTART.md>)。
+
 ### 演示、原生工具与构建
 
 先按首页的合成演示了解流程。演示不需要绑定 Android 硬件、PostgreSQL、真实账户或运营商服务。[快速演示](../README.md#快速演示)
@@ -57,6 +65,14 @@
 参阅 [状态与 ACK](IMPLEMENTATION.md#短信调度和-ack)、[托管模式](IMPLEMENTATION.md#异常短信托管) 与 [离线盘点](../tools/COMMAND-INVENTORY.md)。
 
 ## English
+
+### v0.1.2 current operations entry
+
+The formal target is v0.1.2: five main assets, 41 migrations, new Android 0.1.2 / code 6 and matching production sync await [acceptance](<RELEASE-0.1.2.md>). Old counts are not final new-version tests. Production currently runs 0.1.2 / schema41 with deployed mail capability; retain the user-enabled mail configuration, revision / generation and secret-set state. All four switches default off for fresh configuration only.
+
+Mail uses independent `/email`, validated TLS / mandatory STARTTLS for SMTP / POP3, a generator that neither sends nor enqueues, and a non-delivery connection check. Saving changes generation and resets the baseline; never save defaults to upgrade or refresh. See [mail operations](<EMAIL.md>).
+
+QQfix is deployed: durable operationId is preserved and pending is separate from the authentication latch. retired_unknown confirms old-connection retirement only; the original result remains unknown. Public online hints are not successful login. The user must sign out through official QQ, then manually refresh and scan. Read the original operation instead of repeating it; no real message, SMS or call probe is claimed. Historical development / custody entry points below are not the current installation guide; use [Installation](<INSTALL.md>) and [Quick start](<QUICKSTART.md>).
 
 ### Demo, native tooling and builds
 

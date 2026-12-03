@@ -6,7 +6,7 @@ import { assertProductionInputs } from './check-inputs.mjs';
 import { collectResources, downloadNative, freshDirectory, lockedNative, parseArgs, privateParents, regularBytes, sha256, targets, tarGzip, zipArchive } from './helpers.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
-const usage='Usage: node tools/release/build.mjs --target windows-x64|linux-x64|all --version 0.1.0 --bun /absolute/bun --out-dir /absolute/fresh-output';
+const usage='Usage: node tools/release/build.mjs --target windows-x64|linux-x64|all --version VERSION --bun /absolute/bun --out-dir /absolute/fresh-output';
 function child(exe,args,cwd=root,capture=false){
   const env={...process.env};for(const key of ['NODE_OPTIONS','NODE_PATH','BUN_OPTIONS','BUN_INSPECT','NAPI_RS_NATIVE_LIBRARY_PATH','NAPI_RS_FORCE_WASI','NODE_PG_FORCE_NATIVE'])delete env[key];
   env.BUN_CONFIG_NO_CLEAR_TERMINAL='1';

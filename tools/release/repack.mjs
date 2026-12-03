@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkedVersion, collectResources, freshDirectory, privateParents, regularBytes, sha256, targets, tarGzip, zipArchive } from './helpers.mjs';
 const repository=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
-const usage='Usage: node tools/release/repack.mjs --version 0.1.0 --stage-dir BUILT_ROOT --outdest FRESH_DIR [--verified REPORT.json ...] [--bundle native|web|backend|all] [--docs]';
+const usage='Usage: node tools/release/repack.mjs --version VERSION --stage-dir BUILT_ROOT --outdest FRESH_DIR [--verified REPORT.json ...] [--bundle native|web|backend|all] [--docs]';
 export function repackArgs(args){
  if(args.length===1&&args[0]==='--help')return {help:true};
  const options={bundle:'native',verified:[],docs:false};const seen=new Set();

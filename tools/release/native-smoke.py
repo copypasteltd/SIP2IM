@@ -22,10 +22,11 @@ SPA_PATHS = (
     '/sms/dev_1%3Asim_1%3A%2B12025550101',
     '/sms/dev_1%3Asim_1%3Asender%2Fname',
 )
+EMAIL_SPA_PATHS = ('/email',)
 PRIVATE_PATHS = ('/config.toml', '/setup.token', '/api/unknown-route', '/ws/unknown')
-READ_PATHS = frozenset(SPA_PATHS + PRIVATE_PATHS + (
+READ_PATHS = frozenset(SPA_PATHS + EMAIL_SPA_PATHS + PRIVATE_PATHS + (
     '/api/setup/status', '/api/health', '/livez', '/readyz',
-    '/api/business-health', '/api/channels', '/sip2im-mark.png?v=soft-pillow-02',
+    '/api/business-health', '/api/channels', '/api/email', '/sip2im-mark.png?v=soft-pillow-02',
 ))
 WRITE_PATHS = frozenset(('/api/setup/database/test', '/api/setup/install', '/api/auth/login'))
 ENVIRONMENT_KEYS = ('NODE_ENV', 'BUN_ENV', 'APP_ENV', 'ENV', 'ENVIRONMENT', 'VOIPGW_ENV', 'SIP2IM_ENV')
@@ -94,6 +95,23 @@ def business_health_data(status, headers, body):
             or not isinstance(data.get('channels'), list)):
         raise RuntimeError('Invalid business-health response envelope')
     return data
+
+
+def fresh_email_ok(status, headers, body):
+    if status != 200 or headers.get('cache-control') != 'no-store':
+        return False
+    document = json.loads(body)
+    data = document.get('data') if isinstance(document, dict) else None
+    if not isinstance(data, dict) or type(data.get('schemaVersion')) is not int or data['schemaVersion'] != 1:
+        return False
+    config, secrets, health = data.get('config'), data.get('secrets'), data.get('health')
+    if (type(data.get('revision')) is not int or data['revision'] != 0 or not isinstance(config, dict)
+            or any(config.get(key) is not False for key in ('enabled', 'smsForwardEnabled', 'smsCommandsEnabled', 'alertsEnabled'))
+            or secrets != {'smtpPasswordSet': False, 'pop3PasswordSet': False, 'commandKeySet': False}
+            or not isinstance(health, dict) or health.get('delivery') != 'unobserved'):
+        return False
+    return (all(health.get(key) == {'state': 'disabled', 'reason': 'DISABLED', 'observedAt': None} for key in ('smtp', 'pop3'))
+            and health.get('mailbox') == {'state': 'uninitialized', 'reason': 'DISABLED', 'observedAt': None})
 
 
 def fresh_channels_ok(channels):
@@ -201,7 +219,9 @@ class NativeSmoke:
                 or type(binary_record.get('bytes')) is not int or binary_record['bytes'] != len(binary_bytes)
                 or binary_record.get('path') != self.binary.name):
             raise ValueError('Release manifest must identify the tested executable')
-        manifest_resources(self.manifest)
+        _, resource_summary = manifest_resources(self.manifest)
+        self.has_email = resource_summary['schemaVersion'] >= 39
+        self.spa_paths = SPA_PATHS + (EMAIL_SPA_PATHS if self.has_email else ())
         self.stdout_path = self.data.parent / 'test-process-output.txt'
 
     def check(self, name, ok=True):
@@ -217,7 +237,7 @@ class NativeSmoke:
             raise ValueError('Only reviewed read routes and setup/login POSTs are permitted')
         if token is not None and (path not in WRITE_PATHS - {'/api/auth/login'} or method != 'POST'):
             raise ValueError('Setup token cannot authorize a normal API request')
-        if auth_token is not None and (path not in {'/api/business-health', '/api/channels'} or method != 'GET'):
+        if auth_token is not None and (path not in {'/api/business-health', '/api/channels', '/api/email'} or method != 'GET'):
             raise ValueError('Administrator token is only used on reviewed authenticated reads')
         headers = {'Origin': self.base if origin is None else origin, 'Content-Type': 'application/json'}
         if token is not None:
@@ -280,7 +300,8 @@ class NativeSmoke:
                    and headers.get('x-sip2im-health-scope') == 'legacy-db-ipc')
 
     def probe_auth_boundary(self, auth_token):
-        for path in ('/api/business-health', '/api/channels'):
+        paths = ('/api/business-health', '/api/channels') + (('/api/email',) if self.has_email else ())
+        for path in paths:
             for token in (None, 'synthetic-invalid-administrator-token'):
                 status, _, body = self.request(path, auth_token=token)
                 document = json.loads(body)
@@ -294,6 +315,9 @@ class NativeSmoke:
         self.check('business health exposes the same authorized channel rows', status == 200 and channels == health['channels'])
         # Channel field semantics are asserted only against the confirmed Core contract.
         self.validate_fresh_channels(health['channels'])
+        if self.has_email:
+            status, headers, body = self.request('/api/email', auth_token=auth_token)
+            self.check('fresh email is authenticated uncached disabled with no observed delivery', fresh_email_ok(status, headers, body))
 
     def validate_fresh_channels(self, channels):
         # This acceptance starts with disabled adapters and an empty dedicated database.
@@ -345,7 +369,7 @@ class NativeSmoke:
         self.phase = 'administrator read authentication boundary'
         self.probe_auth_boundary(auth_token)
         self.phase = 'static and private paths'
-        for path in SPA_PATHS:
+        for path in self.spa_paths:
             status, headers, _ = request(path)
             check('static SPA ' + path, status == 200 and 'text/html' in headers.get('content-type', ''))
         status, headers, body = request('/sip2im-mark.png?v=soft-pillow-02')

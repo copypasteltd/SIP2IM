@@ -60,7 +60,7 @@ private class SqliteBindingStore(private val helper: Outbox) : BindingStore {
         db.beginTransaction()
         try {
             if (!expected.matches(readRecord(db))) return false
-                val values = ContentValues().apply {
+            val values = ContentValues().apply {
                     put("binding_id", id)
                     put("receipt_id", receiptId)
                     put("prior_phase", expected.phase.name)
