@@ -1,0 +1,48 @@
+{
+  "version": "0.1.2",
+  "versionCode": 6,
+  "package": "io.voipgw.gateway",
+  "artifact": "SIP2IM-v0.1.2-android.apk",
+  "sha256": "a1ca7be95d62b40e781d26ea0d3cceeb243954ffd9e6ea8b622ab9417638d7e2",
+  "bytes": 1871479,
+  "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d",
+  "debuggable": false,
+  "verified": true,
+  "signatureV1": true,
+  "signatureV2": true,
+  "signatureV3": false,
+  "signatureV31": false,
+  "signatureV4": false,
+  "minSdk": 19,
+  "targetSdk": 34,
+  "compileSdk": 35,
+  "buildExitCode": 0,
+  "lintExitCode": 0,
+  "apksignerExitCode": 0,
+  "aaptExitCode": 0,
+  "lintCounts": {
+    "Warning": 47
+  },
+  "checks": {
+    "signedReleaseBuild": true,
+    "lintRelease": true,
+    "signatureValid": true,
+    "singleSigner": true,
+    "sameFormalCertificate": true,
+    "aaptBadging": true,
+    "applicationId": true,
+    "versionName": true,
+    "versionCode": true,
+    "nonDebuggable": true,
+    "minSdk19": true,
+    "targetSdk34": true,
+    "compileSdk35": true,
+    "signatureV1": true,
+    "signatureV2": true
+  },
+  "limitations": [
+    "No installation, ADB operation, emulator, real device upgrade or live business probe was run.",
+    "Android business logic and UI were unchanged; versionCode changed from 5 to 6 and one excess indentation was removed from Credentials.kt to pass lint.",
+    "Initial lintRelease found 1 SuspiciousIndentation error and 47 warnings; the excess indentation was corrected without changing tokens and the final lint/build were rerun."
+  ]
+}
