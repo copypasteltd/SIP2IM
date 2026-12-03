@@ -1,0 +1,80 @@
+{
+  "version": "0.1.3",
+  "tag": "v0.1.3",
+  "sourceCommit": "29d71077708a27e9efbc855f254dec7eca22dab2",
+  "apkCertSHA256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d",
+  "artifacts": [
+    {
+      "name": "BUN-LICENSE.md",
+      "sha256": "362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd"
+    },
+    {
+      "name": "INSTALL.md",
+      "sha256": "ee9bb9f2135cfa448884d546e9dde8d38ccb59402fca6b8e5cf77d48a3d1f39a"
+    },
+    {
+      "name": "LICENSE",
+      "sha256": "0f029f58e63aa744211ddde566ae719fe2d295759949e958b3c6b5e5e73e55c8"
+    },
+    {
+      "name": "QUICKSTART.md",
+      "sha256": "bfbd2d17af72d9c5566f4fe585f6c706caafa04ada2d50b142f2ddc0e8bed5c2"
+    },
+    {
+      "name": "README.md",
+      "sha256": "8a0f05d12778180d4a5362cc9252700adbf4f60b545c3525f5bb04aed537a4c2"
+    },
+    {
+      "name": "RELEASE-NOTES.md",
+      "sha256": "03a64c3ee671c70250bb852d05ec85e536e07b98c3a3010a4b26656be94832bb"
+    },
+    {
+      "name": "SIP2IM-v0.1.3-android.apk",
+      "sha256": "565ca24dffd2db73482d16afcef3f3b6456fa353913379fea721a8212f978fa8"
+    },
+    {
+      "name": "THIRD_PARTY_NOTICES.md",
+      "sha256": "1e30deeb6eeb34d5e656080184cb37c3a38f9f62d9f71abd1030204f965761a4"
+    },
+    {
+      "name": "release-apk.json",
+      "sha256": "1e469ab5b6342efa538da82860b814ff5457d646880e7653ab1c2edbb2b40fdc"
+    },
+    {
+      "name": "repack-summary.json",
+      "sha256": "ee3a62fa5371c31197b8d493adaa894d55121b594c96105096aa9d8d5fa5971a"
+    },
+    {
+      "name": "sip2im-0.1.3-backend-source.tar.gz",
+      "sha256": "4800e1174d7ed8417297af0e762f920994dbc6a472a5f64f1f21d68efc65028e"
+    },
+    {
+      "name": "sip2im-0.1.3-backend-source.tar.gz.sha256",
+      "sha256": "fd79ef8e2ecad03e77efbff6eeaa259d00a618089fcdeaee10e20cbba4af0849"
+    },
+    {
+      "name": "sip2im-0.1.3-linux-x64.tar.gz",
+      "sha256": "cc76fbc445b6794bfb16199f3e77af26c66f6d3e6e4c933f2b5e43e912f007c3"
+    },
+    {
+      "name": "sip2im-0.1.3-linux-x64.tar.gz.sha256",
+      "sha256": "5c994331a96140b1a1811f3c22b9f1ad7ed5284b31764becf78c9048f4241952"
+    },
+    {
+      "name": "sip2im-0.1.3-web.zip",
+      "sha256": "91943cc6f913d6f792fb155a1e43a98bd1943d2b828605ca928bb2246a881cae"
+    },
+    {
+      "name": "sip2im-0.1.3-web.zip.sha256",
+      "sha256": "0f58edd58f3fa73f47c7dcf09b3c50aad39acc93d8fcfee490b47bedc0e4894c"
+    },
+    {
+      "name": "sip2im-0.1.3-windows-x64.zip",
+      "sha256": "1e17ad46f70e89b5d89b71c8bace42fd93175dcc9551ed5f3231ded8c9a5c5e8"
+    },
+    {
+      "name": "sip2im-0.1.3-windows-x64.zip.sha256",
+      "sha256": "8d87cebbdf7867db3e11ef50cabf8c5415596049a021da6a0607e5c5fefb195a"
+    }
+  ]
+}

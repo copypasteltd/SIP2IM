@@ -1,0 +1,47 @@
+{
+  "version": "0.1.3",
+  "versionCode": 7,
+  "package": "io.voipgw.gateway",
+  "artifact": "SIP2IM-v0.1.3-android.apk",
+  "sha256": "565ca24dffd2db73482d16afcef3f3b6456fa353913379fea721a8212f978fa8",
+  "bytes": 1871473,
+  "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d",
+  "debuggable": false,
+  "verified": true,
+  "signatureV1": true,
+  "signatureV2": true,
+  "signatureV3": false,
+  "signatureV31": false,
+  "signatureV4": false,
+  "minSdk": 19,
+  "targetSdk": 34,
+  "compileSdk": 35,
+  "buildExitCode": 0,
+  "lintExitCode": 0,
+  "apksignerExitCode": 0,
+  "aaptExitCode": 0,
+  "lintCounts": {
+    "Warning": 47
+  },
+  "checks": {
+    "signedReleaseBuild": true,
+    "lintRelease": true,
+    "signatureValid": true,
+    "singleSigner": true,
+    "sameFormalCertificate": true,
+    "aaptBadging": true,
+    "applicationId": true,
+    "versionName": true,
+    "versionCode": true,
+    "nonDebuggable": true,
+    "minSdk19": true,
+    "targetSdk34": true,
+    "compileSdk35": true,
+    "signatureV1": true,
+    "signatureV2": true
+  },
+  "limitations": [
+    "No installation, ADB operation, emulator, real device upgrade or live business probe was run.",
+    "Android business logic and UI are unchanged from v0.1.2; only the release version metadata advances to 0.1.3 and versionCode from 6 to 7."
+  ]
+}
