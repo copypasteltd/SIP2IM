@@ -4,6 +4,13 @@
 
 ## 简体中文
 
+### 0.1.3 · 2026-12-03 · QQ 失效会话全自动重建
+
+- QQ 确认认证失效后，系统自动退出失效旧登录态并通过公开 NapCat worker 重建新二维码，无需手动退出或解绑；配对、账号、session 和业务数据保留，用户只需扫码确认。每个确认失败自动重建一次，API ACK 不算登录成功。
+- 0042 增加固定当前失败标记；独占 ownership 下先精确退役旧 QQ 操作并落审计再监听。原 unknown 不捏造成功；明确未派发的本地竞争可精确清 claim 后继续，不重复不明 handoff。
+- 新 worker 待扫码 / 新 URL，与扫码后同账号 ready / 新 authEpoch / 原操作分开核对。私有身份缓存仅 accountId，不存票据；不补发旧消息，邮件 revision3 保留。
+- 实际 Node 22：Core 1697 pass / 8 条件 skip、Web 428 全过、QQ 134、Protocol 43；Linux / Windows 最终原生检查各 61 项及 PostgreSQL 42 迁移新装 / 升级各通过。正式 APK 0.1.3 / code7 构建、Lint 与原证书签名通过，业务 UI 不变。 线上新 QR 与浏览器自动显示 256×256 PNG 已验证，扫码仍由用户完成，无真实消息 / 电话探测。[发行说明](<docs/RELEASE-NOTES-0.1.3.md>) · [验收](<docs/RELEASE-0.1.3.md>)。
+
 ### 0.1.2 · SMTP / POP3 / HMAC 与 QQ 重登（正式成品验收完成）
 
 - SMTP 新短信转发、POP3 HMAC 短信指令与告警邮件纳入 v0.1.2。新安装 / 新配置四开关默认关闭；当前生产已由用户启用的配置、revision / 代次及秘密摘要保留，不恢复默认值。
@@ -445,6 +452,13 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### 0.1.3 · 2026-12-03 · Automatic invalid QQ session rebuild
+
+- After confirmed QQ authentication failure, SIP2IM automatically retires the invalid session and rebuilds the public NapCat worker to display a fresh QR. No manual logout or unpairing is required; pairing, account, session and business data remain. The user only scans and confirms. Each confirmed failure gets one automatic rebuild; API ACK is not login.
+- Migration 0042 adds one current failure marker. Under exclusive ownership, retire and audit exact old controls before listening; original unknown remains unknown. Release only an exact locally unsent claim, never repeat uncertain handoff.
+- Verify fresh-worker waiting / new URL separately from same-account ready / new authEpoch / matching recovery after scanning. Private cache stores accountId only, not tickets; no old-message replay. Enabled mail revision3 remains.
+- Actual Node 22: Core 1697 pass / 8 conditional skips, Web 428, QQ 134 and Protocol 43; final Linux / Windows native checks each passed 61, and PostgreSQL 42-migration fresh install / upgrade each passed. Official Android 0.1.3 / code7 passed build / Lint / unchanged-certificate signing; business UI is unchanged. Live fresh QR and automatic browser 256×256 PNG verified; scanning remains the user’s action, with no real message / call probe. [Notes](<docs/RELEASE-NOTES-0.1.3.md>) · [Acceptance](<docs/RELEASE-0.1.3.md>).
 
 ### 2026-12-03 · Repair and deploy QQ relogin feedback
 

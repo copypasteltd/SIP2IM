@@ -29,9 +29,10 @@ function fixture() {
   const rejectWorker={stop:vi.fn()}, stopSessions=vi.fn(), media={close:vi.fn(),drain:vi.fn()};
   const qqText={stop:vi.fn()}, textRuntime=adapterRuntime;
   const emailRuntime={stop:vi.fn()},emailStore={stop:vi.fn(),drain:vi.fn()};
+  const qqAutoRecovery={stop:vi.fn()},qqRecoveryPoll={stop:vi.fn()};
   const smpp={close:vi.fn()},notificationSends={stop:vi.fn()},pairingReplies={stop:vi.fn()},smsFeedback={stop:vi.fn()},callBridge={close:vi.fn()},sipAccess={stop:vi.fn()};
   const wsCloser={start:vi.fn(),wait:vi.fn()}, presence={stop:vi.fn()}, activeSmsRateRuntime={stop:vi.fn()}, deviceConfigSync={stop:vi.fn()};
-  return {pool,ownership,hub,settings,browserCalls,dispatcher,incomingOutbox,maintenanceInvalidation,adapterRuntime,rejectWorker,stopSessions,media,wsCloser,presence,activeSmsRateRuntime,deviceConfigSync,qqText,textRuntime,emailRuntime,emailStore,smpp,notificationSends,pairingReplies,smsFeedback,callBridge,sipAccess};
+  return {pool,ownership,hub,settings,browserCalls,dispatcher,incomingOutbox,maintenanceInvalidation,adapterRuntime,rejectWorker,stopSessions,media,wsCloser,presence,activeSmsRateRuntime,deviceConfigSync,qqText,textRuntime,emailRuntime,emailStore,qqAutoRecovery,qqRecoveryPoll,smpp,notificationSends,pairingReplies,smsFeedback,callBridge,sipAccess};
 }
 const deferred=()=>{let resolve!:()=>void; const promise=new Promise<void>(r=>{resolve=r;}); return {promise,resolve};};
 
@@ -111,3 +112,5 @@ describe('main lifecycle wiring',()=>{
     expect(f.pool.end).not.toHaveBeenCalled(); expect(f.media.drain).toHaveBeenCalledOnce();
   });
 });
+
+it('drains the automatic QQ operation and timer before closing the adapter and database',async()=>{const f=fixture(),gate=deferred();f.qqAutoRecovery.stop.mockReturnValue(gate.promise as never);const closing=(await wire(f)).close();await vi.waitFor(()=>expect(f.qqAutoRecovery.stop).toHaveBeenCalledOnce());expect(f.qqRecoveryPoll.stop).toHaveBeenCalledOnce();expect(f.textRuntime.close).not.toHaveBeenCalled();expect(f.pool.end).not.toHaveBeenCalled();gate.resolve();await closing;expect(f.qqRecoveryPoll.stop.mock.invocationCallOrder[0]!).toBeLessThan(f.qqAutoRecovery.stop.mock.invocationCallOrder[0]!);expect(f.qqAutoRecovery.stop.mock.invocationCallOrder[0]!).toBeLessThan(f.textRuntime.close.mock.invocationCallOrder[0]!);});

@@ -79,7 +79,7 @@ android {
         minSdk = 19
         targetSdk = 34
         // Increase this for each distributed update; it is independent of the display version.
-        versionCode = 6
+        versionCode = 7
         versionName = repositoryVersionName()
         multiDexEnabled = true
     }

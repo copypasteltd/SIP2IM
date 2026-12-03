@@ -8,12 +8,12 @@ import{EmailRepository}from'../src/email/repo.js';
 import{EmailRuntime}from'../src/email/runtime.js';
 import{defaultEmailConfig}from'../src/email/types.js';
 const text=process.env.VOIPGW_TEST_DATABASE_URL;
-it.skipIf(process.env.VOIPGW_TEST_EMAIL_FRESH!=='1'||!text)('fresh native PostgreSQL installs all 41 migrations with email disabled and no side effects',async()=>{
+it.skipIf(process.env.VOIPGW_TEST_EMAIL_FRESH!=='1'||!text)('fresh native PostgreSQL installs all 42 migrations with email disabled and no side effects',async()=>{
  const url=new URL(text!);if(!['postgres:','postgresql:'].includes(url.protocol)||url.hostname!=='127.0.0.1'||url.port!=='57891'||!/^\/voipgw_test_email_fresh_[a-z0-9_]+$/.test(url.pathname)||url.search||url.hash)throw Error('Dedicated empty local email database required');
  const pool=new pg.Pool({connectionString:text,max:3,connectionTimeoutMillis:5000,statement_timeout:15000});
  try{
   expect((await pool.query("SELECT count(*)::int n FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN('r','p','v','m','S','f')")).rows[0].n).toBe(0);
-  await migrate(pool,resolve('migrations'));const files=(await readdir(resolve('migrations'))).filter(f=>/^\d{4}_.+\.sql$/.test(f));expect(files).toHaveLength(41);expect((await pool.query('SELECT count(*)::int n FROM schema_migration')).rows[0].n).toBe(41);
+  await migrate(pool,resolve('migrations'));const files=(await readdir(resolve('migrations'))).filter(f=>/^\d{4}_.+\.sql$/.test(f));expect(files).toHaveLength(42);expect((await pool.query('SELECT count(*)::int n FROM schema_migration')).rows[0].n).toBe(42);
   const store=new EmailConfigStore(pool,{assertOwnership:()=>{}});await store.init();expect((await store.read()).config).toEqual(defaultEmailConfig());expect((await store.read()).secrets).toEqual({smtpPasswordSet:false,pop3PasswordSet:false,commandKeySet:false});expect((await store.read()).health.mailbox.state).toBe('uninitialized');
   const repo=new EmailRepository(pool,{assertOwnership:()=>{}});const send=vi.fn(),checkSmtp=vi.fn(),openPop3=vi.fn(),wake=vi.fn();const runtime=new EmailRuntime({store,repo,assertAdmission:()=>{},wakeDevice:wake,publish:async()=>{},transports:{send,checkSmtp,openPop3}});
   await runtime.start();await runtime.tick();await runtime.tick();expect(send).not.toHaveBeenCalled();expect(openPop3).not.toHaveBeenCalled();expect(checkSmtp).not.toHaveBeenCalled();expect(wake).not.toHaveBeenCalled();

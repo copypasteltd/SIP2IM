@@ -7,7 +7,7 @@ export const eventRet = (result=-10003,errMsg='身份验证失败，请你重新
 export const w21Body = () => ({status:'failed',retcode:200,data:null,message:eventRet(),wording:eventRet()});
 export const json = (value,status=200) => new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
 export function fixture(options={}) {
-  let current,clock=0,wall=1_796_224_000_000,online=true,self='3040314383',sendBody={status:'ok',retcode:0,data:{message_id:42}},loginStatus={isLogin:true,isOffline:false,qrcodeurl:'https://synthetic.invalid/new',loginError:''};
+  let current,clock=0,wall=1_796_224_000_000,online=true,self='3040314383',sendBody={status:'ok',retcode:0,data:{message_id:42}},loginStatus={isLogin:false,isOffline:true,qrcodeurl:'https://synthetic.invalid/old',loginError:''},qrSerial=0;
   const calls=[],events=[];
   const connect=(businessHealthV1=true)=>{
     const connection={instanceId:options.instanceId??randomUUID(),connectionId:randomUUID(),businessHealthV1,ready:true};
@@ -22,12 +22,12 @@ export function fixture(options={}) {
     if(action==='get_login_info')return json({status:'ok',retcode:0,data:{user_id:self}});
     if(action==='send_private_msg')return json(sendBody);
     if(url.endsWith('/api/auth/login'))return json({code:0,data:{Credential:'synthetic-credential'}});
-    if(action==='RefreshQRcode')return json({code:0,data:{qrcodeurl:'https://synthetic.invalid/new'}});
+    if(action==='RefreshQRcode'){loginStatus={...loginStatus,qrcodeurl:'https://synthetic.invalid/new-'+ ++qrSerial};return json({code:0,data:{qrcodeurl:loginStatus.qrcodeurl}});}
     if(action==='GetQQLoginQrcode')return json({code:0,data:{qrcode:'https://synthetic.invalid/cached'}});
     if(action==='CheckLoginStatus')return json({code:0,data:loginStatus});
     throw Error('Unexpected synthetic API');
   };
-  const backend=new NapCatBackend({webuiUrl:'http://synthetic.invalid:1',webuiToken:'synthetic-only',onebotUrl:'http://synthetic.invalid:2',onebotToken:'synthetic-only',listenPort:0,fetchImpl,now:()=>clock,wallNow:()=>wall,loginEncodeQr:async()=> 'synthetic-png'});
+  const backend=new NapCatBackend({webuiUrl:'http://synthetic.invalid:1',webuiToken:'synthetic-only',onebotUrl:'http://synthetic.invalid:2',onebotToken:'synthetic-only',listenPort:0,fetchImpl,now:()=>clock,wallNow:()=>wall,loginEncodeQr:async()=> 'synthetic-png',...(options.loginClientFactory?{loginClientFactory:options.loginClientFactory}:{})});
   backend.capture=()=>current;
   backend.publish=(type,payload,connection)=>{if(connection?.isCurrent())events.push({type,payload,connection});};
   const operation=(id=envelope('message.send',{}).id,connection=current)=>({connection,instanceId:connection.instanceId,connectionId:connection.connectionId,businessHealthV1:connection.businessHealthV1,operationId:id,isCurrent:connection.isCurrent});

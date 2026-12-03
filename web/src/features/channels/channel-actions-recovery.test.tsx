@@ -85,7 +85,7 @@ it('ends a stalled read at ten seconds without accepting its late response', asy
 });
 it('renders a fixed recovery reason and explains a QR prompt with no image', async () => {
   show(); act(() => { const op = { kind: 'start' as const }; useLoginSteps.getState().begin('qq', op); useLoginSteps.getState().accept('qq', op); useLoginSteps.getState().observeStep('qq', { challengeId: other, step: 'qr', qrPngBase64: null, hint: 'RECOVERY_UNCONFIRMED' }); });
-  expect(screen.getByText('Recovery has not been confirmed')).toBeInTheDocument(); expect(screen.getByText(/No scannable QR code is available/)).toBeInTheDocument(); expect(screen.queryByText('RECOVERY_UNCONFIRMED')).not.toBeInTheDocument();
+  expect(screen.getByText('Recovery has not been confirmed')).toBeInTheDocument(); expect(screen.getByRole('heading', { name: 'Preparing QQ sign-in' })).toBeInTheDocument(); expect(screen.queryByText(/No scannable QR code is available/)).not.toBeInTheDocument(); expect(screen.queryByText('RECOVERY_UNCONFIRMED')).not.toBeInTheDocument();
 });
 it('rejects malformed status and mismatched recovery evidence', () => {
   for (const value of [null, {}, { status: 'idle', operationId: id, outcome: null }, { ...terminal, operationId: id + '\n' }, { ...terminal, outcome: 'unknown' }]) expect(parseOperationStatus(value)).toBeUndefined();

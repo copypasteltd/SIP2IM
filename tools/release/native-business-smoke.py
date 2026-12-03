@@ -236,6 +236,7 @@ class SyntheticAdapter:
         self.closed = False
         self.reject = False
         self.send_count = 0
+        self.login_count = 0
         self.rejected_count = 0
         self.sequence = 0
         self.scope = {'instanceId': str(uuid.uuid4()), 'connectionId': str(uuid.uuid4()),
@@ -272,6 +273,16 @@ class SyntheticAdapter:
                         with self.condition:
                             self.acks[payload.get('refId')] = payload
                             self.condition.notify_all()
+                    elif kind == 'account.login':
+                        # The automatic recovery control is synthetic too: ACK admission only, no external QQ or authentication success.
+                        context = payload.get('businessContext', {})
+                        require(context.get('version') == 1 and context.get('scope') == self.scope, 'recovery control must match current synthetic scope')
+                        try:
+                            uuid.UUID(context.get('operationId'))
+                        except (ValueError, TypeError, AttributeError):
+                            raise SmokeFailure('recovery control requires durable UUID') from None
+                        self.login_count += 1
+                        self._write(envelope('ack', {'refId': message['id'], 'ok': True, 'error': None}))
                     elif kind == 'message.send':
                         with self.condition:
                             self.send_count += 1
@@ -283,7 +294,7 @@ class SyntheticAdapter:
                         with self.condition:
                             self.condition.notify_all()
                     else:
-                        raise SmokeFailure('unexpected adapter command; no login calls or external actions allowed')
+                        raise SmokeFailure('unexpected adapter command; only scoped synthetic login admission and text fixtures allowed')
         except Exception:
             if not self.closed:
                 self.error = 'synthetic adapter protocol failed'

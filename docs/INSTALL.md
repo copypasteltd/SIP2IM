@@ -6,19 +6,19 @@
 
 ### 从哪里开始
 
-本指南面向第一次下载 SIP2IM **v0.1.2 成品**的用户。按「准备 PostgreSQL → 下载并运行 → 浏览器初始化 → 登录与绑定手机」完成安装；后续使用见[快速开始](QUICKSTART.md#简体中文)。
+本指南面向第一次下载 SIP2IM **v0.1.3 成品**的用户。按「准备 PostgreSQL → 下载并运行 → 浏览器初始化 → 登录与绑定手机」完成安装；后续使用见[快速开始](QUICKSTART.md#简体中文)。
 
-> **v0.1.2 已完成成品验收：** Linux/Windows各61项原生检查、同Linux二进制38项合成业务检查、41迁移新装/升级及正式APK构建/Lint/签名通过；生产同步同一Linux字节，现有邮件配置和业务记录保留。未做用户手机安装/升级或真实消息/电话验收。[完整范围](<RELEASE-0.1.2.md>)。
+> **v0.1.3：** QQ 确认认证失效后，系统自动退出失效旧登录态并通过公开 NapCat worker 重建新二维码，无需手动退出或解绑；配对、账号、session 和业务数据保留，用户只需扫码确认。每个确认失败自动重建一次，API ACK 不算登录成功。 实际 Node 22：Core 1697 pass / 8 条件 skip、Web 428 全过、QQ 134、Protocol 43；Linux / Windows 最终原生检查各 61 项及 PostgreSQL 42 迁移新装 / 升级各通过。正式 APK 0.1.3 / code7 构建、Lint 与原证书签名通过，业务 UI 不变。 [验收](<RELEASE-0.1.3.md>) · [发行说明](<RELEASE-NOTES-0.1.3.md>)。
 
-正式下载入口：[GitHub Release v0.1.2](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.2)。选择 **Assets 中对应的成品**，并下载同页 [SHA256SUMS](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/SHA256SUMS) 核对摘要。GitHub 自动生成的 Source code 压缩包需要自行构建。
+正式下载入口：[GitHub Release v0.1.3](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.3)。选择 **Assets 中对应的成品**，并下载同页 [SHA256SUMS](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/SHA256SUMS) 核对摘要。GitHub 自动生成的 Source code 压缩包需要自行构建。
 
 | 下载选择 | 包含什么 | 另行准备 |
 | --- | --- | --- |
-| [sip2im-0.1.2-linux-x64.tar.gz](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/sip2im-0.1.2-linux-x64.tar.gz) | Bun 自包含的 `sip2im`，包含管理 Web 和 41 个数据库迁移 | 原生 Linux x86_64 / glibc、PostgreSQL 15+；目标 Ubuntu 22.04 / glibc 2.35；已验Ubuntu22.04/glibc2.35，不宣称更低最低版本 |
-| [sip2im-0.1.2-windows-x64.zip](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/sip2im-0.1.2-windows-x64.zip) | 同样自包含的 `sip2im.exe`，包含管理 Web 和 41 个数据库迁移 | 原生 Windows、PostgreSQL 15+ |
-| [SIP2IM-v0.1.2-android.apk](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/SIP2IM-v0.1.2-android.apk) | release 签名手机网关，0.1.2 / versionCode 6 | 真实 Android 设备与权限；正式构建/签名/Lint通过；本轮未安装或升级手机 |
-| [sip2im-0.1.2-web.zip](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/sip2im-0.1.2-web.zip) | 独立管理 Web 构建 | 自定义静态托管 / 反代；普通服务器成品用户无需另下 |
-| [sip2im-0.1.2-backend-source.tar.gz](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/sip2im-0.1.2-backend-source.tar.gz) | 后端源码 | Node.js / npm 等构建环境；不是可执行成品，见下文源码模式 |
+| [sip2im-0.1.3-linux-x64.tar.gz](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/sip2im-0.1.3-linux-x64.tar.gz) | Bun 自包含的 `sip2im`，包含管理 Web 和 42 个数据库迁移 | 原生 Linux x86_64 / glibc、PostgreSQL 15+；目标 Ubuntu 22.04 / glibc 2.35；已验Ubuntu22.04/glibc2.35，不宣称更低最低版本 |
+| [sip2im-0.1.3-windows-x64.zip](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/sip2im-0.1.3-windows-x64.zip) | 同样自包含的 `sip2im.exe`，包含管理 Web 和 42 个数据库迁移 | 原生 Windows、PostgreSQL 15+ |
+| [SIP2IM-v0.1.3-android.apk](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/SIP2IM-v0.1.3-android.apk) | release 签名手机网关，0.1.3 / versionCode 7 | 真实 Android 设备与权限；正式构建/签名/Lint通过；本轮未安装或升级手机 |
+| [sip2im-0.1.3-web.zip](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/sip2im-0.1.3-web.zip) | 独立管理 Web 构建 | 自定义静态托管 / 反代；普通服务器成品用户无需另下 |
+| [sip2im-0.1.3-backend-source.tar.gz](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/sip2im-0.1.3-backend-source.tar.gz) | 后端源码 | Node.js / npm 等构建环境；不是可执行成品，见下文源码模式 |
 
 使用成品时无需另装 Node.js、Bun、npm 或单独启动 Web。Linux 使用 Bun x64 baseline 目标，并不覆盖 musl / Alpine 或其他 CPU 架构；历史 v0.1.0 已验证的 Linux 环境为 Ubuntu 22.04 x86_64 / glibc 2.35；glibc 2.28 未实测，不是已验证最低版本。PostgreSQL 是外部服务，不在二进制内，也不会由安装向导自动安装。所有步骤均使用原生系统工具。
 
@@ -65,21 +65,21 @@ psql --host=127.0.0.1 --port=5432 --username=sip2im --dbname=sip2im --password
 
 ### 2. 下载、校验并直接运行
 
-从 [v0.1.2 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.2) 下载对应系统的成品和校验信息，核对 SHA-256 后解压到自己的应用目录。本页采用固定的五个发布资产名。使用同页 `SHA256SUMS` 核对下载文件；两个原生压缩包也可使用各自的 `.sha256` 文件。
+从 [v0.1.3 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.3) 下载对应系统的成品和校验信息，核对 SHA-256 后解压到自己的应用目录。本页采用固定的五个发布资产名。使用同页 `SHA256SUMS` 核对下载文件；两个原生压缩包也可使用各自的 `.sha256` 文件。
 
 Linux：
 
 ```sh
 sha256sum --ignore-missing -c ./SHA256SUMS
-tar -xzf ./sip2im-0.1.2-linux-x64.tar.gz
+tar -xzf ./sip2im-0.1.3-linux-x64.tar.gz
 ```
 
 Windows PowerShell：
 
 ```powershell
 Get-Content -LiteralPath .\SHA256SUMS
-Get-FileHash .\sip2im-0.1.2-windows-x64.zip -Algorithm SHA256
-Expand-Archive -LiteralPath .\sip2im-0.1.2-windows-x64.zip -DestinationPath .\SIP2IM-v0.1.2
+Get-FileHash .\sip2im-0.1.3-windows-x64.zip -Algorithm SHA256
+Expand-Archive -LiteralPath .\sip2im-0.1.3-windows-x64.zip -DestinationPath .\SIP2IM-v0.1.3
 ```
 
 Linux 中确认所下载的文件显示 `OK`；`--ignore-missing` 会跳过未下载的其他资产。Windows 将计算结果与 `SHA256SUMS` 中对应的文件摘要逐字比较。解压后进入包含 `sip2im` / `sip2im.exe` 的目录，用普通专用账户运行，不要使用公共可写目录。Windows 的数据目录应位于本机磁盘，并通过文件夹「安全」设置限制为运行账户和必要管理员可访问。
@@ -176,9 +176,9 @@ public_host = "192.168.1.20"
 
 ### 5. 正式 APK 与可选平台组件
 
-**Android：** 正式签名SIP2IM-v0.1.2-android.apk为0.1.2/code6；构建、Lint、同证书签名及包名/版本核验通过。业务/UI不变，仅版本元数据与空白修正。本轮未安装/升级手机；核对同Release的SHA256SUMS和release-apk.json。[验收](<RELEASE-0.1.2.md>)。
+**Android：** 正式签名SIP2IM-v0.1.3-android.apk为0.1.3/code7；构建、Lint、同证书签名及包名/版本核验通过。业务/UI不变，仅版本元数据更新。本轮未安装/升级手机；核对同Release的SHA256SUMS和release-apk.json。[验收](<RELEASE-0.1.3.md>)。
 
-升级已有手机前先核对包名、来源、签名和 code：目标为同证书正式 code 5 → code 6，实际保数据升级证据待验。签名不兼容时停止并保留绑定、队列和应用数据，不卸载或清存储强行安装。全新设备核对 APK 后按[绑定步骤](<QUICKSTART.md#简体中文>)操作。
+升级已有手机前先核对包名、来源、签名和 code：目标为同证书正式 code 6 → code 7，实际保数据升级证据待验。签名不兼容时停止并保留绑定、队列和应用数据，不卸载或清存储强行安装。全新设备核对 APK 后按[绑定步骤](<QUICKSTART.md#简体中文>)操作。
 
 **QQ / Telegram：** 首发二进制提供 Core 与 Web，平台后端需要在原生 Linux 上独立安装、配置和运行，不能只在网页填账号就视为插件已安装。Python、ntgcalls、QQ 客户端、NapCat、Koishi 等独立平台组件不随服务器成品捆绑；各组件许可证与安装要求分别适用，不承诺一键包含。NapCat 如需使用，由使用者自行安装上游原版。SIP2IM 自有代码采用 MIT；成品内置 Bun 包含 LGPL 许可的 JavaScriptCore 及其他独立授权运行时组件，其许可文本与重链接说明收录于包内 `DEPENDENCY-LICENSES.txt`、[BUN-LICENSE.md](../tools/release/BUN-LICENSE.md) 等 notices，MIT 不替代这些分发义务。
 
@@ -188,7 +188,7 @@ public_host = "192.168.1.20"
 
 ### 6. 服务方式与源码模式
 
-先完成上面的手动运行与初始化，再考虑后台运行。必须沿用原账户可访问的**绝对程序路径、绝对数据目录和相同配置**；不要在一个手动 Core 仍在运行时再启动第二个。下方命令对应[Linux 脚本](../tools/release/install-native.sh)和[Windows 脚本](../tools/release/install-native.ps1)。历史 v0.1.0 的 Linux 脚本通过合成测试、Windows 脚本通过 PowerShell 语法解析；**尚未在目标系统实际注册 systemd unit 或登录任务**。v0.1.2 的实际服务注册范围待最终证据确认。成品包内脚本位于程序旁；示例中的绝对路径均须替换为自己的原路径。
+先完成上面的手动运行与初始化，再考虑后台运行。必须沿用原账户可访问的**绝对程序路径、绝对数据目录和相同配置**；不要在一个手动 Core 仍在运行时再启动第二个。下方命令对应[Linux 脚本](../tools/release/install-native.sh)和[Windows 脚本](../tools/release/install-native.ps1)。历史 v0.1.0 的 Linux 脚本通过合成测试、Windows 脚本通过 PowerShell 语法解析；**尚未在目标系统实际注册 systemd unit 或登录任务**。v0.1.3 的实际服务注册范围待最终证据确认。成品包内脚本位于程序旁；示例中的绝对路径均须替换为自己的原路径。
 
 Linux 使用当前账户的 `systemd --user` unit，不是系统级服务。`install` 只注册，不启动、不启用自动启动；它不安装 PostgreSQL：
 
@@ -256,7 +256,7 @@ pg_dump --host=127.0.0.1 --port=5432 --username=sip2im --dbname=sip2im --format=
 
 Windows PowerShell 可运行同样的 `pg_dump` 参数；若未加入 PATH，使用所安装 PostgreSQL 的 `bin` 目录中的完整程序路径。文件备份包含数据库密码和登录身份，请限制访问、离线保存并验证能在隔离环境恢复。
 
-3. 旧 Core 完全退出后，先升级 Core + Web，保留原绝对数据目录及所有权，运行 `--version` / `--self-test`。v0.1.1 的 38 迁移按增量升级到 **41**（0039 / 0040 邮件当前状态、0041 旧登录操作 retired_unknown 约束）；已有 schema41 生产不重写配置。普通启动应用缺失增量，不跳过 / 回填 SQL，不改写未知状态或补发旧短信。
+3. 旧 Core 完全退出后，先升级 Core + Web，保留原绝对数据目录及所有权，运行 `--version` / `--self-test`。v0.1.1 的 38 迁移或 v0.1.2 的 41 迁移增量升级到 **42**；0042 仅增加固定 QQ 当前失败标记。保留现有配置，启动先持独占 ownership、精确退役旧 QQ 控制操作并落退役审计，再开放监听；原 unknown 不捏造成功或未执行，不补发旧短信。
 4. 登录核对数据、设备身份、配置和业务健康后，再升级 / 启动 QQ adapter；旧 adapter 的业务健康未知，不把原 `featureReadback` 本地就绪当业务绿灯。核对 Core `/readyz`，另用鉴权健康读回平台。不得为试升级自动发消息、补发旧短信或重拨未知通话。
 
 **回滚：** 数据库迁移后仅换回旧二进制通常不足以恢复。停止新旧所有写入者，把 PostgreSQL 与配置、session、录音等文件恢复到同一个升级前备份点，并使用匹配版本；先演练恢复，不让旧二进制直接连接已经升级的库。
@@ -278,34 +278,34 @@ Windows PowerShell 可运行同样的 `pg_dump` 参数；若未加入 PATH，使
 
 1. 将其理解为上游对该次发送的认证拒绝，不猜测拉黑、删好友或平台内部票据原因；本地 OneBot `401/403` 是 API 凭据问题，不要一概要求 QQ 扫码。
 2. 保留原收信与结果。确认的认证失败固定写入当前渠道并阻断该账号新外发；重启、重连、普通 online、等待 TTL、点击登录或启动 ACK、确认告警都不能解除。状态持久化不明确则继续围住新 handoff，不冒称已跨崩溃持久保留。
-3. 只在明确授权的运维中发起一次新的公开 QR 认证流程。完成须匹配当前账号、连接、认证代次、原恢复操作及期限，并观察新鲜公开 QR 流程的未登录 → 已登录变化；缓存 online、生成 QR 或 `account.login` ACK 不够。缺证据显示“恢复未确证”，不强退、不注入私有客户端、不自动重试登录。
-4. 可信完成后先显示“认证完成，业务待验证”。仅将来正常业务的匹配上游受理能增加近期受理证据；不定时发真实探测，不补发旧消息、不把受理当送达。**仓库健康修复不等于生产 QQ 已恢复。**
+3. QQ 确认认证失效后，系统自动退出失效旧登录态并通过公开 NapCat worker 重建新二维码，无需手动退出或解绑；配对、账号、session 和业务数据保留，用户只需扫码确认。每个确认失败自动重建一次，API ACK 不算登录成功。 新 worker 必须明确处于 waiting_qrcode、isLogin=false、isOffline=false、coreReady=false、qrLoginAccepted=false，且 QR URL 已变化，才建立可扫码证据；单纯 false/false 或旧 QR 不够。
+4. 扫码后还须同账号、同恢复操作和连接的 ready / coreReady=true、新 authEpoch 与期限匹配，才显示“认证完成，业务待验证”。缺证据保持阻断；不注入私有客户端、不重复不明 handoff、不定时发真实探测、不补发旧消息或把受理当送达。
 
 迁移 0038 在原收信行上保留 QQ / Telegram 两个固定结果；不新增投递台账、日志或消息副本。旧 `NULL` 显示“未观测”，绝非“排队”。新意图 single handoff / `noRetry`：跳过、拒绝和未知都不会在健康恢复后补发；QQ 重启前未 handoff 的 prepared 收口为跳过、handoff 后无可靠结果为未知。设备收信 ACK 不等待平台发送。此边界遵守 D08；既有 Telegram 路径不因展示投影而重排旧通知。
 
-### v0.1.2 邮件与 QQ 重登
+### v0.1.3 邮件与 QQ 重登
 
-新安装 / 新配置的邮件总入口与三个业务开关默认关闭；当前线上 0.1.2 / schema41 已包含邮件能力，用户已启用的邮件配置、revision / 代次和秘密摘要必须保留，不用保存默认值来“升级”。SMTP / POP3 只经验证 TLS / 强制 STARTTLS，HMAC 文本生成不寄出、不入队；完整步骤见[邮件说明](<EMAIL.md>)。
+新安装 / 新配置的邮件总入口与三个业务开关默认关闭；当前线上 0.1.3 / schema42 已包含邮件能力，用户已启用的邮件配置、revision / 代次和秘密摘要必须保留，不用保存默认值来“升级”。SMTP / POP3 只经验证 TLS / 强制 STARTTLS，HMAC 文本生成不寄出、不入队；完整步骤见[邮件说明](<EMAIL.md>)。
 
-QQ 登录保持 durable operationId 和 login_pending，已确认认证 latch 不被 online / ACK 清除。retired_unknown 只记录已确证的旧连接退役，原执行结果仍未知。公开 still-online / reconnecting 提示不是登录成功：真实 QQ 仍待用户通过官方 QQ 退出桌面会话后手动刷新二维码并扫码。只读核对原操作，不重复提交；本版不执行真实消息 / SMS / 电话探测。
+QQ 确认认证失效后，系统自动退出失效旧登录态并通过公开 NapCat worker 重建新二维码，无需手动退出或解绑；配对、账号、session 和业务数据保留，用户只需扫码确认。每个确认失败自动重建一次，API ACK 不算登录成功。 retired_unknown 只记录已确证旧控制连接退役，原结果仍未知；只读核对原操作，不重复不明 handoff，不执行真实消息 / SMS / 电话探测。
 
 ## English
 
 ### Start here
 
-This guide takes a first-time **SIP2IM v0.1.2 binary download** through PostgreSQL preparation, first launch, browser setup and sign-in. Continue with the [quick start](QUICKSTART.md#english) to connect your phone.
+This guide takes a first-time **SIP2IM v0.1.3 binary download** through PostgreSQL preparation, first launch, browser setup and sign-in. Continue with the [quick start](QUICKSTART.md#english) to connect your phone.
 
-> **v0.1.2 artifact acceptance completed:**61native checks per Linux/Windows binary,38synthetic Linux business checks, real41-migration install/upgrade and official APK build/Lint/signature passed. Production uses the same Linux bytes with existing mail settings and business data preserved. No phone install/upgrade or live communication acceptance was run. [Evidence](<RELEASE-0.1.2.md>).
+> **v0.1.3:** After confirmed QQ authentication failure, SIP2IM automatically retires the invalid session and rebuilds the public NapCat worker to display a fresh QR. No manual logout or unpairing is required; pairing, account, session and business data remain. The user only scans and confirms. Each confirmed failure gets one automatic rebuild; API ACK is not login. Actual Node 22: Core 1697 pass / 8 conditional skips, Web 428, QQ 134 and Protocol 43; final Linux / Windows native checks each passed 61, and PostgreSQL 42-migration fresh install / upgrade each passed. Official Android 0.1.3 / code7 passed build / Lint / unchanged-certificate signing; business UI is unchanged. [Acceptance](<RELEASE-0.1.3.md>) · [Notes](<RELEASE-NOTES-0.1.3.md>).
 
-Download the appropriate **Asset** from [GitHub Release v0.1.2](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.2), together with [SHA256SUMS](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/SHA256SUMS) for verification. GitHub’s automatically generated Source code archives require a build.
+Download the appropriate **Asset** from [GitHub Release v0.1.3](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.3), together with [SHA256SUMS](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/SHA256SUMS) for verification. GitHub’s automatically generated Source code archives require a build.
 
 | Download | Included | You provide |
 | --- | --- | --- |
-| [sip2im-0.1.2-linux-x64.tar.gz](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/sip2im-0.1.2-linux-x64.tar.gz) | Self-contained Bun `sip2im`, including Web admin and 41 database migrations | Native Linux x86_64 / glibc and PostgreSQL 15+; target Ubuntu 22.04 / glibc 2.35; verified on Ubuntu22.04/glibc2.35; no lower verified minimum |
-| [sip2im-0.1.2-windows-x64.zip](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/sip2im-0.1.2-windows-x64.zip) | Self-contained `sip2im.exe`, including the same Web admin and 41 migrations | Native Windows and PostgreSQL 15+ |
-| [SIP2IM-v0.1.2-android.apk](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/SIP2IM-v0.1.2-android.apk) | Release-signed phone gateway, 0.1.2 / versionCode 6 | Physical Android and permissions; build/signature/Lint passed; no phone upgrade this round |
-| [sip2im-0.1.2-web.zip](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/sip2im-0.1.2-web.zip) | Separate Web admin build | Custom static hosting / proxy; unnecessary for normal server-binary use |
-| [sip2im-0.1.2-backend-source.tar.gz](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.2/sip2im-0.1.2-backend-source.tar.gz) | Backend source | Node.js / npm and build dependencies; not an executable, see source mode below |
+| [sip2im-0.1.3-linux-x64.tar.gz](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/sip2im-0.1.3-linux-x64.tar.gz) | Self-contained Bun `sip2im`, including Web admin and 42 database migrations | Native Linux x86_64 / glibc and PostgreSQL 15+; target Ubuntu 22.04 / glibc 2.35; verified on Ubuntu22.04/glibc2.35; no lower verified minimum |
+| [sip2im-0.1.3-windows-x64.zip](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/sip2im-0.1.3-windows-x64.zip) | Self-contained `sip2im.exe`, including the same Web admin and 42 migrations | Native Windows and PostgreSQL 15+ |
+| [SIP2IM-v0.1.3-android.apk](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/SIP2IM-v0.1.3-android.apk) | Release-signed phone gateway, 0.1.3 / versionCode 7 | Physical Android and permissions; build/signature/Lint passed; no phone upgrade this round |
+| [sip2im-0.1.3-web.zip](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/sip2im-0.1.3-web.zip) | Separate Web admin build | Custom static hosting / proxy; unnecessary for normal server-binary use |
+| [sip2im-0.1.3-backend-source.tar.gz](https://github.com/copypasteltd/SIP2IM/releases/download/v0.1.3/sip2im-0.1.3-backend-source.tar.gz) | Backend source | Node.js / npm and build dependencies; not an executable, see source mode below |
 
 The binaries need no separate Node.js, Bun, npm or Web server. Linux uses the Bun x64 baseline target; musl / Alpine and other CPU architectures are outside this release. The historically verified v0.1.0 Linux environment is Ubuntu 22.04 x86_64 / glibc 2.35. glibc 2.28 is untested and is not a verified minimum. PostgreSQL is external: neither the executable nor the setup wizard includes or installs it. Use native operating-system tools throughout.
 
@@ -352,21 +352,21 @@ Open the installed **SQL Shell (psql)** and sign in with the server, port, `post
 
 ### 2. Download, verify and run
 
-Download the appropriate artifact and checksum information from [Release v0.1.2](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.2). Verify SHA-256 and extract it into your application directory. This guide uses the five fixed release asset names. Check downloaded files against the same Release’s `SHA256SUMS`; the two native archives also have individual `.sha256` files.
+Download the appropriate artifact and checksum information from [Release v0.1.3](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.3). Verify SHA-256 and extract it into your application directory. This guide uses the five fixed release asset names. Check downloaded files against the same Release’s `SHA256SUMS`; the two native archives also have individual `.sha256` files.
 
 Linux:
 
 ```sh
 sha256sum --ignore-missing -c ./SHA256SUMS
-tar -xzf ./sip2im-0.1.2-linux-x64.tar.gz
+tar -xzf ./sip2im-0.1.3-linux-x64.tar.gz
 ```
 
 Windows PowerShell:
 
 ```powershell
 Get-Content -LiteralPath .\SHA256SUMS
-Get-FileHash .\sip2im-0.1.2-windows-x64.zip -Algorithm SHA256
-Expand-Archive -LiteralPath .\sip2im-0.1.2-windows-x64.zip -DestinationPath .\SIP2IM-v0.1.2
+Get-FileHash .\sip2im-0.1.3-windows-x64.zip -Algorithm SHA256
+Expand-Archive -LiteralPath .\sip2im-0.1.3-windows-x64.zip -DestinationPath .\SIP2IM-v0.1.3
 ```
 
 On Linux, confirm that each downloaded file reports `OK`; `--ignore-missing` skips other assets you did not download. On Windows, compare the calculated hash with that filename’s entry in `SHA256SUMS`. Enter the directory containing `sip2im` / `sip2im.exe`. Run under a dedicated ordinary account in a private directory. On Windows, keep the data on a local disk and restrict the folder’s Security permissions to the running account and necessary administrators.
@@ -455,7 +455,7 @@ port = 47860
 public_host = "192.168.1.20"
 ```
 
-The wizard’s `bindHost` maps to `host`; `publicHost` maps to `public_host`. `0.0.0.0` is a listening address for all IPv4 interfaces, not an address for the phone to open. The phone uses `http://192.168.1.20:47860`. If `[access].host` still contains the old address, review it when preparing explicit SIP / SMPP access. Preserve the database and other configuration, then restart with the same absolute data directory. Verify stop / restart after configuration edits in the v0.1.2 acceptance scope. Restart does not reopen setup and requires no deletion or rewriting of installation-state files.
+The wizard’s `bindHost` maps to `host`; `publicHost` maps to `public_host`. `0.0.0.0` is a listening address for all IPv4 interfaces, not an address for the phone to open. The phone uses `http://192.168.1.20:47860`. If `[access].host` still contains the old address, review it when preparing explicit SIP / SMPP access. Preserve the database and other configuration, then restart with the same absolute data directory. Verify stop / restart after configuration edits in the v0.1.3 acceptance scope. Restart does not reopen setup and requires no deletion or rewriting of installation-state files.
 
 **An existing installation uses the configured host and port.** `--host` / `--port` primarily select the initial setup listener; changing launch flags alone does not update existing configuration. Allow only the necessary trusted device subnet / VPN sources through the host firewall and preserve WebSocket connectivity.
 
@@ -463,9 +463,9 @@ Android currently binds over cleartext HTTP / WebSocket. The project’s transpo
 
 ### 5. Signed APK and optional platform components
 
-**Android:** SIP2IM-v0.1.2-android.apk is0.1.2/code6 with the unchanged official certificate. Build/Lint/signature/package/version checks passed; no physical-phone install/upgrade was performed. Verify same-release SHA256SUMS and release-apk.json. [Acceptance](<RELEASE-0.1.2.md>).
+**Android:** SIP2IM-v0.1.3-android.apk is0.1.3/code7 with the unchanged official certificate. Build/Lint/signature/package/version checks passed; no physical-phone install/upgrade was performed. Verify same-release SHA256SUMS and release-apk.json. [Acceptance](<RELEASE-0.1.3.md>).
 
-Before upgrading a phone, verify package, source, certificate and code. The target is a same-certificate release code 5 → code 6 upgrade; actual data-preserving acceptance is pending. Stop on incompatibility and retain binding, queues and app data; never uninstall or clear storage to force it. A new device follows the [binding steps](<QUICKSTART.md#english>) after APK verification.
+Before upgrading a phone, verify package, source, certificate and code. The target is a same-certificate release code 6 → code 7 upgrade; actual data-preserving acceptance is pending. Stop on incompatibility and retain binding, queues and app data; never uninstall or clear storage to force it. A new device follows the [binding steps](<QUICKSTART.md#english>) after APK verification.
 
 **QQ / Telegram:** install and run platform backends separately on native Linux before configuring accounts in **Platform channels**. Entering account details in Web does not install a plugin. Python, ntgcalls, the QQ client, NapCat, Koishi and other separate platform backends are not bundled with the server binary. Each component has its own installation and license terms; no bundled one-click platform stack is promised. If needed, install the original upstream NapCat separately. SIP2IM’s own code uses MIT; the included Bun runtime contains LGPL-licensed JavaScriptCore and other separately licensed libraries. Their texts and relinking guidance are collected in the package’s `DEPENDENCY-LICENSES.txt`, [BUN-LICENSE.md](../tools/release/BUN-LICENSE.md) and related notices; MIT does not replace those distribution obligations.
 
@@ -475,7 +475,7 @@ Configure each platform, sign in and pair the intended user, then use the capabi
 
 ### 6. Services and source mode
 
-Complete the manual launch and setup before registering background operation. Use **absolute executable and data paths**, the same configuration and the account that can access them. Stop a manual Core before starting another instance. The commands below match the [Linux helper](../tools/release/install-native.sh) and [Windows helper](../tools/release/install-native.ps1). In v0.1.0, the Linux helper passed synthetic tests and the Windows helper passed PowerShell parsing, but **neither actual systemd-unit nor logon-task registration has been performed on a target system**. Actual v0.1.2 service registration remains a separate acceptance gate. The package places helpers beside the executable. Replace the example absolute paths with your original paths.
+Complete the manual launch and setup before registering background operation. Use **absolute executable and data paths**, the same configuration and the account that can access them. Stop a manual Core before starting another instance. The commands below match the [Linux helper](../tools/release/install-native.sh) and [Windows helper](../tools/release/install-native.ps1). In v0.1.0, the Linux helper passed synthetic tests and the Windows helper passed PowerShell parsing, but **neither actual systemd-unit nor logon-task registration has been performed on a target system**. Actual v0.1.3 service registration remains a separate acceptance gate. The package places helpers beside the executable. Replace the example absolute paths with your original paths.
 
 Linux registers a current-user `systemd --user` unit, not a system-wide service. `install` registers only; it neither starts nor enables automatic startup and does not install PostgreSQL:
 
@@ -543,7 +543,7 @@ pg_dump --host=127.0.0.1 --port=5432 --username=sip2im --dbname=sip2im --format=
 
 On Windows PowerShell, use the same `pg_dump` arguments, or invoke the installed PostgreSQL `bin` executable by its full path if it is not on PATH. File backups contain database passwords and account identities. Restrict access, keep them privately offline and verify restoration in an isolated environment.
 
-3. After the old Core exits, upgrade Core + Web with the original absolute data directory and ownership and run `--version` / `--self-test`. v0.1.1 moves from 38 to **41 migrations** (0039 / 0040 mail current state; 0041 retired_unknown login constraint). Existing schema-41 production does not reset configuration. Startup applies missing increments only; do not skip / backfill SQL, rewrite uncertain states or resend old SMS.
+3. After the old Core exits, upgrade Core + Web with the original absolute data directory and ownership; run `--version` / `--self-test`. v0.1.1 (38 migrations) or v0.1.2 (41) upgrades additively to **42**. Migration 0042 only adds a fixed current QQ failure marker. Preserve configuration. Startup holds exclusive ownership and retires / audits exact old QQ controls before listening; original unknown stays unknown, and old SMS is not resent.
 4. Read back data, device identity, configuration and business health before upgrading / starting the QQ adapter. Legacy adapter business health is unknown; the old local-ready `featureReadback` is not business-green. Check Core `/readyz` separately from authenticated platform health. Do not send test messages automatically, resend old SMS or redial unknown calls.
 
 **Rollback:** replacing only the binary is insufficient after a database migration. Stop all old and new writers and restore PostgreSQL, configuration, sessions and recordings to the same pre-upgrade backup point with the matching application version. Rehearse restoration; do not attach an old binary directly to an upgraded database.
@@ -565,13 +565,13 @@ For **w21 / kernel -10003 / QQ_AUTH_REQUIRED**:
 
 1. Treat it as upstream authentication rejecting that send, not proof of blocking, unfriending or internal-ticket causes. Local OneBot `401/403` is an API-credential problem, not automatically a QQ QR-login problem.
 2. Preserve the original received SMS and result. Confirmed failure is fixed current channel state and blocks new outbound actions. Restart, reconnect, online, TTL expiry, login / start ACK or alert acknowledgement cannot clear it. Uncertain persistence fences new handoff; it cannot be claimed durable across a crash.
-3. Only under explicit operational authorization start one new public-QR flow. Completion must match account, connection, authentication epoch, recovery operation and deadline, including fresh public-QR logged-out → logged-in evidence. Cached online, QR generation and `account.login` ACK are insufficient. Missing proof remains recovery-unconfirmed; no forced logout, private-client injection or automatic login retry.
-4. Trusted completion means authenticated, business unverified. Only a later normal correlated business result provides recent acceptance. No periodic real-message probe, old-message resend or delivery inference follows. **A repository health fix is not a recovered production QQ account.**
+3. After confirmed QQ authentication failure, SIP2IM automatically retires the invalid session and rebuilds the public NapCat worker to display a fresh QR. No manual logout or unpairing is required; pairing, account, session and business data remain. The user only scans and confirms. Each confirmed failure gets one automatic rebuild; API ACK is not login. A fresh worker must explicitly report waiting_qrcode, isLogin=false, isOffline=false, coreReady=false, qrLoginAccepted=false and a changed QR URL; false/false alone or an old QR is insufficient.
+4. After scanning, same-account ready / coreReady=true, a changed authEpoch and the matching recovery operation / connection / deadline are required for authenticated-but-business-unverified. Missing proof keeps the block. No private-client injection, duplicate uncertain handoff, periodic real-message probe, old-message resend or delivery inference follows.
 
 Migration 0038 adds two fixed QQ / Telegram results to the original received-SMS row, without delivery ledgers, logs or body copies. Legacy `NULL` is unobserved, never queued. New intents are single handoff / `noRetry`; suppression, rejection and unknown do not become pending when health recovers. QQ startup reconciles pre-handoff prepared work as suppressed and uncertain post-handoff work as unknown. Device event ACK does not wait for platform sending. D08 remains in force; the existing Telegram path does not reschedule old notifications to populate the display.
 
-### v0.1.2 mail and QQ re-login
+### v0.1.3 mail and QQ re-login
 
 Fresh mail configuration defaults off. Preserve existing enabled mail configuration, revision, scope and secrets during upgrade. SMTP / POP3 require verified TLS or mandatory STARTTLS. HMAC generation returns text only. See [mail operations](<EMAIL.md>).
 
-QQ recovery preserves the durable operationId and authentication block. An exact public online-session refusal explains that the user must sign out through official QQ before manually refreshing and scanning. No automatic logout, restart, cached-QR fallback, old-message resend or real-message probe follows. Migration0041 permits an explicit retired_unknown disposition only after old controls are retired; it is not authentication success or proof of original nonexecution.
+After confirmed QQ authentication failure, SIP2IM automatically retires the invalid session and rebuilds the public NapCat worker to display a fresh QR. No manual logout or unpairing is required; pairing, account, session and business data remain. The user only scans and confirms. Each confirmed failure gets one automatic rebuild; API ACK is not login. Migration 0041 permits retired_unknown only for exact retired controls; the original outcome remains unknown. Migration 0042 prevents repeated automatic rebuilds for the current failure.

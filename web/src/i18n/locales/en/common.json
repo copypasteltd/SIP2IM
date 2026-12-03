@@ -924,6 +924,9 @@
       }
     },
     "refreshQr": "Refresh QR code",
+    "qqLoginHelp": "QQ prepares a new sign-in automatically. When the QR code appears, scan it and confirm on your phone.",
+    "qqPreparing": "Preparing QQ sign-in",
+    "qqRecoveryFailed": "QQ sign-in could not be prepared",
     "qrHint": "The QR code expires after about 2 minutes. After scanning, confirm the login on your phone; if it expired or will not scan, click Refresh QR code.",
     "socketRequired": "Sign-in requires the live admin connection.",
     "waitingStep": "Waiting for a new login prompt or account update.",
@@ -953,8 +956,12 @@
       "password": "Two-step password"
     },
     "loginHint": {
-      "QQ_SESSION_STILL_ONLINE": "NapCat still reports this QQ session as online and refuses a new login QR. The sending authentication failure remains blocked. Sign out of this desktop session through the official QQ client (or your phone’s logged-in devices), then click Refresh QR. This action does not sign out for you.",
-      "QQ_SESSION_RECONNECTING": "QQ is reconnecting. NapCat has not issued a new QR yet. After it finishes, click Refresh QR once; no automatic refresh or logout is performed."
+      "QQ_SESSION_RESETTING": "QQ is clearing the expired session and preparing a new sign-in. Wait for the QR code, then scan it with your phone.",
+      "QQ_QR_PREPARING": "QQ is preparing a new QR code. It will appear here automatically; scan it and confirm on your phone.",
+      "QQ_RECOVERY_FAILED": "QQ could not prepare a new sign-in. Click Refresh QR code to try again.",
+      "QQ_RECOVERY_TIMEOUT": "QQ took too long to prepare a new sign-in. Click Refresh QR code to try again.",
+      "QQ_SESSION_STILL_ONLINE": "QQ is rebuilding the previous session automatically so it can prepare a new QR code. Wait for the code; if preparation stops, click Refresh QR code to try again.",
+      "QQ_SESSION_RECONNECTING": "QQ is rebuilding its connection and preparing a new QR code automatically. Wait for the code; if preparation stops, click Refresh QR code to try again."
     }
   },
   "settingsPage": {

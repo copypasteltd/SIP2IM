@@ -4,18 +4,19 @@
 
 ## 简体中文
 
-### v0.1.2 正式发行与当前生产
+### v0.1.3 正式发行与当前生产
 
-当前生产运行 **0.1.2 / schema41**，包含此前 0.1.1-email.b59280f 邮件实现；用户明确启用的邮件配置、revision / 代次与秘密摘要保持。v0.1.2成品与生产同步已完成，五个主资产、code6正式APK和最终回归结果见[新版验收](<RELEASE-0.1.2.md>)。[双语发行说明](<RELEASE-NOTES-0.1.2.md>)。
+当前版本 **0.1.3 / schema42** 自动退出失效 QQ 旧登录态并重建公开 NapCat worker / 新 QR；配对、账号、session 和业务数据保留，扫码由用户完成。此前 0.1.2 邮件能力及已启用的 revision3 / 代次和秘密摘要保留；APK 0.1.3 / code7 仅更新版本，业务 UI 不变。[本版验收](<RELEASE-0.1.3.md>) · [发行说明](<RELEASE-NOTES-0.1.3.md>)。
 
 - [接纳包装](<../core/src/channels/login-admission.ts>)把 durable operationId 完整传给适配器；login_pending 与认证 latch 分离。恢复只接受同账号、同连接 / 代次、同 operation 的新鲜公开离线→登录证据。
 - [0041](<../core/migrations/0041_login_retired_unknown.sql>)只扩 retired_unknown 终态约束，不自动修改、释放旧行或清认证 latch；它记录已确证的控制连接退役，原执行结果仍未知。
-- [QQ 公开登录流程](<../adapters/qq/src/napcat-login.mjs>)保留 QR 并精确区分仍在线与重连提示。QQfix 已上线，但真实 QQ 仍待用户通过官方 QQ 退出桌面会话后手动刷新扫码；online / QR / ACK 不是登录成功，不做真实消息、SMS 或电话探测。
+- [QQ 公开 QR 生命周期](<../adapters/qq/src/napcat-qr-lifecycle.mjs>)只执行一次公开 reset 或 refresh，再做有界只读核对；waiting_qrcode、isLogin=false、isOffline=false、coreReady=false、qrLoginAccepted=false 和新 QR URL 才建立新 worker 待扫码证据。扫码后还须同账号 ready / coreReady=true、新 authEpoch 和原操作才能恢复；online / QR / ACK 不算登录成功。
 - 新安装 / 新邮件配置四个开关默认 false；现有生产启用配置保留。SMTP / POP3 / HMAC 的生成、基线和单次交接边界见下文及[邮件说明](<EMAIL.md>)。
+- [0042](<../core/migrations/0042_qq_auto_recovery.sql>)只增加 QQ 固定当前失败标记，[自动恢复](<../core/src/channels/qq-auto-recovery.ts>)先持久申领、每个确认失败一次。独占 ownership 下先精确退役旧 QQ 控制操作并落审计，再监听；retired_unknown 不捏造原结果。明确未派发的本地竞争可按原账号 / 失败证据 / claim 精确清申领后继续，交接不明不重放。私有[身份缓存](<../adapters/qq/src/account-identity.mjs>)仅 accountId，不存票据、秘密、登录状态或认证证明。
 
-### 当前生产：QQ重新登录修复（2026-12-03）
+### 0.1.2 生产历史：QQ重新登录修复（2026-12-03）
 
-线上0.1.2、schema41；参数保留包装传递durable operationId，适配器pending与认证latch分离，严格同操作公开离线证据才能进入恢复。旧连接退役记录retired_unknown不冒称未执行；UI支持精确状态/release审计，公开在线拒绝有四语说明。已配置的邮件revision3保持启用。[原因、测试、部署及用户步骤](<deployments/20261203-qq-relogin-2fff7fb.md>)。
+当时线上0.1.2、schema41；参数保留包装传递durable operationId，适配器pending与认证latch分离，严格同操作公开离线证据才能进入恢复。旧连接退役记录retired_unknown不冒称未执行；UI支持精确状态/release审计，公开在线拒绝有四语说明。已配置的邮件revision3保持启用。[原因、测试、部署及用户步骤](<deployments/20261203-qq-relogin-2fff7fb.md>)。
 
 ### 此前邮件生产部署（2026-12-03）
 
@@ -72,7 +73,7 @@ QQ 规范化结果只保留有界安全字段，分开 errorClass、stage 与 di
 
 0037 在原 channel 每平台一行保存固定当前健康：账号作用域、认证代次 / revision、确认的 auth latch、有界证据及一个恢复操作，不追加健康日志。确认认证失败立即围住新外发，并以所有权、原连接 / 账号 / authEpoch 和 compare-and-set 持久更新。旧成功、普通 online、IPC / Core / adapter 重启、禁用再启用、TTL、登录 / 启动 ACK 及确认告警都不能清除同账号的已确认阻断；提交 / 释放不明继续围住 handoff，不承诺未确认写入已经持久化。[健康存储](<../core/src/channels/business-health.ts>) · [迁移 0037](<../core/migrations/0037_channel_business_health.sql>)
 
-恢复必须由明确操作发起，绑定原 operationId、当前实例 / 连接、相同账号、认证 revision 和期限。公开新鲜 QR 流程须观察未登录 → 已登录，且新 authEpoch 与原恢复匹配、无较新失败，才可退役旧 latch 并进入 needs_revalidation；二维码生成、cached online 与 account.login ACK 仅是流程启动。旧 socket 或旧操作结果不得搭乘新连接。之后只可用将来的正常业务匹配受理增加近期证据；无定期真实消息探测、不自动登录 / 强退、不私有客户端注入、不补发旧消息。[连接围栏](<../adapters/qq/src/main.mjs>) · [QR 流程](<../adapters/qq/src/napcat-login.mjs>) · [Core 结果关联](<../core/src/channels/adapter-manager.ts>)
+恢复由确认认证失败的一次自动操作或明确操作发起，绑定原 operationId、当前实例 / 连接、相同账号、认证 revision 和期限。公开新鲜 QR 流程须观察未登录 → 已登录，且新 authEpoch 与原恢复匹配、无较新失败，才可退役旧 latch 并进入 needs_revalidation；二维码生成、cached online 与 account.login ACK 仅是流程启动。旧 socket 或旧操作结果不得搭乘新连接。之后只可用将来的正常业务匹配受理增加近期证据；无定期真实消息探测、自动重建只使用已授权公开 worker，扫码由用户确认、不私有客户端注入、不补发旧消息。[连接围栏](<../adapters/qq/src/main.mjs>) · [QR 流程](<../adapters/qq/src/napcat-login.mjs>) · [Core 结果关联](<../core/src/channels/adapter-manager.ts>)
 
 #### 原短信结果与不补发
 
@@ -258,6 +259,12 @@ Telegram 文本配对默认关闭。只有私有配置明确启用适配器和 `
 
 ## English
 
+### v0.1.3 current implementation
+
+After confirmed QQ authentication failure, SIP2IM automatically retires the invalid session and rebuilds the public NapCat worker to display a fresh QR. No manual logout or unpairing is required; pairing, account, session and business data remain. The user only scans and confirms. Each confirmed failure gets one automatic rebuild; API ACK is not login. Migration [0042](<../core/migrations/0042_qq_auto_recovery.sql>) stores one fixed current failure marker. Under exclusive ownership, startup retires and audits exact old QQ controls before listeners open; retired_unknown preserves original uncertainty. A claim proven locally unsent can be cleared only for the original account / failure / claim; uncertain handoff is never repeated. The private identity cache stores accountId only, not tickets or login proof. Enabled mail revision3 remains; APK code7 changes metadata only.
+
+A fresh worker must report waiting_qrcode, isLogin=false, isOffline=false, coreReady=false, qrLoginAccepted=false and a changed QR URL. After scanning, same-account ready / coreReady=true, a changed authEpoch and the original recovery operation / connection are required. [Acceptance](<RELEASE-0.1.3.md>) · [Notes](<RELEASE-NOTES-0.1.3.md>).
+
 ### Unreleased · SMTP / POP3 email extension (repository and isolated native acceptance completed)
 
 The [frozen design](<design/20261203-邮件SMTP-POP3短信与告警扩展方案.md>) and [bilingual operating / API guide](<EMAIL.md>) define this source implementation. The [separate acceptance ledger](<EMAIL-ACCEPTANCE.md>) leaves final test / real local-PG / build / review evidence for the integrating owner. Historical v0.1.1 figures below do not verify email. No release bump / asset replacement, production deployment, real mailbox / mail / SMS / call action or phone change is claimed. The security-options question received no reply; silence is not consent. The capability is provided strictly safe by default, with all three features and the master gate off.
@@ -309,7 +316,7 @@ QQ normalization keeps only bounded safe fields and distinguishes error class, e
 
 0037 stores fixed current state on each existing channel row: account scope, authentication epoch / revision, confirmed latch, bounded evidence and one recovery operation, not a health log. Confirmed failure immediately fences new outbound actions; ownership, original connection / account / epoch and compare-and-set protect persistence. Old success, online, IPC / Core / adapter restart, disable / enable, TTL, login / start ACK and alert acknowledgement cannot clear a confirmed same-account latch. Uncertain commit / release fences handoff and is never claimed durably written. [Health store](<../core/src/channels/business-health.ts>) · [0037](<../core/migrations/0037_channel_business_health.sql>)
 
-Recovery starts explicitly and binds the original operation, current instance / connection, same account, authentication revision and deadline. A fresh public-QR flow must observe logged-out → logged-in and a new matching authEpoch without a newer failure before retiring the latch into needs_revalidation. QR creation, cached online and account.login ACK only start a flow. Old socket / operation results cannot publish on a replacement connection. Only later normal correlated business acceptance adds recent evidence; no periodic real-message probe, automatic login / forced logout, private-client injection or old-message resend. [Connection fence](<../adapters/qq/src/main.mjs>) · [QR flow](<../adapters/qq/src/napcat-login.mjs>) · [Core correlation](<../core/src/channels/adapter-manager.ts>)
+Recovery starts once automatically for confirmed failure, or explicitly and binds the original operation, current instance / connection, same account, authentication revision and deadline. A fresh public-QR flow must observe logged-out → logged-in and a new matching authEpoch without a newer failure before retiring the latch into needs_revalidation. QR creation, cached online and account.login ACK only start a flow. Old socket / operation results cannot publish on a replacement connection. Only later normal correlated business acceptance adds recent evidence; no periodic real-message probe, automated scan confirmation, private-client injection or old-message resend. [Connection fence](<../adapters/qq/src/main.mjs>) · [QR flow](<../adapters/qq/src/napcat-login.mjs>) · [Core correlation](<../core/src/channels/adapter-manager.ts>)
 
 #### Original-SMS results and no resend
 

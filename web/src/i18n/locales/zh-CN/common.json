@@ -924,6 +924,9 @@
       }
     },
     "refreshQr": "刷新二维码",
+    "qqLoginHelp": "QQ 会自动准备新的登录。二维码出现后，只需用手机扫码并确认登录。",
+    "qqPreparing": "正在准备 QQ 登录",
+    "qqRecoveryFailed": "QQ 登录准备未完成",
     "qrHint": "二维码约 2 分钟后失效。扫码后请在手机上点“确认登录”；如果已过期或扫不上，点“刷新二维码”。",
     "socketRequired": "登录需要管理实时连接。",
     "waitingStep": "正在等待新的登录提示或账户状态更新。",
@@ -953,8 +956,12 @@
       "password": "两步验证密码"
     },
     "loginHint": {
-      "QQ_SESSION_STILL_ONLINE": "NapCat 仍将此 QQ 会话标记为在线，拒绝生成新的登录二维码；发送鉴权失败仍保持阻断。请在官方 QQ 客户端或手机的登录设备管理中退出这台桌面会话，然后点击“刷新二维码”。本按钮不会替你退出账号。",
-      "QQ_SESSION_RECONNECTING": "QQ 正在重新连接，NapCat 尚未生成新二维码。连接处理完成后，再手动点击一次“刷新二维码”；系统不会自动退出或重复刷新。"
+      "QQ_SESSION_RESETTING": "正在清理 QQ 的失效会话并准备新的登录。请等待二维码出现，再用手机扫码。",
+      "QQ_QR_PREPARING": "正在准备新的 QQ 二维码，稍后会自动显示。届时请用手机扫码并确认登录。",
+      "QQ_RECOVERY_FAILED": "无法准备新的 QQ 登录，请点击“刷新二维码”重试。",
+      "QQ_RECOVERY_TIMEOUT": "准备新的 QQ 登录超时，请点击“刷新二维码”重试。",
+      "QQ_SESSION_STILL_ONLINE": "系统正在自动重建原有 QQ 会话并准备新的二维码。请等待二维码；若准备停止，请点击“刷新二维码”重试。",
+      "QQ_SESSION_RECONNECTING": "系统正在自动重建 QQ 连接并准备新的二维码。请等待二维码；若准备停止，请点击“刷新二维码”重试。"
     }
   },
   "settingsPage": {

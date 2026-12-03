@@ -4,13 +4,13 @@
 
 ## 简体中文
 
-### v0.1.2 当前运维入口
+### v0.1.3 当前运维入口
 
-v0.1.2成品验收及生产同步已完成，精确测试、签名与二进制身份见[验收](<RELEASE-0.1.2.md>)。生产schema41，保留用户已启用的邮件配置、revision/代次和秘密；新安装默认关闭。
+当前版本 v0.1.3 / schema42，精确验证见[验收](<RELEASE-0.1.3.md>)。用户已启用的邮件配置、revision3 / 代次及秘密摘要保留，新安装默认关闭。
 
 邮件使用独立 `/email`；SMTP / POP3 需要验证 TLS / 强制 STARTTLS，HMAC 文本生成不寄出 / 入队，连接检查不投递。每次保存会更新配置代次、重建基线，不能为升级或刷新而保存默认值。详见[邮件操作](<EMAIL.md>)。
 
-QQfix 已上线：durable operationId 保留、pending 与认证 latch 分离；retired_unknown 只代表确证旧连接退役，原结果仍未知。公开 online hint 不算登录成功；真实 QQ 仍待用户官方退出桌面会话后手动刷新扫码。对原操作只读核对，不连续重新提交，不以真实消息、SMS 或电话试探。下文旧开发 / 托管入口保留历史，首次安装使用[安装指南](<INSTALL.md>)与[快速开始](<QUICKSTART.md>)。
+QQ 确认认证失效后，系统自动退出失效旧登录态并通过公开 NapCat worker 重建新二维码，无需手动退出或解绑；配对、账号、session 和业务数据保留，用户只需扫码确认。每个确认失败自动重建一次，API ACK 不算登录成功。 启动持独占 ownership，先精确退役旧 QQ 控制操作并落审计再监听；retired_unknown 不捏造原结果。明确未派发的本地竞争可精确清 claim 后继续，交接不明不重复。首次安装使用[安装指南](<INSTALL.md>)与[快速开始](<QUICKSTART.md>)，下文历史入口保留，不以真实消息、SMS 或电话试探。
 
 ### 演示、原生工具与构建
 
@@ -66,13 +66,13 @@ QQfix 已上线：durable operationId 保留、pending 与认证 latch 分离；
 
 ## English
 
-### v0.1.2 current operations entry
+### v0.1.3 current operations entry
 
-The formal target is v0.1.2: five main assets, 41 migrations, new Android 0.1.2 / code 6 and matching production sync await [acceptance](<RELEASE-0.1.2.md>). Old counts are not final new-version tests. Production currently runs 0.1.2 / schema41 with deployed mail capability; retain the user-enabled mail configuration, revision / generation and secret-set state. All four switches default off for fresh configuration only.
+Current version is v0.1.3 / schema42; see [acceptance](<RELEASE-0.1.3.md>) for verified scope. Preserve enabled mail configuration, revision3 / generation and secret-set state. Fresh configuration alone defaults off.
 
 Mail uses independent `/email`, validated TLS / mandatory STARTTLS for SMTP / POP3, a generator that neither sends nor enqueues, and a non-delivery connection check. Saving changes generation and resets the baseline; never save defaults to upgrade or refresh. See [mail operations](<EMAIL.md>).
 
-QQfix is deployed: durable operationId is preserved and pending is separate from the authentication latch. retired_unknown confirms old-connection retirement only; the original result remains unknown. Public online hints are not successful login. The user must sign out through official QQ, then manually refresh and scan. Read the original operation instead of repeating it; no real message, SMS or call probe is claimed. Historical development / custody entry points below are not the current installation guide; use [Installation](<INSTALL.md>) and [Quick start](<QUICKSTART.md>).
+After confirmed QQ authentication failure, SIP2IM automatically retires the invalid session and rebuilds the public NapCat worker to display a fresh QR. No manual logout or unpairing is required; pairing, account, session and business data remain. The user only scans and confirms. Each confirmed failure gets one automatic rebuild; API ACK is not login. Startup retires and audits exact old QQ controls under exclusive ownership before listeners open; retired_unknown preserves original uncertainty. An exact claim proven locally unsent can be released; uncertain handoff is never repeated. Use [Installation](<INSTALL.md>) and [Quick start](<QUICKSTART.md>) for current setup; historical entry points remain below. No real message, SMS or call probe was run.
 
 ### Demo, native tooling and builds
 

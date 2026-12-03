@@ -76,3 +76,26 @@ test('public online refusal never reuses cached QR or logs out and retains an ac
   let cached=0;const f=fixture({client:{refreshQRCode:async()=>{throw Object.assign(Error('secret'),{code});},getQRCode:async()=>{cached++;return{qrcode:'old'};},getLoginStatus:async()=>online}});f.controller.start();await flush();assert.equal(cached,0);assert.equal(f.controller.active,false);assert.equal(f.events.at(-1)[1].detail,code);assert.equal(f.authenticated,0);assert.equal(JSON.stringify(f.events).includes('secret'),false);
  }
 });
+
+test('modern preparation proves logged out before encoding and emits only fixed progress',async()=>{
+ const order=[];let guard;const f=fixture({client:{prepareQRCodeRecovery:async options=>{guard=options.isCurrent;options.onProgress('QQ_SESSION_RESETTING');options.onProgress('token=secret');options.onProgress('QQ_QR_PREPARING');return{qrcode:'fresh',loggedOut:true,resetPerformed:true};},getLoginStatus:async()=>({...online,loginPhase:'ready',coreReady:true,qrLoginAccepted:false})},encodeQr:async()=>{order.push('encode');return'png';},config:{onLoggedOut:()=>{order.push('offline');}}});
+ assert.equal(f.controller.start(),true);await flush();assert.deepEqual(order,['offline','encode']);assert.equal(guard(),true);assert.deepEqual(f.events.filter(e=>e[0]==='login.step').map(e=>e[1].hint),['QQ_SESSION_RESETTING','QQ_QR_PREPARING',null]);assert.equal(JSON.stringify(f.events).includes('secret'),false);assert.equal(await f.controller.poll(),true);assert.equal(f.authenticated,1);assert.equal(guard(),false);
+});
+
+test('modern missing or weak helper proof cannot encode or authenticate',async()=>{
+ for(const loggedOut of [false,undefined,1,'true']){const f=fixture({client:{prepareQRCodeRecovery:async()=>({qrcode:'fresh',loggedOut}),getLoginStatus:async()=>online}});f.controller.start();await flush();assert.equal(f.loggedOut,0);assert.equal(f.calls.length,0);assert.equal(f.authenticated,0);assert.equal(f.controller.active,false);assert.equal(f.events.at(-1)[1].detail,'QQ_RECOVERY_FAILED');}
+});
+
+test('ready false scan latch completes, initializing true latch or incomplete extensions wait',async()=>{
+ let observation;const f=fixture({client:{prepareQRCodeRecovery:async()=>({qrcode:'fresh',loggedOut:true}),getLoginStatus:async()=>observation}});f.controller.start();await flush();
+ for(observation of [{...online,loginPhase:'initializing',coreReady:false,qrLoginAccepted:true},{...online,loginPhase:'ready',coreReady:false,qrLoginAccepted:false},{...online,coreReady:true},{...online,loginPhase:'ready',coreReady:true,qrLoginAccepted:'false'}]){assert.equal(await f.controller.poll(),false);assert.equal(f.authenticated,0);}
+ observation={...online,loginPhase:'ready',coreReady:true,qrLoginAccepted:false};assert.equal(await f.controller.poll(),true);assert.equal(f.authenticated,1);
+});
+
+test('cancelled modern preparation cannot publish progress, proof, encoding or completion',async()=>{
+ const pending=deferred();let options;const f=fixture({client:{prepareQRCodeRecovery:input=>{options=input;return pending.promise;},getLoginStatus:async()=>online}});f.controller.start();await flush();f.controller.cancel();const count=f.events.length;assert.equal(options.isCurrent(),false);options.onProgress('QQ_SESSION_RESETTING');pending.resolve({qrcode:'late',loggedOut:true});await flush();assert.equal(f.events.length,count);assert.equal(f.loggedOut,0);assert.equal(f.calls.length,0);assert.equal(f.authenticated,0);
+});
+
+test('preparation consumes the original QR deadline and never extends it after readiness',async()=>{
+ const pending=deferred();const f=fixture({client:{prepareQRCodeRecovery:()=>pending.promise,getLoginStatus:async()=>online}});f.controller.start();f.advance(45);pending.resolve({qrcode:'fresh',loggedOut:true});await flush();f.advance(55);assert.equal(await f.controller.poll(),false);assert.equal(f.controller.active,false);assert.equal(f.events.at(-1)[1].detail,'QQ_RECOVERY_FAILED');assert.equal(f.authenticated,0);assert.equal(f.timers.size,0);
+});

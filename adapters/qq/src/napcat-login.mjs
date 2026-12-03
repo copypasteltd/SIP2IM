@@ -6,6 +6,7 @@ import { qrChallengeToPngBase64 } from './qr-challenge.mjs';
 export const MAX_LOGIN_TTL_MS = 5 * 60 * 1000;
 const state = (name, selfId = null, detail = null) => ({state:name,selfId,alias:null,detail});
 const validIdentity = s => typeof s === 'string' && s.length > 0 && s.length <= 256 && s.trim() === s && s !== '0' && !/[\u0000-\u001f\u007f]/.test(s);
+const recoveryProgress = new Set(['QQ_SESSION_RESETTING','QQ_QR_PREPARING']);
 /** Fixed reasons only: public login errors may contain tokens, account data or URLs. */
 export function loginRefusal(error) {
   if (typeof error !== 'string' || !error.trim() || error.includes('二维码已过期')) return null;
@@ -19,7 +20,8 @@ export class NapCatLoginController {
   constructor({ client, identityProvider, publish, isCurrent, ttlMs, encodeQr = qrChallengeToPngBase64,
     requireFreshAuthentication = true, expectedAccountId = null, onLoggedOut = () => {}, onAuthenticated = () => true,
     now = () => performance.now(), setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
-    if (!client || typeof client.getQRCode !== 'function' || typeof client.getLoginStatus !== 'function' ||
+    if (!client || typeof client.getLoginStatus !== 'function' ||
+        (typeof client.prepareQRCodeRecovery !== 'function' && typeof client.getQRCode !== 'function') ||
         typeof identityProvider !== 'function' || typeof publish !== 'function' || typeof isCurrent !== 'function' ||
         typeof encodeQr !== 'function' || typeof onLoggedOut !== 'function' || typeof onAuthenticated !== 'function' || typeof requireFreshAuthentication !== 'boolean' || typeof now !== 'function' || typeof setTimer !== 'function' || typeof clearTimer !== 'function') throw new TypeError('invalid dependency');
     if (!Number.isSafeInteger(ttlMs) || ttlMs < 1 || ttlMs > MAX_LOGIN_TTL_MS) throw new TypeError('invalid ttlMs');
@@ -34,8 +36,8 @@ export class NapCatLoginController {
     this.#clearTimer(a.timer); this.#attempt = null;
     if (this.#current()) this.#publish('account.state', state(name, null, detail));
   }
-  // An unscanned code simply expires: the account is back to logged out and a new login may start at once.
-  #expire(a) { this.#end(a, 'logged_out', '二维码已过期，请点击“刷新二维码”或“登录”重新获取'); }
+  #failure(a, error) { this.#end(a, 'error', error?.code === 'QQ_RECOVERY_TIMEOUT' ? 'QQ_RECOVERY_TIMEOUT' : 'QQ_RECOVERY_FAILED'); }
+  #expire(a) { this.#end(a, 'logged_out', 'QQ_RECOVERY_FAILED'); }
   #valid(a) {
     if (!this.#live(a)) return false;
     if (this.#now() >= a.deadline) { this.#expire(a); return false; }
@@ -46,10 +48,10 @@ export class NapCatLoginController {
     if (remaining <= 0) { this.#expire(a); return; }
     a.timer = this.#setTimer(() => { if (this.#live(a)) this.#schedule(a); }, Math.ceil(remaining));
   }
-  // Returns immediately; QR acquisition/encoding happens once, without retries.
+  // Returns immediately; preparation and QR encoding retain the original absolute deadline.
   start() {
     if (!this.#current()) return false;
-    if (this.#attempt) this.#end(this.#attempt, 'error');
+    if (this.#attempt) this.#end(this.#attempt, 'error', 'QQ_RECOVERY_FAILED');
     if (!this.#current()) return false;
     const a = { id:++this.#serial, deadline:this.#now() + this.#ttlMs, timer:undefined, fresh:false, prepared:false, loggedOut:false, hinted:false };
     this.#attempt = a; this.#polling = false;
@@ -61,24 +63,37 @@ export class NapCatLoginController {
   }
   async #prepare(a) {
     try {
-      // Each login click asks NapCat for a new code; a stale one would already be expired on the phone.
-      let fresh = '';
-      if (typeof this.#client.refreshQRCode === 'function') {
-        try { fresh = (await this.#client.refreshQRCode()).qrcode; } catch (error) {
-          if (this.#valid(a) && ['QQ_SESSION_STILL_ONLINE','QQ_SESSION_RECONNECTING'].includes(error?.code)) { this.#end(a, 'error', error.code); return; }
-          fresh = '';
-        }
+      let qr;
+      if (typeof this.#client.prepareQRCodeRecovery === 'function') {
+        const prepared = await this.#client.prepareQRCodeRecovery({isCurrent:()=>this.#valid(a),onProgress:hint=>{
+          if (this.#valid(a) && recoveryProgress.has(hint)) this.#emit(a,'login.step',{step:'qr',qrPngBase64:null,hint});
+        }});
         if (!this.#valid(a)) return;
+        if (prepared?.loggedOut !== true || typeof prepared.qrcode !== 'string' || !prepared.qrcode) { this.#failure(a); return; }
+        a.fresh = true; a.loggedOut = true;
+        // Only the helper's same-attempt public proof establishes the new logged-out challenge.
+        await this.#onLoggedOut();
+        if (!this.#valid(a)) return;
+        qr = {qrcode:prepared.qrcode};
+      } else {
+        // Legacy injected clients retain the conservative explicit offline edge.
+        let fresh = '';
+        if (typeof this.#client.refreshQRCode === 'function') {
+          try { fresh = (await this.#client.refreshQRCode()).qrcode; } catch (error) {
+            if (this.#valid(a) && ['QQ_SESSION_STILL_ONLINE','QQ_SESSION_RECONNECTING'].includes(error?.code)) { this.#end(a, 'error', error.code); return; }
+          }
+          if (!this.#valid(a)) return;
+        }
+        if (this.#requireFresh && !fresh) { this.#end(a, 'error', 'RECOVERY_UNCONFIRMED'); return; }
+        a.fresh = !!fresh;
+        qr = fresh ? {qrcode:fresh} : await this.#client.getQRCode();
       }
-      if (this.#requireFresh && !fresh) { this.#end(a, 'error', 'RECOVERY_UNCONFIRMED'); return; }
-      a.fresh = !!fresh;
-      const qr = fresh ? { qrcode: fresh } : await this.#client.getQRCode();
       if (!this.#valid(a)) return;
       const png = await this.#encode(qr.qrcode);
       if (!this.#valid(a)) return;
       a.prepared = true; a.qrPngBase64 = png;
       this.#emit(a, 'login.step', { step:'qr', qrPngBase64:png, hint:null });
-    } catch { if (this.#valid(a)) this.#end(a, 'error'); }
+    } catch (error) { if (this.#valid(a)) this.#failure(a,error); }
   }
   // Polling is explicitly driven by the caller; concurrent polls are not duplicated.
   async poll() {
@@ -89,15 +104,16 @@ export class NapCatLoginController {
       if (!a.prepared) return false;
       const observation = await this.#client.getLoginStatus();
       if (!this.#valid(a)) return false;
-      // Public refusal text is untrusted: end with a fixed safe reason.
       const refusal = loginRefusal(observation.loginError);
       if (refusal && observation.isLogin !== true) { this.#end(a, 'logged_out', refusal); return false; }
-      // false/false is an ambiguous WebUI observation, not proof of a logged-out edge.
+      // Unqualified false/false is still ambiguous; the modern helper supplies the official stage proof.
       if (a.fresh && observation.state === 'offline' && observation.isLogin === false && observation.isOffline === true && !a.loggedOut) {
         a.loggedOut = true; await this.#onLoggedOut(); if (!this.#valid(a)) return false;
         if(a.hinted){a.hinted=false;this.#emit(a,'login.step',{step:'qr',qrPngBase64:a.qrPngBase64,hint:null});}
       }
       if (observation.state !== 'online' || observation.isLogin !== true || observation.isOffline !== false) return false;
+      const extended = ['loginPhase','coreReady','qrLoginAccepted'].some(key=>key in observation);
+      if (extended && (observation.loginPhase !== 'ready' || observation.coreReady !== true || typeof observation.qrLoginAccepted !== 'boolean')) return false;
       if (this.#requireFresh && (!a.fresh || !a.loggedOut)) {
         if (!a.hinted) { a.hinted=true;this.#emit(a,'login.step',{step:'qr',qrPngBase64:a.qrPngBase64,hint:'RECOVERY_UNCONFIRMED'}); }
         return false;
@@ -109,10 +125,9 @@ export class NapCatLoginController {
       if (!this.#current()) return false;
       this.#publish('account.state', state('logged_in', selfId));
       return true;
-    } catch { if (this.#valid(a)) this.#end(a, 'error'); return false; }
+    } catch (error) { if (this.#valid(a)) this.#failure(a,error); return false; }
     finally { if (this.#attempt === a) this.#polling = false; }
   }
   get active() { return this.#attempt !== null; }
-  // Local invalidation only; no external logout is attempted.
-  cancel() { if (this.#attempt) this.#end(this.#attempt, 'error'); }
+  cancel() { if (this.#attempt) this.#end(this.#attempt, 'error', 'QQ_RECOVERY_FAILED'); }
 }

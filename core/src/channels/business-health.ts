@@ -155,6 +155,14 @@ export class BusinessHealthStore {
     if (!applied) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
     this.recoveryFailures.set(platform,failureAtBegin);
   }
+  /** A confirmed local rejection never reached the adapter. Cancel only its exact audited recovery. */
+  async discardUnsentRecovery(platform:AdapterPlatform):Promise<void> {
+    const selected=this.current(platform)?.recovery;if(!selected)return;
+    const proof=await this.pool.query("SELECT operation_id FROM platform_login_recovery_audit WHERE platform=$1 AND operation_id=$2::uuid AND actor='core' AND terminal_outcome IN('offline','invalid')",[platform,selected.operationId]);
+    if(proof.rowCount!==1)return;
+    await this.write(platform,undefined,before=>{if(before.recovery?.operationId!==selected.operationId)return null;before.recovery=null;return before;});
+  }
+
   /** Synchronous admission of a current strong negative, before any recovery transaction can commit. */
   noteFailure(platform:AdapterPlatform,item:BusinessHealthObservation,fence:BusinessHealthFence):void {
     if (item.source!=='kernel_response' || item.authentication!=='reauth_required') return;

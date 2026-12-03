@@ -68,23 +68,26 @@ async function recover(f,t,{cachedOnline=false,changeAccount=false,disconnect=fa
   const op=f.operation(),operationId=randomUUID(),ctx={...f.context(op),operationId};
   assert.deepEqual(await f.backend.handle('account.login',{businessContext:ctx},op),[true,null]);await flush();
   assert.equal(f.events.some(x=>x.type==='login.step'&&x.payload.qrPngBase64==='synthetic-png'),true);
-  if(cachedOnline){await tick();assert.equal(f.backend.authentication,'reauth_required');assert.equal(f.events.at(-1).payload.hint,'RECOVERY_UNCONFIRMED');return{tick,operationId};}
+  tick=()=>f.backend.login.poll();
+  if(cachedOnline){f.setLoginStatus({isLogin:true,isOffline:false,loginPhase:'initializing',coreReady:false,qrLoginAccepted:true});await tick();assert.equal(f.backend.authentication,'reauth_required');assert.equal(f.events.some(x=>x.payload.businessHealth?.publicFreshQr===true),false);return{tick,operationId};}
   f.setLoginStatus({isLogin:false,isOffline:true});await tick();const before=f.events.filter(x=>x.payload.businessHealth?.publicFreshQr===false).at(-1);assert.ok(before);assert.equal(before.payload.state,'login_pending');assert.equal(before.payload.selfId,f.backend.accountId);assert.equal(before.payload.detail,null);assert.equal(before.payload.businessHealth.operationId,operationId);assert.equal(before.payload.businessHealth.authentication,'reauth_required');assert.equal(before.payload.businessHealth.version,1);
   f.setLoginStatus({isLogin:true,isOffline:false});if(changeAccount)f.setSelf('3040314384');if(disconnect)f.connect();await tick();return{tick,operationId};
 }
 test('w21 recovery requires freshQR public false→true same account and changes epoch only on completion',async t=>{
   const f=fixture();t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const old=f.backend.authEpoch;const {operationId}=await recover(f,t);assert.notEqual(f.backend.authEpoch,old);assert.equal(f.backend.authBlock,null);assert.equal(f.backend.authentication,'needs_revalidation');
   const authenticated=f.events.filter(x=>x.payload.businessHealth?.publicFreshQr===true).at(-1);assert.ok(authenticated);assert.equal(authenticated.payload.state,'logged_in');assert.equal(authenticated.payload.businessHealth.operationId,operationId);assert.equal(authenticated.payload.businessHealth.source,'reauthentication');assert.equal(authenticated.payload.businessHealth.authentication,'needs_revalidation');
-  const cached=await f.backend.accountState();assert.equal(cached.businessHealth.scope.authEpoch,f.backend.authEpoch);assert.equal(cached.businessHealth.publicFreshQr,true);f.setSendBody({status:'ok',retcode:0,data:{message_id:99}});const next=await f.command();assert.equal(next[2].outcome,'accepted');assert.equal(next[2].scope.authEpoch,f.backend.authEpoch);assert.equal(next[2].stage,'upstream_acceptance');assert.equal(f.calls.filter(x=>x.url.endsWith('/send_private_msg')).length,2);
+  const cached=await f.backend.accountState();assert.equal(cached.businessHealth.scope.authEpoch,f.backend.authEpoch);assert.equal(cached.businessHealth.source,'status_probe');assert.equal(cached.businessHealth.authentication,'needs_revalidation');f.setSendBody({status:'ok',retcode:0,data:{message_id:99}});const next=await f.command();assert.equal(next[2].outcome,'accepted');assert.equal(next[2].scope.authEpoch,f.backend.authEpoch);assert.equal(next[2].stage,'upstream_acceptance');assert.equal(f.calls.filter(x=>x.url.endsWith('/send_private_msg')).length,2);
 });
 test('cached online after fresh QR cannot clear w21 or replay failed message',async t=>{
   const f=fixture();t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const old=f.backend.authEpoch;await recover(f,t,{cachedOnline:true});assert.equal(f.backend.authEpoch,old);assert.equal(f.backend.authentication,'reauth_required');assert.equal(f.calls.filter(x=>x.url.endsWith('/send_private_msg')).length,1);
 });
-test('freshQR unknown false/false then cached online cannot clear w21 or change auth epoch',async t=>{
-  const f=fixture();t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const old=f.backend.authEpoch;let tick;
-  t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return{unref(){}};});t.mock.method(globalThis,'clearInterval',()=>{});
-  const op=f.operation(),ctx={...f.context(op),operationId:randomUUID()};assert.deepEqual(await f.backend.handle('account.login',{businessContext:ctx},op),[true,null]);await flush();f.setLoginStatus({isLogin:false,isOffline:false});await tick();f.setLoginStatus({isLogin:true,isOffline:false});await tick();
-  assert.equal(f.backend.authEpoch,old);assert.equal(f.backend.authentication,'reauth_required');assert.ok(f.backend.authBlock);assert.equal(f.events.some(x=>x.payload.businessHealth?.publicFreshQr===false||x.payload.businessHealth?.publicFreshQr===true),false);assert.equal(f.events.at(-1).payload.hint,'RECOVERY_UNCONFIRMED');assert.equal(f.calls.filter(x=>x.url.endsWith('/send_private_msg')).length,1);
+test('ambiguous false/false before preparation cannot invent logged-out recovery proof',async t=>{
+  const f=fixture();t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const old=f.backend.authEpoch;
+  f.setLoginStatus({isLogin:false,isOffline:false});const op=f.operation(),ctx={...f.context(op),operationId:randomUUID()};
+  assert.deepEqual(await f.backend.handle('account.login',{businessContext:ctx},op),[true,null]);await flush();
+  assert.equal(f.backend.authEpoch,old);assert.equal(f.backend.authentication,'reauth_required');assert.ok(f.backend.authBlock);
+  assert.equal(f.events.some(x=>x.payload.businessHealth?.publicFreshQr!==undefined),false);assert.equal(f.events.at(-1).payload.detail,'QQ_RECOVERY_FAILED');
+  assert.equal(f.calls.some(c=>/RefreshQRcode|RestartNapCat/.test(c.url)),false);assert.equal(f.calls.filter(x=>x.url.endsWith('/send_private_msg')).length,1);
 });
 test('changed account or replacement socket cannot complete old recovery',async t=>{
   for(const scenario of [{changeAccount:true},{disconnect:true}])await t.test(JSON.stringify(scenario),async t=>{
@@ -103,7 +106,7 @@ test('newer auth failure revokes an in-progress recovery even with same account/
   // A concurrent accepted command was already handed off before the first result latched the account.
   const a=f.command('message.send',{},op),b=f.command('message.send',{},f.operation());await a;await flush();
   t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return{unref(){}};});t.mock.method(globalThis,'clearInterval',()=>{});
-  const loginOp=f.operation(),ctx={...f.context(loginOp),operationId:randomUUID()};await f.backend.handle('account.login',{businessContext:ctx},loginOp);await flush();f.setLoginStatus({isLogin:false,isOffline:true});await tick();const epoch=f.backend.authEpoch;
+  const loginOp=f.operation(),ctx={...f.context(loginOp),operationId:randomUUID()};await f.backend.handle('account.login',{businessContext:ctx},loginOp);await flush();tick=()=>f.backend.login.poll();f.setLoginStatus({isLogin:false,isOffline:true});await tick();const epoch=f.backend.authEpoch;
   d.resolve(json(w21Body()));await b;f.setLoginStatus({isLogin:true,isOffline:false});await tick();assert.equal(f.backend.authEpoch,epoch);assert.equal(f.backend.authentication,'reauth_required');assert.equal(f.events.some(x=>x.payload.businessHealth?.publicFreshQr===true),false);
 });
 test('supported voice handoffs and callbacks remain bound to original socket/epoch and obey auth block',async()=>{
@@ -135,8 +138,8 @@ test('credential deadline leaves one tracked ignored-abort request and reports a
   const response=deferred(),f=fixture({fetchImpl:(_url,_init,action)=>action==='login'?response.promise:undefined});t.after(()=>f.cleanup());await f.backend.accountState();
   const timers=[];t.mock.method(globalThis,'setTimeout',(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer;});t.mock.method(globalThis,'clearTimeout',()=>{});
   const op=f.operation(),pending=f.backend.handle('account.login',{businessContext:f.context(op)},op);await flush();
-  assert.equal(timers[0].ms,3000);f.advance(3000);timers[0].fn();assert.deepEqual(await pending,[false,'CHANNEL_UNAVAILABLE']);
-  assert.equal(f.events.at(-1).payload.hint,'RECOVERY_UNCONFIRMED');assert.equal(f.events.at(-2).payload.state,'login_pending');assert.equal(f.backend.activeRequests.size,1);
+  assert.deepEqual(await pending,[true,null]);const credentialTimer=timers.find(x=>x.ms===3000);assert.ok(credentialTimer);f.advance(3000);credentialTimer.fn();await flush();
+  assert.equal(f.events.at(-1).payload.detail,'QQ_RECOVERY_FAILED');assert.equal(f.events.at(-1).payload.state,'error');assert.equal(f.backend.activeRequests.size,1);
   assert.equal(f.calls.filter(c=>c.url.endsWith('/api/auth/login')).length,1);assert.equal(f.calls.some(c=>c.url.endsWith('/RefreshQRcode')),false);
   const count=f.events.length;response.resolve(json({code:0,data:{Credential:'late-token'}}));await flush();assert.equal(f.events.length,count);assert.equal(f.backend.activeRequests.size,0);
 });
@@ -148,7 +151,7 @@ test('recovery pending and heartbeat keep stable account and fresh operation evi
   assert.equal(pending.state,'login_pending');assert.equal(pending.selfId,f.backend.accountId);assert.equal(pending.businessHealth.operationId,operationId);
   assert.equal(pending.businessHealth.source,'reauthentication');assert.equal(pending.businessHealth.reason,'AUTHENTICATION_PENDING');
   assert.equal(pending.businessHealth.authentication,'reauth_required');assert.ok(pending.businessHealth.sequence>failure.sequence);
-  assert.equal('publicFreshQr'in pending.businessHealth,false);assert.equal('kernelResult'in pending.businessHealth,false);
+  assert.equal(pending.businessHealth.publicFreshQr,false);assert.equal('kernelResult'in pending.businessHealth,false);
   f.advance(10_000);const heartbeat=await f.backend.accountState(f.connection,{force:true});
   assert.equal(heartbeat.state,'login_pending');assert.equal(heartbeat.selfId,pending.selfId);assert.equal(heartbeat.businessHealth.operationId,operationId);
   assert.equal(heartbeat.businessHealth.source,'reauthentication');assert.ok(heartbeat.businessHealth.sequence>pending.businessHealth.sequence);
@@ -165,22 +168,56 @@ test('public offline proof keeps QR pending even when only Core retained the aut
   const heartbeat=await f.backend.accountState(f.connection,{force:true});assert.equal(heartbeat.state,'login_pending');assert.equal(heartbeat.selfId,account);
   assert.equal('publicFreshQr'in heartbeat.businessHealth,false);assert.equal(f.events.filter(e=>e.type==='login.step'&&e.payload.qrPngBase64==='synthetic-png').length,1);
 });
-test('recovery API and QR failures retain a fixed readable hint without replaying kernel failure',async t=>{
+test('recovery API and QR failures terminate with a fixed reason without replaying kernel failure',async t=>{
   for(const phase of ['credential','empty-credential','unsafe-credential','refresh','status','encoding','deadline'])await t.test(phase,async t=>{
-    const f=fixture({fetchImpl:(_url,_init,action)=>{if(phase==='credential'&&action==='login')return json({code:1,message:'token=secret'});if(phase==='empty-credential'&&action==='login')return json({code:0,data:{Credential:''}});if(phase==='unsafe-credential'&&action==='login')return json({code:0,data:{Credential:'token=secret\n'}});if(phase==='refresh'&&action==='RefreshQRcode')return json({code:0,data:{qrcodeurl:''}});if(phase==='status'&&action==='CheckLoginStatus')throw Error('token=secret');}});
+    const f=fixture({fetchImpl:(_url,_init,action)=>{if(phase==='credential'&&action==='login')return json({code:1,message:'token=secret'});if(phase==='empty-credential'&&action==='login')return json({code:0,data:{Credential:''}});if(phase==='unsafe-credential'&&action==='login')return json({code:0,data:{Credential:'token=secret\n'}});if(phase==='refresh'&&action==='RefreshQRcode')return json({code:1,message:'secret',data:null});if(phase==='status'&&action==='CheckLoginStatus')throw Error('token=secret');}});
     t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const failure=f.backend.latestObservation,epoch=f.backend.authEpoch;
     if(phase==='encoding')f.backend.loginEncodeQr=async()=>{throw Error('token=secret');};
-    const op=f.operation(),operationId=randomUUID(),ack=await f.backend.handle('account.login',{businessContext:{...f.context(op),operationId}},op);await flush();
-    if(phase==='status')await f.backend.login.poll();if(phase==='deadline'){f.advance(180_000);await f.backend.login.poll();}
-    assert.equal(ack[0],!phase.endsWith('credential'));const hint=f.events.filter(e=>e.type==='login.step'&&e.payload.hint).at(-1)?.payload;
-    assert.equal(hint?.hint,'RECOVERY_UNCONFIRMED');assert.equal(hint.qrPngBase64,null);
-    const last=await f.backend.accountState(f.connection,{force:true});assert.equal(last.state,'login_pending');assert.equal(last.businessHealth.operationId,operationId);
+    const op=f.operation(),operationId=randomUUID(),ack=await f.backend.handle('account.login',{businessContext:{...f.context(op),operationId}},op);await flush();await flush();
+    if(phase==='deadline'){f.advance(180_000);await f.backend.login.poll();}
+    assert.equal(ack[0],true);
+    const last=await f.backend.accountState(f.connection,{force:true});assert.equal(last.state,'error');assert.equal(last.detail,'QQ_RECOVERY_FAILED');assert.equal(last.businessHealth.operationId,operationId);
     assert.equal(last.businessHealth.source,'reauthentication');assert.ok(last.businessHealth.sequence>failure.sequence);assert.equal(last.businessHealth.authentication,'reauth_required');
     assert.equal(f.backend.authEpoch,epoch);assert.ok(f.backend.authBlock);assert.equal(f.backend.login?.active??false,false);assert.equal(JSON.stringify(f.events).includes('secret'),false);
     assert.equal(f.calls.filter(c=>c.url.endsWith('/send_private_msg')).length,1);
   });
 });
 
-test('public online refusal is a readable pending hint and cannot clear authentication or trigger logout',async t=>{
- const f=fixture({fetchImpl:(_u,_i,a)=>a==='RefreshQRcode'?json({code:-1,message:'QQ Is Logined',data:null}):undefined});t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const epoch=f.backend.authEpoch,op=f.operation();await f.backend.handle('account.login',{businessContext:f.context(op)},op);await flush();const hint=f.events.filter(e=>e.type==='login.step').at(-1);assert.equal(hint.payload.hint,'QQ_SESSION_STILL_ONLINE');assert.equal(hint.payload.qrPngBase64,null);assert.equal(f.backend.authEpoch,epoch);assert.ok(f.backend.authBlock);assert.equal(f.backend.login.active,false);assert.equal(f.calls.some(c=>/logout|RestartNapCat|GetQQLoginQrcode/.test(c.url)),false);
+test('public refresh refusal fails safely without cached QR or a second mutation',async t=>{
+ const f=fixture({fetchImpl:(_u,_i,a)=>a==='RefreshQRcode'?json({code:-1,message:'QQ Is Logined',data:null}):undefined});t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const epoch=f.backend.authEpoch,op=f.operation();
+ assert.deepEqual(await f.backend.handle('account.login',{businessContext:f.context(op)},op),[true,null]);await flush();await flush();
+ assert.equal(f.events.at(-1).payload.detail,'QQ_RECOVERY_FAILED');assert.equal(f.backend.authEpoch,epoch);assert.ok(f.backend.authBlock);assert.equal(f.backend.login.active,false);assert.equal(f.calls.some(c=>/logout|RestartNapCat|GetQQLoginQrcode/.test(c.url)),false);
+});
+
+test('public reset keeps connection and durable operation, waits through initializing, then authenticates ready with accepted false',async t=>{
+ let resets=0,phase='old';const f=fixture({fetchImpl:(_u,_i,a)=>{
+  if(a==='CheckLoginStatus')return json({code:0,data:phase==='old'?{isLogin:true,isOffline:false,qrcodeurl:'old',loginError:'',loginPhase:'ready',coreReady:true,qrLoginAccepted:false}:phase==='waiting'?{isLogin:false,isOffline:false,qrcodeurl:'new',loginError:'',loginPhase:'waiting_qrcode',coreReady:false,qrLoginAccepted:false}:phase==='initializing'?{isLogin:true,isOffline:false,qrcodeurl:'new',loginError:'',loginPhase:'initializing',coreReady:false,qrLoginAccepted:true}:{isLogin:true,isOffline:false,qrcodeurl:'new',loginError:'',loginPhase:'ready',coreReady:true,qrLoginAccepted:false}});
+  if(a==='RestartNapCat'){resets++;phase='waiting';return json({code:0,data:null});}
+ }});t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const connection=f.connection,epoch=f.backend.authEpoch,op=f.operation(),operationId=randomUUID();
+ assert.deepEqual(await f.backend.handle('account.login',{businessContext:{...f.context(op),operationId}},op),[true,null]);await flush();await flush();assert.equal(resets,1);
+ assert.equal(f.connection,connection);assert.equal(f.backend.authEpoch,epoch);assert.ok(f.backend.authBlock);assert.equal(f.events.some(e=>e.type==='login.step'&&e.payload.qrPngBase64==='synthetic-png'),true);
+ const proof=f.events.find(e=>e.payload.businessHealth?.publicFreshQr===false);assert.equal(proof.payload.businessHealth.operationId,operationId);assert.equal(proof.payload.businessHealth.scope.connectionId,connection.connectionId);
+ const before=f.calls.length;await f.backend.accountState(connection,{force:true});assert.equal(f.calls.length,before);
+ phase='initializing';assert.equal(await f.backend.login.poll(),false);assert.equal(f.backend.authEpoch,epoch);assert.ok(f.backend.authBlock);
+ phase='ready';assert.equal(await f.backend.login.poll(),true);assert.notEqual(f.backend.authEpoch,epoch);assert.equal(f.backend.authBlock,null);assert.equal(f.events.at(-1).payload.businessHealth.operationId,operationId);assert.equal(resets,1);
+ assert.equal(f.calls.filter(c=>c.url.endsWith('/send_private_msg')).length,1);assert.equal(f.calls.some(c=>/GetQQLoginQrcode|RefreshQRcode/.test(c.url)),false);
+});
+
+test('new operation cancels credential preparation before it can reset the same connection',async t=>{
+ const credential=deferred();let clients=0,resets=0;const f=fixture({fetchImpl:(_u,_i,a)=>a==='login'?credential.promise:undefined,loginClientFactory:()=>{clients++;return{prepareQRCodeRecovery:async()=>{resets++;return{qrcode:'new',loggedOut:true};},getLoginStatus:async()=>({state:'online',isLogin:true,isOffline:false})};}});t.after(()=>f.cleanup());await f.backend.accountState();
+ const old=f.operation(),next=f.operation();assert.deepEqual(await f.backend.handle('account.login',{businessContext:f.context(old)},old),[true,null]);await flush();
+ assert.deepEqual(await f.backend.handle('account.login',{businessContext:f.context(next)},next),[true,null]);await flush();credential.resolve(json({code:0,data:{Credential:'late'}}));await flush();
+ assert.equal(clients,0);assert.equal(resets,0);assert.equal(f.calls.filter(c=>c.url.endsWith('/api/auth/login')).length,1);assert.equal(f.events.some(e=>e.payload.businessHealth?.publicFreshQr===true),false);
+});
+
+test('same-connection watcher started before reset cannot restore old worker identity or kernel evidence',async t=>{
+ const status=deferred(),prepared=deferred();let held=false;const f=fixture({fetchImpl:(_u,_i,a)=>a==='get_status'&&held?status.promise:undefined,loginClientFactory:()=>({prepareQRCodeRecovery:()=>prepared.promise,getLoginStatus:async()=>({state:'online',isLogin:true,isOffline:false})})});t.after(()=>f.cleanup());await f.backend.accountState();held=true;const watcher=f.backend.accountState(f.connection,{force:true});
+ const op=f.operation();await f.backend.handle('account.login',{businessContext:f.context(op)},op);await flush();status.resolve(json({status:'ok',retcode:0,data:{online:true}}));const payload=await watcher;assert.equal(payload.state,'login_pending');assert.equal(payload.businessHealth.source,'reauthentication');assert.equal(f.backend.selfId,null);
+ f.backend.login.cancel();prepared.resolve({qrcode:'late',loggedOut:true});await flush();assert.equal(f.events.some(e=>e.type==='login.step'&&e.payload.qrPngBase64),false);
+});
+
+test('offline account hint supplies only current scope and never claims login or reads an identity',async t=>{
+ const connection={instanceId:randomUUID(),connectionId:randomUUID(),businessHealthV1:true,isCurrent:()=>true};let calls=0;const backend=new NapCatBackend({webuiUrl:'http://synthetic.invalid:1',onebotUrl:'http://synthetic.invalid:2',webuiToken:'synthetic',listenPort:0,expectedAccountId:'3040314383',fetchImpl:async url=>{calls++;assert.equal(url.endsWith('/get_status'),true);return json({status:'ok',retcode:0,data:{online:false}});}});
+ backend.capture=()=>connection;t.after(()=>{backend.login?.cancel();clearInterval(backend.pollTimer);});const state=await backend.accountState();assert.equal(state.state,'logged_out');assert.equal(state.selfId,null);assert.equal(backend.selfId,null);assert.equal(state.businessHealth.scope.accountId,'3040314383');assert.equal(state.businessHealth.scope.connectionId,connection.connectionId);assert.equal(state.businessHealth.authentication,'unknown');assert.equal(calls,1);
+ const op={...connection,connection,operationId:randomUUID()},context={version:1,scope:state.businessHealth.scope,operationId:randomUUID()};assert.equal(backend.startLogin({businessContext:context},op),true);await flush();assert.equal(backend.selfId,null);
 });

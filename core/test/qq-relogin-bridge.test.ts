@@ -12,7 +12,7 @@ it('production admission plus real QQ backend exposes a QR while latched and req
  const f=fixture();f.backend.wallNow=Date.now;const events:{type:string;payload:any}[]=[];const observations:any[]=[];const writes:any[]=[];let n=10;let manager:AdapterManager;
  const sendReport=(type:string,payload:any)=>{events.push({type,payload});connection.data(encodeIpcFrame({type:1,data:encodeAdapterJson({v:1,id:'ipc_'+String(n++).padStart(26,'0'),ts:Date.now(),type,payload})}));};
  const socket={write:(bytes:Uint8Array)=>{const frame=new IpcDecoder().push(bytes)[0]!;if(frame.type!==1)return;const message=decodeAdapterJson(frame.data);writes.push(message);if(message.type==='account.login'){
-  const operation=f.operation(message.id);void f.backend.startLogin(message.payload,operation).then((ok:boolean)=>sendReport('ack',{refId:message.id,ok,error:ok?null:'CHANNEL_UNAVAILABLE'}));
+  const operation=f.operation(message.id);void Promise.resolve(f.backend.startLogin(message.payload,operation)).then((ok:boolean)=>sendReport('ack',{refId:message.id,ok,error:ok?null:'CHANNEL_UNAVAILABLE'}));
  }},destroy:vi.fn()};
  manager=new AdapterManager({onEvent:async(_p,m)=>{observations.push(m);},onDisconnect:async()=>{}});const connection=manager.attach('qq',socket);
  try{

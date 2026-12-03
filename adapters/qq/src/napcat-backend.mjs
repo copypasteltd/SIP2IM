@@ -15,12 +15,12 @@ const sameScope = (a,b) => !!a && !!b && ['instanceId','connectionId','accountId
 const POSITIVE_TTL_MS = 30_000;
 
 export class NapCatBackend {
-  constructor({ webuiUrl, webuiToken, onebotUrl, onebotToken, listenPort, fetchImpl = fetch, now = () => performance.now(), wallNow = Date.now, loginEncodeQr }) {
+  constructor({ webuiUrl, webuiToken, onebotUrl, onebotToken, listenPort, fetchImpl = fetch, now = () => performance.now(), wallNow = Date.now, loginEncodeQr, loginClientFactory = options => new NapCatWebUIClient(options), expectedAccountId = null, onIdentityObserved = () => {} }) {
     this.webuiUrl=webuiUrl; this.webuiToken=webuiToken; this.onebotUrl=onebotUrl.replace(/\/$/,'');
-    this.onebotToken=onebotToken; this.listenPort=listenPort; this.fetch=fetchImpl; this.now=now; this.wallNow=wallNow; this.loginEncodeQr=loginEncodeQr;
-    this.capture=()=>null; this.publish=()=>{}; this.selfId=null; this.accountId=null; this.authEpoch=randomUUID();
+    this.onebotToken=onebotToken; this.listenPort=listenPort; this.fetch=fetchImpl; this.now=now; this.wallNow=wallNow; this.loginEncodeQr=loginEncodeQr; this.loginClientFactory=loginClientFactory;
+    this.capture=()=>null; this.publish=()=>{}; this.selfId=null; this.accountId=identity(expectedAccountId); this.authEpoch=randomUUID(); this.onIdentityObserved=onIdentityObserved;
     this.authentication='unknown'; this.authBlock=null; this.authRevision=0; this.sequence=0; this.latestObservation=null;
-    this.probeFlight=null; this.probeRequest=null; this.probeCache=null; this.activeRequests=new Set(); this.login=null; this.recovery=null; this.pollTimer=null; this.voiceOperation=null;
+    this.probeFlight=null; this.probeRequest=null; this.probeCache=null; this.activeRequests=new Set(); this.login=null; this.recovery=null; this.pollTimer=null; this.voiceOperation=null; this.workerGeneration=0; this.loginPrepareFlight=null; this.loginRequest=null;
   }
   #connection(value) { return value?.connection ?? value; }
   #live(value) { return value?.isCurrent?.() === true; }
@@ -39,7 +39,7 @@ export class NapCatBackend {
     return recovery && !recovery.complete && recovery.isCurrent?.() && this.#connection(recovery.operation)===this.#connection(operation) ? recovery : null;
   }
   #recoveryPayload(recovery, observation) {
-    const payload=state('login_pending',recovery.original?.accountId ?? this.accountId,recovery.hint ?? null);
+    const payload=state(recovery.failed?'error':'login_pending',recovery.original?.accountId ?? this.accountId,recovery.hint ?? null);
     if(recovery.operation.businessHealthV1 && observation && sameScope(observation.scope,this.#scope(recovery.operation))) payload.businessHealth=observation;
     return payload;
   }
@@ -49,7 +49,7 @@ export class NapCatBackend {
     const operation={...recovery.operation,operationId:recovery.operationId};
     const observation=this.#observe(operation,'reauthentication','AUTHENTICATION_PENDING',offline?{publicFreshQr:false}:{});
     this.#emit(operation,'account.state',this.#recoveryPayload(recovery,observation));
-    if(hint)this.#emit(operation,'login.step',{step:'qr',qrPngBase64:null,hint});
+    if(hint && !recovery.failed)this.#emit(operation,'login.step',{step:'qr',qrPngBase64:null,hint});
   }
   #observe(operation, source, reason, extra = {}) {
     if (!this.#live(operation)) return null;
@@ -75,26 +75,33 @@ export class NapCatBackend {
   async #json(url, init, timeoutMs, lane = null) {
     // A broken transport ignoring abort occupies its slot until actual completion; never stack retries.
     if (lane === 'probe' && this.probeRequest) return {errorClass:'transport',reason:'STATUS_UNVERIFIED'};
+    if (lane === 'login' && this.loginRequest) return {errorClass:'transport',reason:'ADAPTER_UNAVAILABLE'};
     if (this.activeRequests.size >= 8) return {errorClass:'transport',reason:'ADAPTER_UNAVAILABLE'};
+    if(init.signal?.aborted)return {errorClass:'transport',reason:'ADAPTER_UNAVAILABLE'};
     const request=startJsonRequest({fetchImpl:this.fetch,url,init,timeoutMs,now:this.now});
-    this.activeRequests.add(request); if (lane === 'probe') this.probeRequest=request;
-    void request.settled.finally(()=>{this.activeRequests.delete(request);if(this.probeRequest===request)this.probeRequest=null;});
+    const abort=()=>request.abort();init.signal?.addEventListener('abort',abort,{once:true});
+    this.activeRequests.add(request); if (lane === 'probe') this.probeRequest=request; if (lane === 'login') this.loginRequest=request;
+    void request.settled.finally(()=>{init.signal?.removeEventListener('abort',abort);this.activeRequests.delete(request);if(this.probeRequest===request)this.probeRequest=null;if(this.loginRequest===request)this.loginRequest=null;});
     return await request.result;
   }
   async #onebot(action, params, timeoutMs = SEND_DEADLINE_MS) {
     return await this.#json(this.onebotUrl+'/'+action,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',
       ...(this.onebotToken ? {Authorization:'Bearer '+this.onebotToken} : {})},body:JSON.stringify(params)},timeoutMs,action==='get_status'||action==='get_login_info'?'probe':null);
   }
-  async #credential() {
+  async #credential(operation) {
+    if (!this.#live(operation)) throw Error('SCOPE_CHANGED');
     const hash=createHash('sha256').update(this.webuiToken+'.napcat').digest('hex');
-    const res=await this.#json(this.webuiUrl.replace(/\/$/,'')+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hash}),redirect:'error'},PROBE_DEADLINE_MS);
+    const res=await this.#json(this.webuiUrl.replace(/\/$/,'')+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hash}),redirect:'error'},PROBE_DEADLINE_MS,'login');
+    if (!this.#live(operation)) throw Error('SCOPE_CHANGED');
     if (res.errorClass || res.httpStatus < 200 || res.httpStatus >= 300 || res.body?.code !== 0 || typeof res.body.data?.Credential !== 'string' || !res.body.data.Credential || /[\r\n]/.test(res.body.data.Credential)) throw Error('API_CREDENTIALS');
     return res.body.data.Credential;
   }
   #webuiFetch(operation) {
     return async (url,init) => {
       if (!this.#live(operation)) throw Error('SCOPE_CHANGED');
-      const res=await this.#json(url,init,PROBE_DEADLINE_MS);
+      // Only public refresh may wait for the upstream's bounded QR generation.
+      const timeout = new URL(url).pathname === '/api/QQLogin/RefreshQRcode' ? 12_000 : PROBE_DEADLINE_MS;
+      const res=await this.#json(url,init,timeout,'login');
       if (!this.#live(operation) || res.errorClass) throw Error('ADAPTER_UNAVAILABLE');
       return {ok:res.httpStatus>=200 && res.httpStatus<300,json:async()=>res.body};
     };
@@ -106,22 +113,26 @@ export class NapCatBackend {
   /** online must be exactly true plus a valid self identity, with one shared three-second deadline. */
   async #probe(operation, force = false) {
     if (!this.#live(operation)) return {id:null,detail:'SCOPE_CHANGED'};
-    const connection=this.#connection(operation);
+    const connection=this.#connection(operation), generation=this.workerGeneration;
+    const current=()=>this.#live(operation) && this.workerGeneration===generation;
     if (!force && this.probeCache?.connection === connection && this.probeCache.id && this.now()-this.probeCache.at < POSITIVE_TTL_MS) return this.probeCache;
     if (this.probeRequest && !this.probeFlight) return {id:null,detail:'STATUS_UNVERIFIED'};
-    if (this.probeFlight) return this.probeFlight.connection === connection ? await this.probeFlight.promise : {id:null,detail:'STATUS_UNVERIFIED'};
-    const flight={connection,promise:null};
+    if (this.probeFlight) return this.probeFlight.connection === connection && this.probeFlight.generation === generation ? await this.probeFlight.promise : {id:null,detail:'STATUS_UNVERIFIED'};
+    const flight={connection,generation,promise:null};
     flight.promise=(async()=>{
       const deadline=this.now()+PROBE_DEADLINE_MS;
       const status=this.#readData(await this.#onebot('get_status',{},PROBE_DEADLINE_MS));
-      if (!this.#live(operation) || this.now()>=deadline) return {id:null,detail:'STATUS_UNVERIFIED'};
+      if (!current() || this.now()>=deadline) return {id:null,detail:'STATUS_UNVERIFIED'};
       if (status?.online !== true) {
         this.selfId=null; this.probeCache=null;
         return {id:null,detail:status?.online===false?'QQ_KERNEL_OFFLINE':'STATUS_UNVERIFIED'};
       }
       const info=this.#readData(await this.#onebot('get_login_info',{},Math.max(1,deadline-this.now()))), id=identity(info?.user_id);
-      if (!this.#live(operation) || this.now()>=deadline) return {id:null,detail:'STATUS_UNVERIFIED'};
+      if (!current() || this.now()>=deadline) return {id:null,detail:'STATUS_UNVERIFIED'};
       if (!id) { this.selfId=null; this.probeCache=null; return {id:null,detail:'STATUS_UNVERIFIED'}; }
+      const recovery=this.#pendingRecovery(operation);
+      if (recovery?.original && id !== recovery.original.accountId) return {id:null,detail:'ACCOUNT_CHANGED'};
+      try { this.onIdentityObserved(id); } catch { this.selfId=null;this.probeCache=null;return {id:null,detail:'STATUS_UNVERIFIED'}; }
       if (id !== this.accountId) { this.accountId=id; this.authEpoch=randomUUID(); this.authentication='unknown'; this.latestObservation=null; }
       this.selfId=id;
       const observation=this.#observe(operation,'status_probe',this.#blocked()?'QQ_AUTH_REQUIRED':'STATUS_UNVERIFIED');
@@ -136,7 +147,11 @@ export class NapCatBackend {
     return {login:true,sendMessage:true,receiveMessage:true,dial:voice,receiveAudio:voice,sendAudio:voice,maxConcurrentCalls:voice?1:0,businessHealthV1:1};
   }
   async accountState(connection = this.capture(), {force = false, source = 'status_probe'} = {}) {
-    const operation=this.#operation(connection), result=await this.#probe(operation,force);
+    const operation=this.#operation(connection),generation=this.workerGeneration;
+    // Recovery controls public state: a watcher cannot reintroduce an old worker's online/failure report.
+    if(this.#pendingRecovery(operation))return this.#accountPayload(operation);
+    const result=await this.#probe(operation,force);
+    if(generation!==this.workerGeneration)return this.#accountPayload(operation);
     if (this.#live(operation) && !result.id) this.selfId=null;
     if (!this.#live(operation)) return state('error',null,'SCOPE_CHANGED');
     let observation=result.observation;
@@ -164,48 +179,64 @@ export class NapCatBackend {
       this.authentication='recently_accepted'; this.#report(operation,this.#observe(operation,'upstream_acceptance','UPSTREAM_ACCEPTED'));
     }
   }
-  async startLogin(payload, operation) {
+  startLogin(payload, operation) {
     if(!this.#live(operation))return false;
     const expected=payload.businessContext;
     if (operation.businessHealthV1 && this.accountId && (!expected || !sameScope(expected.scope,this.#scope(operation)))) return false;
     const original=this.#scope(operation);
     this.login?.cancel();clearInterval(this.pollTimer);
-    const recovery={operation,original,operationId:expected?.operationId ?? operation.operationId,authRevision:this.authRevision,loggedOut:false,complete:false,hint:null,isCurrent:null};
-    this.recovery=recovery;
-    const recovering={...operation,operationId:recovery.operationId};
+    const recovery={operation,original,operationId:expected?.operationId ?? operation.operationId,authRevision:this.authRevision,loggedOut:false,complete:false,failed:false,hint:null,isCurrent:null};
+    this.recovery=recovery;this.workerGeneration++;this.selfId=null;this.probeCache=null;
     const live=()=>this.recovery===recovery && this.#live(operation) && this.authRevision===recovery.authRevision &&
       (!original || this.accountId===original.accountId) && (!original || this.authEpoch===original.authEpoch || recovery.complete);
     recovery.isCurrent=live;
-    this.#reportRecovery(recovery);
-    let credential;
-    try {credential=await this.#credential();}
-    catch {if(live())this.#reportRecovery(recovery,{hint:'RECOVERY_UNCONFIRMED'});return false;}
-    if(!live())return false;
-    const client=new NapCatWebUIClient({baseUrl:this.webuiUrl,credential,fetch:this.#webuiFetch(operation)});
+    const recovering={...operation,operationId:recovery.operationId,isCurrent:live};
+    let webui;
+    const client={
+      prepareQRCodeRecovery:options=>{
+        // One credential/preparation flight per backend, including an ignored abort's occupied request.
+        if(this.loginPrepareFlight || this.loginRequest)throw Error('QQ_RECOVERY_FAILED');
+        const flight={};this.loginPrepareFlight=flight;
+        const current=()=>live() && options.isCurrent();
+        return (async()=>{
+          try {
+            if(!current())throw Error('SCOPE_CHANGED');
+            const credential=await this.#credential({...recovering,isCurrent:current});
+            if(!current())throw Error('SCOPE_CHANGED');
+            webui=this.loginClientFactory({baseUrl:this.webuiUrl,credential,fetch:this.#webuiFetch({...recovering,isCurrent:current}),now:this.now});
+            return await webui.prepareQRCodeRecovery({...options,isCurrent:current});
+          } finally {if(this.loginPrepareFlight===flight)this.loginPrepareFlight=null;}
+        })();
+      },
+      getLoginStatus:()=>{if(!live() || !webui)throw Error('SCOPE_CHANGED');return webui.getLoginStatus();},
+    };
     this.login=new NapCatLoginController({client,...(this.loginEncodeQr?{encodeQr:this.loginEncodeQr}:{}),requireFreshAuthentication:true,expectedAccountId:original?.accountId ?? null,
       isCurrent:live,ttlMs:180_000,now:this.now,
-      identityProvider:async()=>{ const p=await this.#probe(operation,true);return live()?p.id:null; },
+      identityProvider:async()=>{const p=await this.#probe(recovering,true);return live()?p.id:null;},
       onLoggedOut:()=>{
-        if(!live())return;recovery.loggedOut=true;this.selfId=null;this.probeCache=null;
+        if(!live())return;recovery.loggedOut=true;this.selfId=null;this.probeCache=null;this.offlineReason=null;
         this.#reportRecovery(recovery,{offline:true});
       },
       onAuthenticated:id=>{
-        if(!live() || !recovery.loggedOut || (original && id!==original.accountId))return false;
-        recovery.complete=true;this.authEpoch=randomUUID();this.authentication='needs_revalidation';this.authBlock=null;this.selfId=id;this.accountId=id;
+        if(!live() || recovery.failed || !recovery.loggedOut || (original && id!==original.accountId))return false;
+        recovery.complete=true;this.authEpoch=randomUUID();this.authentication='needs_revalidation';this.authBlock=null;this.selfId=id;this.accountId=id;this.probeCache=null;
         this.#report(recovering,this.#observe(recovering,'reauthentication','AUTHENTICATION_COMPLETED',{publicFreshQr:true}));
         return true;
       },
       publish:(type,p)=>{
         if(!live())return;
         if(type==='account.state') {
-          // Account authorization and the pending QR flow are independent. Never replay a kernel failure as a new report.
-          if(p.state!=='logged_in')this.#reportRecovery(recovery,{hint:p.state==='login_pending'?null:['QQ_SESSION_STILL_ONLINE','QQ_SESSION_RECONNECTING'].includes(p.detail)?p.detail:'RECOVERY_UNCONFIRMED'});
-          // logged_in is published only by the verified callback, never by a weak cached identity.
-        } else this.#emit(recovering,type,p);
+          if(p.state!=='logged_in'){
+            recovery.failed=p.state!=='login_pending';
+            this.#reportRecovery(recovery,{hint:recovery.failed?(p.detail==='QQ_RECOVERY_TIMEOUT'?'QQ_RECOVERY_TIMEOUT':'QQ_RECOVERY_FAILED'):null});
+          }
+        } else if(type==='login.step'){
+          recovery.hint=p.hint;this.#emit(recovering,type,p);
+        }
       }});
     if(!this.login.start())return false;
     const login=this.login;
-    const pollTimer=setInterval(async()=>{if(!live()) {login.cancel();clearInterval(pollTimer);return;} if(await login.poll() || !login.active)clearInterval(pollTimer);},2000);
+    const pollTimer=setInterval(async()=>{if(!live()){login.cancel();clearInterval(pollTimer);return;}if(await login.poll() || !login.active)clearInterval(pollTimer);},2000);
     this.pollTimer=pollTimer;pollTimer.unref?.();return true;
   }
   async handle(type, payload, operation = this.#operation(this.capture())) {

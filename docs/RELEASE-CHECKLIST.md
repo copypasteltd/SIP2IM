@@ -4,15 +4,15 @@
 
 ## 简体中文
 
-### v0.1.2 最终证据
+### v0.1.3 最终证据
 
-v0.1.2成品验收和生产同步已完成，最终源码由不可变tag与release-input.json识别，资产由SHA256SUMS核对。公开发布与下载复核由发布流程最后完成；历史记录不覆盖。见[新版验收](<RELEASE-0.1.2.md>)与[发行说明](<RELEASE-NOTES-0.1.2.md>)。
+v0.1.3 的精确测试与资产范围见[本版验收](<RELEASE-0.1.3.md>)和[发行说明](<RELEASE-NOTES-0.1.3.md>)；源码以不可变 tag / release-input.json、归档以 SHA256SUMS 识别，生产与正式资产身份分别核对，历史发行保留。
 
-- [ ] 五个 v0.1.2 主资产及 SHA256SUMS / release-input.json / release-apk.json / notices 同源、摘要与下载复核；保留旧 v0.1.1 immutable 资产。
-- [x] 原生专用 PostgreSQL 41 迁移新装 / 支持升级与备份恢复；不复用旧 PG16 数字，保留当前用户启用邮件配置、revision / 代次和秘密摘要。
-- [x] QQ operationId / pending / retired_unknown / public-online hint 的新版证据；旧未知不自动改写、清 latch 或重发。
-- [x] 新正式APK0.1.2/code6重新构建、同证书签名/Lint/包名和版本核验通过；业务不变，本轮未安装或升级用户手机。
-- [x] 生产源码 / schema / 备份和线上读回与正式资产一致后再写已发布 / 已部署；真实 QQ 仍需官方退出扫码，不声明真实消息 / SMS / 电话通过。
+- [ ] 五个 v0.1.3 主资产及 SHA256SUMS / release-input.json / release-apk.json / notices 同源、摘要与下载复核；保留旧 v0.1.1 immutable 资产。
+- [x] 原生 PostgreSQL 42 迁移新装 / 旧版本升级各通过，保留用户启用的邮件 revision3 / 代次和秘密摘要。
+- [x] QQ 单次自动公开 worker 重建 / 新 QR、operationId / latch、启动精确退役审计、明确未派发 claim 竞争及不明 handoff 不重复；线上浏览器自动显示新 256×256 PNG，用户只扫码。
+- [x] 新正式APK0.1.3/code7重新构建、同证书签名/Lint/包名和版本核验通过；业务不变，本轮未安装或升级用户手机。
+- [ ] 核对最终生产源码 / schema42 / 备份 / 线上读回与正式资产身份后记录发布及部署；自动退出失效 QQ 旧会话无需手动解绑，扫码由用户完成，不声明真实消息 / SMS / 电话通过。
 
 ### v0.1.1 历史基线（不作为 v0.1.2 最终验收）
 
@@ -37,15 +37,15 @@ v0.1.2成品验收和生产同步已完成，最终源码由不可变tag与relea
 
 ## English
 
-### v0.1.2 final gates (release owner updates)
+### v0.1.3 final gates (release owner updates)
 
-v0.1.2 artifact acceptance and production synchronization passed. Identify immutable source with the tag/release-input.json and artifacts with SHA256SUMS; publishing/download verification remains the final external step. See [acceptance](<RELEASE-0.1.2.md>) and [notes](<RELEASE-NOTES-0.1.2.md>).
+See [v0.1.3 acceptance](<RELEASE-0.1.3.md>) and [notes](<RELEASE-NOTES-0.1.3.md>) for exact verified scope. Identify source with the immutable tag / release-input.json and assets with SHA256SUMS; verify final production and formal asset identity separately, preserving historical releases.
 
-- [ ] Verify five v0.1.2 main assets, SHA256SUMS / release-input.json / release-apk.json / notices, exact hashes and downloads; retain immutable v0.1.1 assets.
-- [x] Verify native dedicated-PG 41-migration install / supported upgrades and backup restore; no old PG16 numbers, and preserve enabled production mail config, revision / generation and secret-set state.
-- [x] Record new operationId / pending / retired_unknown / public-online hint evidence; never automatically rewrite unknown, clear the latch or resend.
-- [ ] Rebuild official Android 0.1.2 / code 6, validate signing / Lint / package and upgrade QA; metadata-only, never reused bytes.
-- [x] Confirm matching production source / schema / backup / live readback and release assets before marking published / deployed; real QQ still needs official sign-out and scan, without claiming real messages / SMS / calls.
+- [ ] Verify five v0.1.3 main assets, SHA256SUMS / release-input.json / release-apk.json / notices, exact hashes and downloads; retain immutable v0.1.1 assets.
+- [x] Native PostgreSQL 42-migration fresh install / old-version upgrade each passed; preserve enabled mail config, revision3 / generation and secret-set state.
+- [x] Verify one automatic public worker rebuild / fresh QR, operationId / latch, startup exact retirement audit, locally unsent claim races and no uncertain-handoff repeat; live browser automatically displayed a fresh 256×256 PNG.
+- [x] Official Android 0.1.3 / code7 passed unchanged-certificate signing / Lint / package / version checks; metadata only, no phone install or upgrade.
+- [ ] Confirm final production source / schema42 / backup / live readback and formal asset identity before recording publication and deployment; invalid-session retirement needs no manual logout or unpairing, scanning remains the user’s action, and no real message / SMS / call claim follows.
 
 ### v0.1.1 historical baseline (not v0.1.2 final acceptance)
 
@@ -131,7 +131,7 @@ From the repository root, run `python -B -m doctest docs/RELEASE-CHECKLIST.md`. 
 >>> root = Path.cwd().resolve()
 >>> docs = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md",
 ...         "docs/IMPLEMENTATION.md", "docs/USAGE.md", "docs/VERIFICATION.md", "docs/RELEASE-CHECKLIST.md",
-...         "docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.2.md", "docs/RELEASE-NOTES-0.1.2.md")
+...         "docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.3.md", "docs/RELEASE-NOTES-0.1.3.md")
 >>> link_pattern = re.compile(r"\[[^]\n]+\]\(([^()\n]+)\)")
 >>> heading_pattern = re.compile(r"^#{1,6} (.+)$", re.M)
 >>> def slug(heading):
@@ -158,7 +158,7 @@ From the repository root, run `python -B -m doctest docs/RELEASE-CHECKLIST.md`. 
 >>> issues
 []
 >>> readme = (root / "README.md").read_text(encoding="utf-8")
->>> references = {"docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.2.md", "docs/RELEASE-NOTES-0.1.2.md"}
+>>> references = {"docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.3.md", "docs/RELEASE-NOTES-0.1.3.md"}
 >>> targets = {urlsplit(link.strip("<>" )).path for link in link_pattern.findall(readme)}
 >>> references.issubset(targets)
 True

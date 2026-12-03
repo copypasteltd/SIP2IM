@@ -58,6 +58,13 @@ export class LoginOperationRepository {
     return result.rowCount === 1;
   }
 
+  /** Exclusive startup only, before new adapter listeners. Original result stays unknown. */
+  async retireInterruptedQq(assertExclusive:()=>void):Promise<boolean> {
+    assertExclusive();const row=await this.inspect('qq');assertExclusive();if(!row)return false;
+    const result=await this.pool.query("WITH retired AS (DELETE FROM platform_login_operation WHERE platform='qq' AND operation_id=$1::uuid AND terminal_outcome IS NOT DISTINCT FROM $2::text RETURNING platform,operation_id,COALESCE(terminal_outcome,'retired_unknown') AS outcome,COALESCE(terminal_at,clock_timestamp()) AS at) INSERT INTO platform_login_recovery_audit(platform,operation_id,terminal_outcome,terminal_at,actor) SELECT platform,operation_id,outcome,at,'core:qq-lifecycle-startup' FROM retired RETURNING operation_id",[row.operationId,row.outcome]);
+    assertExclusive();return result.rowCount===1;
+  }
+
   /** Persist definitive evidence without making the platform available again. Both a
    * lost reply and a failed update leave a blocking row. The operation id fences
    * late completions, and terminal evidence is never overwritten. */

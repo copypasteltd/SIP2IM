@@ -230,9 +230,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   let client;
   if (env.NAPCAT_WEBUI_URL && env.NAPCAT_ONEBOT_URL) {
     const { NapCatBackend } = await import('./napcat-backend.mjs');
+    const {accountIdentityCache}=await import('./account-identity.mjs');
+    const identity=accountIdentityCache(env.QQ_ACCOUNT_IDENTITY_FILE ?? (process.argv[2] || '/run/voip-gateway/adapter-qq.sock')+'.account.json');
     const secret = name => env[name + '_FILE'] ? readFileSync(env[name + '_FILE'], 'utf8').trim() : (env[name] ?? '');
     const backend = new NapCatBackend({ webuiUrl: env.NAPCAT_WEBUI_URL, webuiToken: secret('NAPCAT_WEBUI_TOKEN'), onebotUrl: env.NAPCAT_ONEBOT_URL,
-      onebotToken: secret('NAPCAT_ONEBOT_TOKEN'), listenPort: Number(env.QQ_EVENT_PORT || 47866) });
+      onebotToken: secret('NAPCAT_ONEBOT_TOKEN'), listenPort: Number(env.QQ_EVENT_PORT || 47866),
+      expectedAccountId:identity.accountId,onIdentityObserved:id=>identity.observe(id) });
     client = new Client(process.argv[2] || '/run/voip-gateway/adapter-qq.sock', (type, payload, operation) => backend.handle(type, payload, operation), 10000,
       () => performance.now(), async connection => [backend.capabilities(), () => backend.accountState(connection,{force:true,source:'startup'})]);
     backend.capture = () => client.capture();

@@ -924,6 +924,9 @@
       }
     },
     "refreshQr": "重新整理二維碼",
+    "qqLoginHelp": "QQ 會自動準備新的登入。二維碼出現後，只需用手機掃碼並確認登入。",
+    "qqPreparing": "正在準備 QQ 登入",
+    "qqRecoveryFailed": "QQ 登入準備未完成",
     "qrHint": "二維碼約 2 分鐘後失效。掃碼後請在手機上點「確認登入」；如已過期或掃不到，點「重新整理二維碼」。",
     "socketRequired": "登入需要管理即時連線。",
     "waitingStep": "正在等候新的登入提示或帳戶狀態更新。",
@@ -953,8 +956,12 @@
       "password": "兩步驗證密碼"
     },
     "loginHint": {
-      "QQ_SESSION_STILL_ONLINE": "NapCat 仍將此 QQ 工作階段標記為在線，拒絕產生新的登入二維碼；發送驗證失敗仍保持封鎖。請在官方 QQ 用戶端或手機的登入裝置管理中登出這台桌面工作階段，然後按「重新整理二維碼」。此按鈕不會替你登出帳號。",
-      "QQ_SESSION_RECONNECTING": "QQ 正在重新連線，NapCat 尚未產生新二維碼。連線處理完成後，再手動按一次「重新整理二維碼」；系統不會自動登出或重複重新整理。"
+      "QQ_SESSION_RESETTING": "正在清理 QQ 的失效工作階段並準備新的登入。請等候二維碼出現，再用手機掃碼。",
+      "QQ_QR_PREPARING": "正在準備新的 QQ 二維碼，稍後會自動顯示。屆時請用手機掃碼並確認登入。",
+      "QQ_RECOVERY_FAILED": "無法準備新的 QQ 登入，請按「重新整理二維碼」重試。",
+      "QQ_RECOVERY_TIMEOUT": "準備新的 QQ 登入逾時，請按「重新整理二維碼」重試。",
+      "QQ_SESSION_STILL_ONLINE": "系統正在自動重建原有 QQ 工作階段並準備新的二維碼。請等候二維碼；如準備停止，請按「重新整理二維碼」重試。",
+      "QQ_SESSION_RECONNECTING": "系統正在自動重建 QQ 連線並準備新的二維碼。請等候二維碼；如準備停止，請按「重新整理二維碼」重試。"
     }
   },
   "settingsPage": {

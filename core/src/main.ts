@@ -77,6 +77,7 @@ import { BusinessHealthStore } from './channels/business-health.js';
 import { AdapterAdmissionRejected } from './channels/adapter-manager.js';
 import { LoginOperationRepository, PersistentLoginOperations } from './channels/login-persistent.js';
 import {admittedLoginTransport} from './channels/login-admission.js';
+import {QqAutoRecovery} from './channels/qq-auto-recovery.js';
 import { registerChannelRoutes, type PairingIssuer } from './channels/routes.js';
 import {TelegramPairingAccountUnavailable,TelegramPairingStore} from './channels/telegram-pairing-store.js';
 import {TelegramSmsCommandStore} from './channels/telegram-sms-command.js';
@@ -402,6 +403,11 @@ let callBridge: CallBridge | undefined;
 let qqText: QqText | undefined;
 const businessHealthStore=new BusinessHealthStore(pool,{ownsDatabase:()=>{try{ownership.assertHeld();return true;}catch{return false;}}});
 await businessHealthStore.init();
+const loginRepository=new LoginOperationRepository(pool);
+await loginRepository.retireInterruptedQq(assertAdmission);
+// A previously pending QR flow is continued by the new owner; no login or message result is inferred.
+await pool.query("UPDATE channel SET qq_auto_recovery_key=NULL WHERE platform='qq' AND state='login_pending' AND business_health->>'authLatched'='true' AND NOT EXISTS(SELECT 1 FROM platform_login_operation WHERE platform='qq')");
+assertAdmission();
 const textRuntime=new AdapterRuntime({
   businessHealth:businessHealthStore,
   qqText: { accept: payload => qqText ? qqText.accept(payload) : Promise.resolve(false) },
@@ -493,7 +499,27 @@ const assertAdapterAdmission = () => {
   try { assertAdmission(); }
   catch { throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'); }
 };
-const loginOperations = new PersistentLoginOperations(admittedLoginTransport(adapterManager,assertAdapterAdmission), new LoginOperationRepository(pool));
+const loginOperations = new PersistentLoginOperations(admittedLoginTransport(adapterManager,assertAdapterAdmission), loginRepository);
+const qqAutoRecovery=new QqAutoRecovery({
+  enabled:()=>config.adapters.qq.enabled&&!stopping.aborted,
+  health:()=>businessHealthStore.current('qq'),
+  transport:()=>adapterManager.status('qq')==='online'?adapterManager.qqForwardIntentScope():null,
+  operationIdle:async()=>(await loginOperations.current('qq')).status==='idle',
+  claim:async candidate=>{
+    assertAdmission();
+    const result=await pool.query("UPDATE channel SET qq_auto_recovery_key=$1 WHERE platform='qq' AND qq_auto_recovery_key IS DISTINCT FROM $1 AND business_health->>'authLatched'='true' AND business_health->>'accountId'=$2 AND business_health->'evidence'=$3::jsonb AND NOT EXISTS(SELECT 1 FROM platform_login_operation WHERE platform='qq') AND NOT EXISTS(SELECT 1 FROM call_session WHERE platform='qq' AND state NOT IN('ended','failed','unknown')) RETURNING platform",[candidate.key,candidate.accountId,JSON.stringify(candidate.evidence)]);
+    assertAdmission();return result.rowCount===1;
+  },
+  releaseUnsentClaim:async candidate=>{
+    assertAdmission();await businessHealthStore.discardUnsentRecovery('qq');
+    await pool.query("UPDATE channel SET qq_auto_recovery_key=NULL WHERE platform='qq' AND qq_auto_recovery_key=$1 AND business_health->>'accountId'=$2 AND business_health->'evidence'=$3::jsonb AND (business_health->'recovery')='null'::jsonb AND NOT EXISTS(SELECT 1 FROM platform_login_operation WHERE platform='qq')",[candidate.key,candidate.accountId,JSON.stringify(candidate.evidence)]);
+    assertAdmission();
+  },
+  execute:admit=>loginOperations.execute('qq','account.login',{},admit),admit:assertAdapterAdmission,
+});
+const qqRecoveryPoll=new TrackedInterval(1000,[()=>qqAutoRecovery.tick()],()=>app.log.error('QQ automatic recovery unavailable'));
+transportLifecycle.defer(()=>qqAutoRecovery.stop(),{critical:true});
+transportLifecycle.defer(()=>qqRecoveryPoll.stop(),{critical:true});
 registerChannelControlRoutes(app, loginOperations, token => auth.authenticate(token), {
   loginStep: platform => stopping.aborted ? null : adapterManager.loginStep(platform),
   assertAdmission: assertAdapterAdmission,
