@@ -4,7 +4,9 @@ import Fastify from 'fastify';
 import { IpcDecoder, decodeAdapterJson, encodeAdapterJson, encodeIpcFrame } from '@voipgw/protocol';
 import { registerChannelControlRoutes } from '../src/channels/control-routes.js';
 import { AdapterAdmissionRejected, AdapterManager, type AdapterLoginDispatch, type AdapterLoginTransport, type AdapterPlatform } from '../src/channels/adapter-manager.js';
-import { LoginOperationRepository, PersistentLoginOperations } from '../src/channels/login-persistent.js';
+import { LoginOperationRepository, PersistentLoginOperations,loginOperationIdPattern } from '../src/channels/login-persistent.js';
+
+import {admittedLoginTransport} from '../src/channels/login-admission.js';
 
 type Row = { token: string; outcome: string | null };
 function fakeDatabase() {
@@ -420,4 +422,11 @@ it('does not use an idle status read if a reservation starts and becomes unknown
     expect((await getStep()).json()).toEqual({data:null});
     expect(tg.writes).toHaveLength(4);expect(db.audit).toEqual([]);
   } finally {release.resolve();await close();}
+});
+
+it('preserves reservation identity through the same admission wrapper used by main',async()=>{
+ const db=fakeDatabase();let observed:string|undefined;const send:AdapterLoginDispatch=async(_late,id)=>{observed=id;expect(id).toBe(db.rows.get('qq')?.token);return ok;};const operations=new PersistentLoginOperations(admittedLoginTransport(transport(send),()=>{}),db.repo());expect((await operations.execute('qq','account.login',{})).kind).toBe('ack');expect(observed).toMatch(loginOperationIdPattern);expect(db.audit[0]?.token).toBe(observed);
+});
+it('releases only an already retired exact operation without claiming its unknown result succeeded',async()=>{
+ const db=fakeDatabase(),id='22222222-2222-4222-8222-222222222222';db.rows.set('qq',{token:id,outcome:'retired_unknown'});const send=vi.fn<AdapterLoginDispatch>();const operations=new PersistentLoginOperations(transport(send),db.repo());expect(await operations.current('qq')).toEqual({status:'terminal',operationId:id,outcome:'retired_unknown'});expect(await operations.release('qq',id,'ack','admin_fixture')).toBe(false);expect(await operations.release('qq',id,'retired_unknown','admin_fixture')).toBe(true);expect(await operations.recovery('qq',id)).toMatchObject({operationId:id,outcome:'retired_unknown',actor:'admin_fixture'});expect(send).not.toHaveBeenCalled();
 });

@@ -118,7 +118,7 @@ export class BusinessHealthStore {
       // Same QQ/new epoch without explicit fresh-QR proof cannot retire any known failure.
       if (sameAccount && before.authLatched && !completed) {
         before.scope = {...item.scope}; before.generation = fence.generation; before.sequence = item.sequence;
-        if (recoveryMatches && item.publicFreshQr === false && (report.state === 'logged_out' || report.state === 'error') && sameBusinessScope(recovery.scope,item.scope)) recovery.sawLoggedOut = true;
+        if (recoveryMatches && item.publicFreshQr === false && (report.state === 'logged_out' || report.state === 'error' || (report.state === 'login_pending' && item.reason === 'AUTHENTICATION_PENDING')) && sameBusinessScope(recovery.scope,item.scope)) recovery.sawLoggedOut = true;
         // A newer confirmed auth failure invalidates recovery rather than being hidden by it.
         if (item.authentication === 'reauth_required' && item.source === 'kernel_response') { before.authRevision++; before.recovery = null; before.evidence = this.observationEvidence(item,at); }
         else if (recovery && !sameConnection(recovery.scope,item.scope)) before.recovery = null;
@@ -136,7 +136,7 @@ export class BusinessHealthStore {
       }
       // A status/startup 'recently_accepted' claim is not a pending correlated business result.
       if (!before.authLatched && !completed && item.authentication !== 'reauth_required') before.authentication = 'needs_revalidation';
-      if (recoveryMatches && item.publicFreshQr === false && (report.state === 'logged_out' || report.state === 'error') && sameBusinessScope(recovery.scope,item.scope)) recovery.sawLoggedOut = true;
+      if (recoveryMatches && item.publicFreshQr === false && (report.state === 'logged_out' || report.state === 'error' || (report.state === 'login_pending' && item.reason === 'AUTHENTICATION_PENDING')) && sameBusinessScope(recovery.scope,item.scope)) recovery.sawLoggedOut = true;
       // Uncorrelated upstream observations cannot prove business acceptance.
       before.evidence = this.observationEvidence(item.source==='upstream_acceptance' ? {...item,authentication:'needs_revalidation',reason:'STATUS_UNVERIFIED'} : item,at);
       if (scopeChanged) { before.textAcceptedAt = null; before.voiceAcceptedAt = null; }

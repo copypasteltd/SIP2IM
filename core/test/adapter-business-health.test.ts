@@ -67,7 +67,7 @@ describe('negotiated adapter business health',()=>{
     const operationId=randomUUID(),run=f.manager.prepareLogin('qq','account.login',{})(undefined,operationId);await tick();const command=read(f.writes.at(-1)!);
     expect(begin).toHaveBeenCalledOnce();expect(command.payload).toHaveProperty('businessContext.operationId',operationId);
     f.connection.data(frame('ack',{refId:command.id,ok:true,error:null},5));await run;expect(f.manager.captureQqText()).toBeNull();
-    f.connection.data(frame('account.state',{state:'error',selfId:'42',alias:null,detail:null,businessHealth:observation(f.s,3,{operationId,source:'reauthentication',authentication:'reauth_required',reason:'AUTHENTICATION_PENDING',publicFreshQr:false})},6));await tick();
+    f.connection.data(frame('account.state',{state:'login_pending',selfId:'42',alias:null,detail:null,businessHealth:observation(f.s,3,{operationId,source:'reauthentication',authentication:'reauth_required',reason:'AUTHENTICATION_PENDING',publicFreshQr:false})},6));await tick();
     const next={...f.s,authEpoch:randomUUID()};f.connection.data(frame('account.state',{state:'logged_in',selfId:'42',alias:null,detail:null,businessHealth:observation(next,4,{operationId,source:'reauthentication',authentication:'needs_revalidation',reason:'AUTHENTICATION_COMPLETED',publicFreshQr:true})},7));await tick();
     expect(f.manager.captureQqText()?.scope).toEqual(next);f.manager.close();
   });

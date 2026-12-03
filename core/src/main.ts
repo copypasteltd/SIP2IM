@@ -76,6 +76,7 @@ import { AdapterRuntime } from './channels/adapter-runtime.js';
 import { BusinessHealthStore } from './channels/business-health.js';
 import { AdapterAdmissionRejected } from './channels/adapter-manager.js';
 import { LoginOperationRepository, PersistentLoginOperations } from './channels/login-persistent.js';
+import {admittedLoginTransport} from './channels/login-admission.js';
 import { registerChannelRoutes, type PairingIssuer } from './channels/routes.js';
 import {TelegramPairingAccountUnavailable,TelegramPairingStore} from './channels/telegram-pairing-store.js';
 import {TelegramSmsCommandStore} from './channels/telegram-sms-command.js';
@@ -492,16 +493,7 @@ const assertAdapterAdmission = () => {
   try { assertAdmission(); }
   catch { throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'); }
 };
-const loginOperations = new PersistentLoginOperations({
-  prepareLogin: (platform, type, payload) => {
-    assertAdapterAdmission();
-    const send = adapterManager.prepareLogin(platform, type, payload);
-    return observeLate => {
-      assertAdapterAdmission();
-      return send(observeLate);
-    };
-  },
-}, new LoginOperationRepository(pool));
+const loginOperations = new PersistentLoginOperations(admittedLoginTransport(adapterManager,assertAdapterAdmission), new LoginOperationRepository(pool));
 registerChannelControlRoutes(app, loginOperations, token => auth.authenticate(token), {
   loginStep: platform => stopping.aborted ? null : adapterManager.loginStep(platform),
   assertAdmission: assertAdapterAdmission,

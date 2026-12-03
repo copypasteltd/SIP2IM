@@ -4,7 +4,8 @@ import type { AdapterAck, AdapterLoginCommand, AdapterLoginDispatch, AdapterLogi
 import { knownLocalRejection, type LoginOperationResult } from './login-operations.js';
 
 export type LoginPlatform = AdapterPlatform;
-export type TerminalLoginOutcome = 'ack' | 'offline' | 'invalid';
+/** retired_unknown confirms transport retirement, never the original command's success/nonexecution. */
+export type TerminalLoginOutcome = 'ack' | 'offline' | 'invalid' | 'retired_unknown';
 export type LoginOperationObservation = { status: 'idle' | 'pending' | 'unknown' | 'terminal'; operationId: string | null; outcome: TerminalLoginOutcome | null };
 export type LoginRecoveryEvidence = { operationId: string; platform: LoginPlatform; outcome: TerminalLoginOutcome; terminalAt: string; actor: string; recoveredAt: string };
 export const loginOperationIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,8 +29,8 @@ export class LoginOperationRepository {
   }
 
   /** Inspect the exact evidence before explicitly reconciling it. */
-  async inspect(platform: LoginPlatform): Promise<{ operationId: string; outcome: 'ack' | 'offline' | 'invalid' | null } | null> {
-    const result = await this.pool.query<{operation_id: string; terminal_outcome: 'ack' | 'offline' | 'invalid' | null}>(
+  async inspect(platform: LoginPlatform): Promise<{ operationId: string; outcome: TerminalLoginOutcome | null } | null> {
+    const result = await this.pool.query<{operation_id: string; terminal_outcome: TerminalLoginOutcome | null}>(
       'SELECT operation_id, terminal_outcome FROM platform_login_operation WHERE platform=$1', [platform]);
     const row = result.rows[0];
     return row ? { operationId: row.operation_id, outcome: row.terminal_outcome } : null;
@@ -39,7 +40,7 @@ export class LoginOperationRepository {
    * query time, not proof that an earlier uncertain transaction cannot commit later. */
   async inspectRecovery(operationId: string): Promise<LoginRecoveryEvidence | null> {
     if (typeof operationId !== 'string' || !loginOperationIdPattern.test(operationId)) throw new Error('invalid recovery request');
-    const result = await this.pool.query<{operation_id: string; platform: LoginPlatform; terminal_outcome: 'ack' | 'offline' | 'invalid'; terminal_at: string; actor: string; recovered_at: string}>(
+    const result = await this.pool.query<{operation_id: string; platform: LoginPlatform; terminal_outcome: TerminalLoginOutcome; terminal_at: string; actor: string; recovered_at: string}>(
       'SELECT operation_id, platform, terminal_outcome, terminal_at::text, actor, recovered_at::text FROM platform_login_recovery_audit WHERE operation_id=$1::uuid', [operationId]);
     const row = result.rows[0];
     return row ? {operationId: row.operation_id, platform: row.platform, outcome: row.terminal_outcome, terminalAt: row.terminal_at, actor: row.actor, recoveredAt: row.recovered_at} : null;
@@ -47,8 +48,8 @@ export class LoginOperationRepository {
 
   /** Release exact terminal evidence and audit atomically. An error may mean the
    * statement committed. The future caller must authenticate and authorize actor. */
-  async releaseTerminal(platform: LoginPlatform, operationId: string, outcome: 'ack' | 'offline' | 'invalid', actor: string): Promise<boolean> {
-    if (!['qq', 'telegram'].includes(platform) || !['ack', 'offline', 'invalid'].includes(outcome) ||
+  async releaseTerminal(platform: LoginPlatform, operationId: string, outcome: TerminalLoginOutcome, actor: string): Promise<boolean> {
+    if (!['qq', 'telegram'].includes(platform) || !['ack', 'offline', 'invalid', 'retired_unknown'].includes(outcome) ||
         typeof operationId !== 'string' || !loginOperationIdPattern.test(operationId) ||
         typeof actor !== 'string' || !/^[A-Za-z0-9_.:@-]{1,128}$/.test(actor)) throw new Error('invalid recovery request');
     const result = await this.pool.query(
@@ -148,7 +149,7 @@ export class PersistentLoginOperations {
     return { kind: 'ack', ack };
   }
 
-  private async finish(platform: LoginPlatform, token: string, outcome: TerminalLoginOutcome): Promise<boolean> {
+  private async finish(platform: LoginPlatform, token: string, outcome: 'ack'|'offline'|'invalid'): Promise<boolean> {
     try {
       if (!await this.repository.recordTerminal(platform, token, outcome)) return false;
       if (await this.repository.releaseTerminal(platform, token, outcome, 'core')) return true;

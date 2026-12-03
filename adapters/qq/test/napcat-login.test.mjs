@@ -63,3 +63,10 @@ test('public login refusals expose fixed reason only, never upstream text',async
   assert.equal(loginRefusal('登录失败: [1,{"account":"10001","message":"token=secret"}]'),'QQ_LOGIN_REFUSED');assert.equal(loginRefusal('二维码已过期'),null);assert.equal(loginRefusal(''),null);
   const f=fixture({client:{getQRCode:async()=>({qrcode:'x'}),refreshQRCode:async()=>({qrcode:'fresh'}),getLoginStatus:async()=>({...offline,loginError:'token=secret'})}});f.controller.start();await flush();assert.equal(await f.controller.poll(),false);assert.equal(f.events.at(-1)[1].detail,'QQ_LOGIN_REFUSED');assert.equal(JSON.stringify(f.events).includes('secret'),false);
 });
+
+test('cached-online hint retains the fresh QR, then explicit offline restores a scannable challenge',async()=>{
+ let observation=online;const f=fixture({client:{getQRCode:async()=>({qrcode:'old'}),refreshQRCode:async()=>({qrcode:'fresh'}),getLoginStatus:async()=>observation}});
+ f.controller.start();await flush();assert.equal(await f.controller.poll(),false);assert.deepEqual(f.events.at(-1),['login.step',{step:'qr',qrPngBase64:'png',hint:'RECOVERY_UNCONFIRMED'}]);assert.equal(f.authenticated,0);
+ observation=offline;assert.equal(await f.controller.poll(),false);assert.deepEqual(f.events.at(-1),['login.step',{step:'qr',qrPngBase64:'png',hint:null}]);assert.equal(f.authenticated,0);
+ observation=online;assert.equal(await f.controller.poll(),true);assert.equal(f.authenticated,1);f.controller.cancel();
+});

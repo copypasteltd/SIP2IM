@@ -18,6 +18,13 @@ test('only the two fixed read-only POST paths use the injected transport', async
   assert.equal(client.refresh, undefined);
 });
 
+test('fresh QR uses the exact public refresh path and qrcodeurl response field',async()=>{
+  const calls=[],client=create(async(url,init)=>{calls.push([url,init]);return reply({qrcode:'cached-must-not-win',qrcodeurl:'public-fresh'});});
+  assert.deepEqual(await client.refreshQRCode(),{qrcode:'public-fresh'});
+  assert.deepEqual(calls,[['http://napcat.invalid/api/QQLogin/RefreshQRcode',{method:'POST',headers:{Authorization:'Bearer synthetic-token'},redirect:'error'}]]);
+  assert.deepEqual(await create(async()=>reply({qrcode:'cached'})).refreshQRCode(),{qrcode:''});
+});
+
 test('offline and ambiguous observations remain distinct', async () => {
   for (const [isLogin, isOffline, state] of [[false, true, 'offline'], [false, false, 'unknown']]) {
     const client = create(async () => reply({ isLogin, isOffline, qrcodeurl: '', loginError: '' }));

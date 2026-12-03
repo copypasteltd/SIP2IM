@@ -62,7 +62,7 @@ describe('business health durable current projection',()=>{
   it('retires only matching explicit fresh QR false->true and never across sockets or a newer failure',async()=>{
     const {store,s,now}=await setup();await store.result('qq',rejected(s),'text',fence());
     const operationId=randomUUID();await store.beginRecovery('qq',{version:1,scope:s,operationId},fence());
-    await store.observe('qq',report(s,2,now(),{operationId,source:'reauthentication',authentication:'reauth_required',reason:'AUTHENTICATION_PENDING',publicFreshQr:false},'error'),fence());
+    await store.observe('qq',report(s,2,now(),{operationId,source:'reauthentication',authentication:'reauth_required',reason:'AUTHENTICATION_PENDING',publicFreshQr:false},'login_pending'),fence());
     await store.observe('qq',report(s,3,now(),{authentication:'reauth_required',reason:'QQ_AUTH_REQUIRED'}),fence());
     expect(store.current('qq')?.recovery?.sawLoggedOut).toBe(true);
     const next={...s,authEpoch:randomUUID()};
@@ -80,7 +80,7 @@ describe('business health durable current projection',()=>{
   it.each([{point:'before_update',reportOnly:false},{point:'after_commit',reportOnly:false},{point:'before_update',reportOnly:true},{point:'after_commit',reportOnly:true}] as const)('a later admitted w21 wins recovery $point reportOnly=$reportOnly and survives restart',async({point,reportOnly})=>{
     const {db,store,s,now}=await setup();await store.result('qq',rejected(s),'text',fence());
     const operationId=randomUUID();await store.beginRecovery('qq',{version:1,scope:s,operationId},fence());
-    await store.observe('qq',report(s,2,now(),{operationId,source:'reauthentication',authentication:'reauth_required',reason:'AUTHENTICATION_PENDING',publicFreshQr:false},'error'),fence());
+    await store.observe('qq',report(s,2,now(),{operationId,source:'reauthentication',authentication:'reauth_required',reason:'AUTHENTICATION_PENDING',publicFreshQr:false},'login_pending'),fence());
     let release!:()=>void,entered!:()=>void;const held=new Promise<void>(r=>release=r),started=new Promise<void>(r=>entered=r);
     let negative:Promise<boolean>|undefined;
     const acceptNegative=()=>{
@@ -100,7 +100,7 @@ describe('business health durable current projection',()=>{
   it('does not serialize a cleared latch when a newer negative arrives before recovery SELECT returns',async()=>{
     const {db,store,s,now}=await setup();await store.result('qq',rejected(s),'text',fence());
     const operationId=randomUUID();await store.beginRecovery('qq',{version:1,scope:s,operationId},fence());
-    await store.observe('qq',report(s,2,now(),{operationId,source:'reauthentication',authentication:'reauth_required',reason:'AUTHENTICATION_PENDING',publicFreshQr:false},'error'),fence());
+    await store.observe('qq',report(s,2,now(),{operationId,source:'reauthentication',authentication:'reauth_required',reason:'AUTHENTICATION_PENDING',publicFreshQr:false},'login_pending'),fence());
     let enter!:()=>void,release!:()=>void;const started=new Promise<void>(r=>enter=r),hold=new Promise<void>(r=>release=r);
     db.faults.beforeSelect=async()=>{db.faults.beforeSelect=undefined;enter();await hold;};
     const start=db.writes.length,next={...s,authEpoch:randomUUID()};

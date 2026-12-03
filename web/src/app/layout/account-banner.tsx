@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Channel } from '../../api/management';
 import { projectBusinessHealth, useBusinessChannels, type BusinessProjection } from '../../api/business-health';
 import { Status } from '../../components/ui/status';
+import { focusChannelLogin, loginTarget } from '../../features/channels/login-operation';
 
 /** Only versioned evidence can establish a business problem; legacy flags remain unknown. */
 type Problem = { channel: Channel; kind: 'adapter' | 'account' };
@@ -38,7 +39,7 @@ export function AccountBanner() {
     return <p key={channel.platform}>
       <strong>{name}: <Status semantic={projection.semantic}>{t('businessHealth.state.' + projection.state)}</Status></strong>{' '}
       <BusinessHealthEvidence projection={projection}/>{' '}
-      <Link to="/channels">{t(projection.action !== 'none' ? 'businessHealth.action.' + projection.action : 'accountBanner.action')}</Link>
+      <Link to={'/channels#' + loginTarget(channel.platform)} onClick={() => { focusChannelLogin(channel.platform); }}>{t(projection.action === 'reauthenticate' ? 'channelAction.goToReauthenticate' : 'channelAction.goToSettings', { name })}</Link>
     </p>;
   })}</div>;
 }

@@ -34,6 +34,23 @@ export class NapCatBackend {
   }
   #context(operation, scope = this.#scope(operation)) { return scope ? {version:1,scope:{...scope},operationId:operation.operationId} : null; }
   #blocked() { return this.authBlock?.accountId === this.accountId; }
+  #pendingRecovery(operation) {
+    const recovery=this.recovery;
+    return recovery && !recovery.complete && recovery.isCurrent?.() && this.#connection(recovery.operation)===this.#connection(operation) ? recovery : null;
+  }
+  #recoveryPayload(recovery, observation) {
+    const payload=state('login_pending',recovery.original?.accountId ?? this.accountId,recovery.hint ?? null);
+    if(recovery.operation.businessHealthV1 && observation && sameScope(observation.scope,this.#scope(recovery.operation))) payload.businessHealth=observation;
+    return payload;
+  }
+  #reportRecovery(recovery, {offline=false,hint=null} = {}) {
+    if(!recovery.isCurrent())return;
+    recovery.hint=hint;
+    const operation={...recovery.operation,operationId:recovery.operationId};
+    const observation=this.#observe(operation,'reauthentication','AUTHENTICATION_PENDING',offline?{publicFreshQr:false}:{});
+    this.#emit(operation,'account.state',this.#recoveryPayload(recovery,observation));
+    if(hint)this.#emit(operation,'login.step',{step:'qr',qrPngBase64:null,hint});
+  }
   #observe(operation, source, reason, extra = {}) {
     if (!this.#live(operation)) return null;
     const context=this.#context(operation); if (!context) return null;
@@ -42,6 +59,11 @@ export class NapCatBackend {
     this.latestObservation=observation; return observation;
   }
   #accountPayload(operation, detail = null, observation = this.latestObservation) {
+    const recovery=this.#pendingRecovery(operation);
+    if(recovery) {
+      const pending={...operation,operationId:recovery.operationId};
+      return this.#recoveryPayload(recovery,this.#observe(pending,'reauthentication','AUTHENTICATION_PENDING'));
+    }
     const blocked=this.#blocked();
     if (sameScope(this.latestObservation?.scope,this.#scope(operation)) && (!observation || this.latestObservation.sequence >= observation.sequence)) observation=this.latestObservation;
     const payload=blocked ? state('error',this.accountId,'QQ_AUTH_REQUIRED') : this.selfId ? state('logged_in',this.selfId) : state(detail === 'QQ_KERNEL_OFFLINE' ? 'logged_out' : 'error',null,detail ?? 'STATUS_UNVERIFIED');
@@ -66,7 +88,7 @@ export class NapCatBackend {
   async #credential() {
     const hash=createHash('sha256').update(this.webuiToken+'.napcat').digest('hex');
     const res=await this.#json(this.webuiUrl.replace(/\/$/,'')+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hash}),redirect:'error'},PROBE_DEADLINE_MS);
-    if (res.errorClass || res.httpStatus < 200 || res.httpStatus >= 300 || res.body?.code !== 0 || typeof res.body.data?.Credential !== 'string') throw Error('API_CREDENTIALS');
+    if (res.errorClass || res.httpStatus < 200 || res.httpStatus >= 300 || res.body?.code !== 0 || typeof res.body.data?.Credential !== 'string' || !res.body.data.Credential || /[\r\n]/.test(res.body.data.Credential)) throw Error('API_CREDENTIALS');
     return res.body.data.Credential;
   }
   #webuiFetch(operation) {
@@ -146,21 +168,26 @@ export class NapCatBackend {
     if(!this.#live(operation))return false;
     const expected=payload.businessContext;
     if (operation.businessHealthV1 && this.accountId && (!expected || !sameScope(expected.scope,this.#scope(operation)))) return false;
-    const original=this.#scope(operation), credential=await this.#credential();
-    if (!this.#live(operation) || (original && !sameScope(original,this.#scope(operation)))) return false;
+    const original=this.#scope(operation);
     this.login?.cancel();clearInterval(this.pollTimer);
-    const recovery={operation,original,operationId:expected?.operationId ?? operation.operationId,authRevision:this.authRevision,loggedOut:false,complete:false};
+    const recovery={operation,original,operationId:expected?.operationId ?? operation.operationId,authRevision:this.authRevision,loggedOut:false,complete:false,hint:null,isCurrent:null};
     this.recovery=recovery;
     const recovering={...operation,operationId:recovery.operationId};
     const live=()=>this.recovery===recovery && this.#live(operation) && this.authRevision===recovery.authRevision &&
       (!original || this.accountId===original.accountId) && (!original || this.authEpoch===original.authEpoch || recovery.complete);
+    recovery.isCurrent=live;
+    this.#reportRecovery(recovery);
+    let credential;
+    try {credential=await this.#credential();}
+    catch {if(live())this.#reportRecovery(recovery,{hint:'RECOVERY_UNCONFIRMED'});return false;}
+    if(!live())return false;
     const client=new NapCatWebUIClient({baseUrl:this.webuiUrl,credential,fetch:this.#webuiFetch(operation)});
     this.login=new NapCatLoginController({client,...(this.loginEncodeQr?{encodeQr:this.loginEncodeQr}:{}),requireFreshAuthentication:true,expectedAccountId:original?.accountId ?? null,
       isCurrent:live,ttlMs:180_000,now:this.now,
       identityProvider:async()=>{ const p=await this.#probe(operation,true);return live()?p.id:null; },
       onLoggedOut:()=>{
-        if(!live())return;recovery.loggedOut=true;
-        this.#report(recovering,this.#observe(recovering,'reauthentication','AUTHENTICATION_PENDING',{publicFreshQr:false}));
+        if(!live())return;recovery.loggedOut=true;this.selfId=null;this.probeCache=null;
+        this.#reportRecovery(recovery,{offline:true});
       },
       onAuthenticated:id=>{
         if(!live() || !recovery.loggedOut || (original && id!==original.accountId))return false;
@@ -171,11 +198,8 @@ export class NapCatBackend {
       publish:(type,p)=>{
         if(!live())return;
         if(type==='account.state') {
-          if(this.#blocked()) {
-            this.#report(recovering,this.latestObservation);
-            if(p.detail==='RECOVERY_UNCONFIRMED')this.#emit(recovering,'login.step',{step:'qr',qrPngBase64:null,hint:'RECOVERY_UNCONFIRMED'});
-          }
-          else if(p.state!=='logged_in')this.#emit(recovering,type,p);
+          // Account authorization and the pending QR flow are independent. Never replay a kernel failure as a new report.
+          if(p.state!=='logged_in')this.#reportRecovery(recovery,{hint:p.state==='login_pending'?null:'RECOVERY_UNCONFIRMED'});
           // logged_in is published only by the verified callback, never by a weak cached identity.
         } else this.#emit(recovering,type,p);
       }});

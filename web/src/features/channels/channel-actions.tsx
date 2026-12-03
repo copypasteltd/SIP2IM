@@ -8,6 +8,8 @@ import { canReadLoginStep, parseLoginStep, useLoginSteps, type LoginOperation, t
 import { useConnection } from '../../realtime/use-admin-socket';
 import { activeSession, useSession } from '../../stores/session';
 import { ErrorMessage } from '../../components/ui/error-message';
+import { focusChannelLogin, loginButtonTarget, loginFocusEvent, loginTarget } from './login-operation';
+import { LoginOperationReview, useLoginOperationReview } from './login-operation-review';
 
 type StepRead = { controller: AbortController; timer?: ReturnType<typeof setTimeout> };
 function retireRead(ref: { current: StepRead | undefined }) {
@@ -38,12 +40,15 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
   const login = channel.capabilities?.login === true;
   const reauthenticate = projectBusinessHealth(channel).state === 'reauth_required';
   const phase = progress?.phase;
+  const operationReview = useLoginOperationReview(platform);
+  const [navigationHelp, setNavigationHelp] = useState(false);
+  const operationBusy = operationReview.busy || operationReview.blocked;
   const missedPrompt = phase === 'missed' || (!step && !phase && channel.state === 'login_pending');
   const canRecover = !!session && connected && login && canReadLoginStep(progress) && (Boolean(step) || missedPrompt || phase === 'waiting');
-  const startDisabled = pending || reading || readingStep || !session || !login || !connected || Boolean(step) || phase === 'waiting' || phase === 'uncertain' || Boolean(progress?.operation) || (!reauthenticate && !['logged_out', 'error', 'offline'].includes(channel.state));
+  const startDisabled = pending || reading || readingStep || operationBusy || !session || !login || !connected || Boolean(step) || phase === 'waiting' || phase === 'uncertain' || Boolean(progress?.operation) || (!reauthenticate && !['logged_out', 'error', 'offline'].includes(channel.state));
   // A shown QR code (or a pending login whose code was missed) can always be replaced by a new one.
   const canRefreshQr = login && (step?.step === 'qr' || channel.state === 'login_pending') && !!session && connected &&
-    !pending && !readingStep && !progress?.operation && phase !== 'uncertain';
+    !pending && !readingStep && !operationBusy && !progress?.operation && phase !== 'uncertain';
   useEffect(() => {
     setInput(undefined);
     if (step) { setReadFailed(false); setError(undefined); }
@@ -58,11 +63,21 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
     return () => { unsubscribe(); retireRead(readRef); };
   }, [session, platform, login]);
 
+  useEffect(() => {
+    const showHelp = (event: Event) => { if ((event as CustomEvent).detail === platform) setNavigationHelp(true); };
+    const targetHash = '#' + loginTarget(platform);
+    const navigate = () => { if (window.location.hash === targetHash) focusChannelLogin(platform); };
+    window.addEventListener(loginFocusEvent, showHelp);
+    window.addEventListener('hashchange', navigate);
+    navigate();
+    return () => { window.removeEventListener(loginFocusEvent, showHelp); window.removeEventListener('hashchange', navigate); };
+  }, [platform]);
+
   async function readStep() {
     const owner = activeSession();
     const store = useLoginSteps.getState();
     if (!owner || owner !== session || !canRecover || !login || useConnection.getState().state !== 'connected' ||
-        inFlight.current || readRef.current || !canReadLoginStep(store.progress[platform])) return;
+        inFlight.current || readRef.current || operationReview.busy || operationReview.blocked || !canReadLoginStep(store.progress[platform])) return;
     const expected = store.versions[platform];
     const controller = new AbortController();
     const attempt: StepRead = { controller };
@@ -97,7 +112,7 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
 
   async function run(kind: 'start' | 'refresh' | 'submit' | 'logout' | 'unpair', submitted?: { step: LoginStep; value: string }) {
     const owner = activeSession();
-    if (!owner || owner !== session || inFlight.current || readRef.current) return;
+    if (!owner || owner !== session || inFlight.current || readRef.current || operationReview.busy || operationReview.blocked) return;
     const store = useLoginSteps.getState();
     const currentStep = store.steps[platform];
     const currentProgress = store.progress[platform];
@@ -115,11 +130,16 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
     inFlight.current = true;
     setPending(true);
     setError(undefined); setReadFailed(false);
+    const controller = new AbortController();
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_resolve, reject) => { deadlineTimer = setTimeout(() => { controller.abort(); reject(new ApiError('TIMEOUT_UNKNOWN', 504)); }, 10_000); });
     try {
-      if (kind === 'start' || kind === 'refresh') await request(path + '/login', { method: 'POST' });
-      else if (kind === 'submit' && submitted) await request(path + '/login/submit', { method: 'POST', body: { step: submitted.step.step, challengeId: submitted.step.challengeId, value: submitted.value } });
-      else if (kind === 'logout') await request(path + '/logout', { method: 'POST' });
-      else if (kind === 'unpair') await request(path + '/paired-user', { method: 'DELETE' });
+      let sending: Promise<unknown>;
+      if (kind === 'start' || kind === 'refresh') sending = request(path + '/login', { method: 'POST', signal: controller.signal });
+      else if (kind === 'submit' && submitted) sending = request(path + '/login/submit', { method: 'POST', body: { step: submitted.step.step, challengeId: submitted.step.challengeId, value: submitted.value }, signal: controller.signal });
+      else if (kind === 'logout') sending = request(path + '/logout', { method: 'POST', signal: controller.signal });
+      else sending = request(path + '/paired-user', { method: 'DELETE', signal: controller.signal });
+      await Promise.race([sending, deadline]);
       if (!ownsSession()) return;
       if (operation) useLoginSteps.getState().accept(platform, operation);
       void client.invalidateQueries({ queryKey: ['channels'] });
@@ -129,6 +149,7 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
       if (operation) useLoginSteps.getState().reject(platform, operation, uncertain);
       setError(cause);
     } finally {
+      clearTimeout(deadlineTimer);
       inFlight.current = false;
       setPending(false);
     }
@@ -136,19 +157,22 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending || readingStep || !login || !connected || phase || !step || step.step === 'qr' || !value.trim() || value.length > 4096) return;
+    if (pending || readingStep || operationBusy || !login || !connected || phase || !step || step.step === 'qr' || !value.trim() || value.length > 4096) return;
     setInput(undefined);
     void run('submit', { step, value });
   }
 
-  return <>
+  return <section id={loginTarget(platform)} tabIndex={-1} aria-busy={pending || readingStep || operationReview.busy} aria-label={t('channelAction.loginArea', { name: platform === 'qq' ? 'QQ' : 'Telegram' })}>
+    {navigationHelp && <p role="status">{t('channelAction.navigationHelp')}</p>}
     <div className="action-row">
-      <button type="button" className="secondary" disabled={startDisabled} onClick={() => { void run('start'); }}>{t(reauthenticate ? 'businessHealth.action.reauthenticate' : 'channelAction.login')}</button>
+      <button id={loginButtonTarget(platform)} type="button" className="secondary" disabled={startDisabled} onClick={() => { void run('start'); }}>{t(reauthenticate ? 'businessHealth.action.reauthenticate' : 'channelAction.login')}</button>
       {(step?.step === 'qr' || channel.state === 'login_pending') && <button type="button" className="secondary" disabled={!canRefreshQr} onClick={() => { void run('refresh'); }}>{t('channelAction.refreshQr')}</button>}
-      <button type="button" className="secondary danger" disabled={!session || pending || readingStep || !login || !connected || Boolean(progress?.operation) || phase === 'uncertain'} onClick={() => { if (window.confirm(t('channelAction.confirmLogout'))) void run('logout'); }}>{t('channelAction.logout')}</button>
+      <button type="button" className="secondary danger" disabled={!session || pending || readingStep || operationBusy || !login || !connected || Boolean(progress?.operation) || phase === 'uncertain'} onClick={() => { if (window.confirm(t('channelAction.confirmLogout'))) void run('logout'); }}>{t('channelAction.logout')}</button>
       {channel.pairedUser && <button type="button" className="secondary danger" disabled={pending} onClick={() => { if (window.confirm(t('channelAction.confirmUnpair'))) void run('unpair'); }}>{t('channelAction.unpair')}</button>}
       <button type="button" className="secondary danger" disabled>{t(channel.voiceVerified ? 'channelAction.unverify' : 'channelAction.verify')}</button>
     </div>
+    {login && <LoginOperationReview value={operationReview} disabled={pending || readingStep}/>}
+    {pending && <p role="status">{t('channelAction.sending')}</p>}
     {!login && <p>{t('channelAction.loginUnavailable')}</p>}
     {login && !connected && <p role="status">{t('channelAction.socketRequired')}</p>}
     <p>{t('channelAction.voiceUnavailable')}</p>
@@ -156,17 +180,18 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
     {reauthenticate && (phase === 'waiting' || phase === 'uncertain') && <p role="status">{t('businessHealth.reason.RECOVERY_UNCONFIRMED')}</p>}
     {missedPrompt && <p role="status">{t('channelAction.loginRecovery')}</p>}
     {phase === 'waiting' && <p role="status">{t('channelAction.waitingStep')}</p>}
-    {canRecover && <button type="button" className="secondary" disabled={pending || readingStep} onClick={() => { void readStep(); }}>{t('channelAction.readStep')}</button>}
+    {canRecover && <button type="button" className="secondary" disabled={pending || readingStep || operationBusy} onClick={() => { void readStep(); }}>{t('channelAction.readStep')}</button>}
     {readingStep && <p role="status">{t('channelAction.readingStep')}</p>}
     {readFailed && <p role="alert">{t('channelAction.readStepFailed')}</p>}
     {login && connected && step && <section>
       <h3>{t('channelAction.step.' + step.step)}</h3>
-      {step.hint && <p>{step.hint}</p>}
+      {step.hint && <p role="status">{businessReasons.includes(step.hint as typeof businessReasons[number]) ? t('businessHealth.reason.' + step.hint) : step.hint}</p>}
+      {step.step === 'qr' && !phase && (!step.qrPngBase64 || !/^[A-Za-z0-9+/=]+$/.test(step.qrPngBase64)) && <p role="status">{t('channelAction.qrUnavailable')}</p>}
       {step.step === 'qr' && !phase && step.qrPngBase64 && /^[A-Za-z0-9+/=]+$/.test(step.qrPngBase64) && <><img alt={t('channelAction.qr')} src={'data:image/png;base64,' + step.qrPngBase64}/><p>{t('channelAction.qrHint')}</p></>}
       {step.step !== 'qr' && <form onSubmit={submit}>
-        <label className="field">{t('channelAction.step.' + step.step)}<input required type={step.step === 'password' ? 'password' : 'text'} value={value} maxLength={4096} disabled={pending || readingStep || !!phase} onChange={event => setInput({ step, value: event.target.value })} autoComplete="off"/></label>
-        <button className="secondary" disabled={pending || readingStep || !!phase}>{t('channelAction.submit')}</button>
+        <label className="field">{t('channelAction.step.' + step.step)}<input required type={step.step === 'password' ? 'password' : 'text'} value={value} maxLength={4096} disabled={pending || readingStep || operationBusy || !!phase} onChange={event => setInput({ step, value: event.target.value })} autoComplete="off"/></label>
+        <button className="secondary" disabled={pending || readingStep || operationBusy || !!phase}>{t('channelAction.submit')}</button>
       </form>}
     </section>}
-  </>;
+  </section>;
 }

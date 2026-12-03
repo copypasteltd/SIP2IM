@@ -38,6 +38,7 @@ export const useLoginSteps = create<{
   reject: (platform: Platform, operation: LoginOperation, uncertain: boolean) => void;
   interrupted: (platform?: Platform) => void;
   finished: (platform: Platform) => void;
+  reconciled: (platform: Platform, expected: number) => boolean;
   clearAll: () => void;
 }>((set) => ({
   steps: {}, progress: {}, versions: { qq: 0, telegram: 0 },
@@ -107,5 +108,15 @@ export const useLoginSteps = create<{
       current?.phase === 'waiting' && !current.accepted ? { phase: 'missed' as const, operation: current.operation } : undefined;
     return { versions: bump(state.versions, platform), steps: { ...state.steps, [platform]: undefined }, progress: { ...state.progress, [platform]: next } };
   }),
+  // Call only after the exact terminal operation has been explicitly released and confirmed.
+  reconciled: (platform, expected) => {
+    let reconciled = false;
+    set(state => {
+      if (state.versions[platform] !== expected) return state;
+      reconciled = true;
+      return { versions: bump(state.versions, platform), steps: { ...state.steps, [platform]: undefined }, progress: { ...state.progress, [platform]: undefined } };
+    });
+    return reconciled;
+  },
   clearAll: () => set(state => ({ steps: {}, progress: {}, versions: { qq: state.versions.qq + 1, telegram: state.versions.telegram + 1 } })),
 }));

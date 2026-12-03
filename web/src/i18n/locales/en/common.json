@@ -897,6 +897,33 @@
     "error": "Error"
   },
   "channelAction": {
+    "goToReauthenticate": "Go to {{name}} reauthentication",
+    "goToSettings": "Go to {{name}} channel settings",
+    "loginArea": "{{name}} sign-in controls",
+    "navigationHelp": "The sign-in controls are shown here. Review the operation status, then start reauthentication manually when available. This link does not send a sign-in request.",
+    "sending": "Sending the sign-in operation. Waiting for the server reply…",
+    "qrUnavailable": "No scannable QR code is available. Read the current login step or operation status for details.",
+    "operation": {
+      "read": "Read login operation status",
+      "reading": "Checking the login operation…",
+      "idle": "The server reports no reserved operation. This alone does not settle an earlier unknown request; no request was resent.",
+      "pending": "A login operation is still running. Wait and read its status again. Nothing was resent.",
+      "unknown": "A previous login operation has no confirmed outcome and blocks new sign-ins. Wait, or ask an administrator to check the adapter connection locally and read the status again. Do not resend or force sign-out.",
+      "terminal": "The server has confirmed the outcome of this operation:",
+      "readFailed": "Could not read a valid login operation status. The existing block is kept; no sign-in request was sent.",
+      "releaseHelp": "Release only this completed operation, then read the current login step. This does not sign in, sign out, or clear the authentication failure.",
+      "confirm": "I have reviewed this operation ID and its confirmed outcome.",
+      "release": "Release this completed operation",
+      "releaseUnknown": "Release has not been confirmed. Read status again to check the exact recovery evidence. New sign-ins stay blocked.",
+      "released": "The exact completed operation was released and confirmed. Review the current step before manually starting another sign-in.",
+      "stepFailed": "The release was confirmed, but the current login step could not be read. Use Read current login step; no sign-in request was sent.",
+      "outcome": {
+        "ack": "Confirmed outcome: the adapter acknowledged the operation. This does not prove account recovery.",
+        "offline": "Confirmed outcome: the adapter connection was unavailable before dispatch.",
+        "invalid": "Confirmed outcome: the operation was rejected before dispatch.",
+        "retired_unknown": "The old connection was retired. The original outcome is still unknown; releasing its reservation does not mean sign-in succeeded."
+      }
+    },
     "refreshQr": "Refresh QR code",
     "qrHint": "The QR code expires after about 2 minutes. After scanning, confirm the login on your phone; if it expired or will not scan, click Refresh QR code.",
     "socketRequired": "Sign-in requires the live admin connection.",

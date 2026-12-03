@@ -283,7 +283,7 @@ class Session {
         if (health) {
           const recovery = this.recovery;
           const matches = recovery && health.source === 'reauthentication' && health.operationId === recovery.operationId && health.scope.instanceId === recovery.scope.instanceId && health.scope.connectionId === recovery.scope.connectionId && health.scope.accountId === recovery.scope.accountId;
-          if (matches && health.publicFreshQr === false && (next.state === 'logged_out' || next.state === 'error') && sameScope(health.scope,recovery.scope)) recovery.sawLoggedOut = true;
+          if (matches && health.publicFreshQr === false && (next.state === 'logged_out' || next.state === 'error' || (next.state === 'login_pending' && health.reason === 'AUTHENTICATION_PENDING')) && sameScope(health.scope,recovery.scope)) recovery.sawLoggedOut = true;
           const completed = matches && recovery.sawLoggedOut && health.publicFreshQr === true && health.scope.authEpoch !== recovery.scope.authEpoch && health.authentication === 'needs_revalidation' && next.state === 'logged_in' && health.reason === 'AUTHENTICATION_COMPLETED';
           if (this.healthScope?.accountId !== health.scope.accountId || completed) this.authLatched = false;
           if (health.authentication === 'reauth_required') { this.authLatched = true; if (health.source==='kernel_response') this.recovery = null; }

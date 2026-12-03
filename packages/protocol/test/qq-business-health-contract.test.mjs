@@ -13,7 +13,7 @@ test('actual NapCat synthetic outputs conform to protocol including sticky false
  assert.deepEqual(await f.backend.handle('account.login',{businessContext:context},login),[true,null]);await flush();await flush();
  f.setLoginStatus({isLogin:false,isOffline:true});await f.backend.login.poll();
  const off=f.events.filter(event=>event.payload.businessHealth?.publicFreshQr===false).at(-1);assert.ok(off);
- assert.equal(off.payload.state,'error');assert.equal(businessHealthObservation.parse(off.payload.businessHealth).source,'reauthentication');
+ assert.equal(off.payload.state,'login_pending');assert.equal(businessHealthObservation.parse(off.payload.businessHealth).source,'reauthentication');
  const old=off.payload.businessHealth.scope.authEpoch;
  f.setLoginStatus({isLogin:true,isOffline:false});await f.backend.login.poll();
  const on=f.events.filter(event=>event.payload.businessHealth?.publicFreshQr===true).at(-1);assert.ok(on);

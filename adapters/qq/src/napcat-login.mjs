@@ -73,7 +73,7 @@ export class NapCatLoginController {
       if (!this.#valid(a)) return;
       const png = await this.#encode(qr.qrcode);
       if (!this.#valid(a)) return;
-      a.prepared = true;
+      a.prepared = true; a.qrPngBase64 = png;
       this.#emit(a, 'login.step', { step:'qr', qrPngBase64:png, hint:null });
     } catch { if (this.#valid(a)) this.#end(a, 'error'); }
   }
@@ -92,10 +92,11 @@ export class NapCatLoginController {
       // false/false is an ambiguous WebUI observation, not proof of a logged-out edge.
       if (a.fresh && observation.state === 'offline' && observation.isLogin === false && observation.isOffline === true && !a.loggedOut) {
         a.loggedOut = true; await this.#onLoggedOut(); if (!this.#valid(a)) return false;
+        if(a.hinted){a.hinted=false;this.#emit(a,'login.step',{step:'qr',qrPngBase64:a.qrPngBase64,hint:null});}
       }
       if (observation.state !== 'online' || observation.isLogin !== true || observation.isOffline !== false) return false;
       if (this.#requireFresh && (!a.fresh || !a.loggedOut)) {
-        if (!a.hinted) { a.hinted=true;this.#emit(a,'login.step',{step:'qr',qrPngBase64:null,hint:'RECOVERY_UNCONFIRMED'}); }
+        if (!a.hinted) { a.hinted=true;this.#emit(a,'login.step',{step:'qr',qrPngBase64:a.qrPngBase64,hint:'RECOVERY_UNCONFIRMED'}); }
         return false;
       }
       const selfId = await this.#identity();

@@ -8,7 +8,7 @@ const platform = z.enum(['qq', 'telegram']);
 const submit=adminRequests.loginSubmit;
 const empty = z.object({}).strict();
 const operationId = z.string().regex(loginOperationIdPattern);
-const release = z.object({operationId,outcome:z.enum(['ack','offline','invalid'])}).strict();
+const release = z.object({operationId,outcome:z.enum(['ack','offline','invalid','retired_unknown'])}).strict();
 const error = (code:string) => ({error:{code,message:code,details:null}});
 const prefix = '/api/channels/:platform';
 const STEP_AUTH_CHANGED = new Error('Login step authorization changed');
