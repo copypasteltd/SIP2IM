@@ -199,7 +199,7 @@ export class NapCatBackend {
         if(!live())return;
         if(type==='account.state') {
           // Account authorization and the pending QR flow are independent. Never replay a kernel failure as a new report.
-          if(p.state!=='logged_in')this.#reportRecovery(recovery,{hint:p.state==='login_pending'?null:'RECOVERY_UNCONFIRMED'});
+          if(p.state!=='logged_in')this.#reportRecovery(recovery,{hint:p.state==='login_pending'?null:['QQ_SESSION_STILL_ONLINE','QQ_SESSION_RECONNECTING'].includes(p.detail)?p.detail:'RECOVERY_UNCONFIRMED'});
           // logged_in is published only by the verified callback, never by a weak cached identity.
         } else this.#emit(recovering,type,p);
       }});

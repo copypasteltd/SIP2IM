@@ -70,3 +70,9 @@ test('cached-online hint retains the fresh QR, then explicit offline restores a 
  observation=offline;assert.equal(await f.controller.poll(),false);assert.deepEqual(f.events.at(-1),['login.step',{step:'qr',qrPngBase64:'png',hint:null}]);assert.equal(f.authenticated,0);
  observation=online;assert.equal(await f.controller.poll(),true);assert.equal(f.authenticated,1);f.controller.cancel();
 });
+
+test('public online refusal never reuses cached QR or logs out and retains an actionable fixed reason',async()=>{
+ for(const code of ['QQ_SESSION_STILL_ONLINE','QQ_SESSION_RECONNECTING']){
+  let cached=0;const f=fixture({client:{refreshQRCode:async()=>{throw Object.assign(Error('secret'),{code});},getQRCode:async()=>{cached++;return{qrcode:'old'};},getLoginStatus:async()=>online}});f.controller.start();await flush();assert.equal(cached,0);assert.equal(f.controller.active,false);assert.equal(f.events.at(-1)[1].detail,code);assert.equal(f.authenticated,0);assert.equal(JSON.stringify(f.events).includes('secret'),false);
+ }
+});

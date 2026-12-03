@@ -180,3 +180,7 @@ test('recovery API and QR failures retain a fixed readable hint without replayin
     assert.equal(f.calls.filter(c=>c.url.endsWith('/send_private_msg')).length,1);
   });
 });
+
+test('public online refusal is a readable pending hint and cannot clear authentication or trigger logout',async t=>{
+ const f=fixture({fetchImpl:(_u,_i,a)=>a==='RefreshQRcode'?json({code:-1,message:'QQ Is Logined',data:null}):undefined});t.after(()=>f.cleanup());await f.backend.accountState();f.setSendBody(w21Body());await f.command();const epoch=f.backend.authEpoch,op=f.operation();await f.backend.handle('account.login',{businessContext:f.context(op)},op);await flush();const hint=f.events.filter(e=>e.type==='login.step').at(-1);assert.equal(hint.payload.hint,'QQ_SESSION_STILL_ONLINE');assert.equal(hint.payload.qrPngBase64,null);assert.equal(f.backend.authEpoch,epoch);assert.ok(f.backend.authBlock);assert.equal(f.backend.login.active,false);assert.equal(f.calls.some(c=>/logout|RestartNapCat|GetQQLoginQrcode/.test(c.url)),false);
+});

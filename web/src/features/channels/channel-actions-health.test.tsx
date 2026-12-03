@@ -32,3 +32,7 @@ it('renders the fixed recovery failure without exposing error details or success
  render(<AppProviders><ChannelActions channel={channel}/></AppProviders>);fireEvent.click(screen.getByRole('button',{name:'Reauthenticate'}));
  expect(await screen.findByRole('alert')).toHaveTextContent('Recovery has not been confirmed');expect(screen.queryByText('raw synthetic token stack')).not.toBeInTheDocument();expect(projectBusinessHealth(channel).semantic).toBe('err');
 });
+
+it('explains the public online-session refusal in the UI without claiming success or signing out',()=>{
+ act(()=>{useLoginSteps.setState({steps:{qq:{challengeId:'11111111-1111-4111-8111-111111111111',step:'qr',qrPngBase64:null,hint:'QQ_SESSION_STILL_ONLINE'}},progress:{}});});const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);render(<AppProviders><ChannelActions channel={{...channel,state:'login_pending'}}/></AppProviders>);expect(screen.getByText(/NapCat still reports this QQ session as online/)).toBeInTheDocument();expect(screen.getByText(/This action does not sign out for you/)).toBeInTheDocument();expect(fetcher).not.toHaveBeenCalled();expect(projectBusinessHealth(channel).semantic).toBe('err');
+});

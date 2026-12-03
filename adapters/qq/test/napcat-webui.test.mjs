@@ -54,3 +54,9 @@ test('requires injection, valid URL and safe credential', () => {
     assert.throws(() => new NapCatWebUIClient({ baseUrl, credential: 'x', fetch() {} }), /baseUrl/);
   assert.throws(() => new NapCatWebUIClient({ baseUrl: 'http://x', credential: 'x\ny', fetch() {} }), /credential/);
 });
+
+test('only the exact public online refusal and reconnecting response become safe actionable codes',async()=>{
+ await assert.rejects(create(async()=>({ok:true,json:async()=>({code:-1,message:'QQ Is Logined',data:null})})).refreshQRCode(),{code:'QQ_SESSION_STILL_ONLINE'});
+ await assert.rejects(create(async()=>reply({qrcodeurl:'',restarting:true})).refreshQRCode(),{code:'QQ_SESSION_RECONNECTING'});
+ for(const message of ['QQ Is Logined token=secret','Unauthorized','other'])await assert.rejects(create(async()=>({ok:true,json:async()=>({code:-1,message,data:null})})).refreshQRCode(),e=>e.code==='UPSTREAM_ERROR'&&!e.message.includes('secret'));
+});

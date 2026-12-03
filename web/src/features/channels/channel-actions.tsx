@@ -185,7 +185,7 @@ export function ChannelActions({ channel, reading = false }: { channel: Channel;
     {readFailed && <p role="alert">{t('channelAction.readStepFailed')}</p>}
     {login && connected && step && <section>
       <h3>{t('channelAction.step.' + step.step)}</h3>
-      {step.hint && <p role="status">{businessReasons.includes(step.hint as typeof businessReasons[number]) ? t('businessHealth.reason.' + step.hint) : step.hint}</p>}
+      {step.hint && <p role="status">{['QQ_SESSION_STILL_ONLINE','QQ_SESSION_RECONNECTING'].includes(step.hint) ? t('channelAction.loginHint.' + step.hint) : businessReasons.includes(step.hint as typeof businessReasons[number]) ? t('businessHealth.reason.' + step.hint) : step.hint}</p>}
       {step.step === 'qr' && !phase && (!step.qrPngBase64 || !/^[A-Za-z0-9+/=]+$/.test(step.qrPngBase64)) && <p role="status">{t('channelAction.qrUnavailable')}</p>}
       {step.step === 'qr' && !phase && step.qrPngBase64 && /^[A-Za-z0-9+/=]+$/.test(step.qrPngBase64) && <><img alt={t('channelAction.qr')} src={'data:image/png;base64,' + step.qrPngBase64}/><p>{t('channelAction.qrHint')}</p></>}
       {step.step !== 'qr' && <form onSubmit={submit}>

@@ -178,8 +178,7 @@
       "copyFailed": "剪贴板不可用，请手动选择并复制只读字段。",
       "expired": "生成的指令已过期，请重新生成，不要复用此信封。"
     }
-  }
-,
+  },
   "businessHealth": {
     "platformStatus": "{{name}} 连接与业务状态",
     "authentication": "发送鉴权",
@@ -952,6 +951,10 @@
       "phone": "手机号",
       "code": "验证码",
       "password": "两步验证密码"
+    },
+    "loginHint": {
+      "QQ_SESSION_STILL_ONLINE": "NapCat 仍将此 QQ 会话标记为在线，拒绝生成新的登录二维码；发送鉴权失败仍保持阻断。请在官方 QQ 客户端或手机的登录设备管理中退出这台桌面会话，然后点击“刷新二维码”。本按钮不会替你退出账号。",
+      "QQ_SESSION_RECONNECTING": "QQ 正在重新连接，NapCat 尚未生成新二维码。连接处理完成后，再手动点击一次“刷新二维码”；系统不会自动退出或重复刷新。"
     }
   },
   "settingsPage": {

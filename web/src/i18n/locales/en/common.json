@@ -178,8 +178,7 @@
       "copyFailed": "Clipboard unavailable. Select and copy the read-only fields manually.",
       "expired": "Generated command expired. Generate new text; do not reuse this envelope."
     }
-  }
-,
+  },
   "businessHealth": {
     "platformStatus": "{{name}} connection and business status",
     "authentication": "Sending authentication",
@@ -952,6 +951,10 @@
       "phone": "Phone number",
       "code": "Verification code",
       "password": "Two-step password"
+    },
+    "loginHint": {
+      "QQ_SESSION_STILL_ONLINE": "NapCat still reports this QQ session as online and refuses a new login QR. The sending authentication failure remains blocked. Sign out of this desktop session through the official QQ client (or your phone’s logged-in devices), then click Refresh QR. This action does not sign out for you.",
+      "QQ_SESSION_RECONNECTING": "QQ is reconnecting. NapCat has not issued a new QR yet. After it finishes, click Refresh QR once; no automatic refresh or logout is performed."
     }
   },
   "settingsPage": {

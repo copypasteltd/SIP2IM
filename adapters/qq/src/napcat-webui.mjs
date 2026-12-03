@@ -30,7 +30,11 @@ export class NapCatWebUIClient {
     try { body = await response.json(); } catch { throw new NapCatWebUIError('INVALID_RESPONSE'); }
     if (!body || typeof body !== 'object' || Array.isArray(body) || !Number.isInteger(body.code)) throw new NapCatWebUIError('INVALID_RESPONSE');
     // Upstream uses HTTP 200 for application errors, including Unauthorized.
-    if (body.code !== 0) throw new NapCatWebUIError('UPSTREAM_ERROR');
+    if (body.code !== 0) {
+      // Only this exact public refusal has a stable, actionable local meaning. Never expose raw messages.
+      if (path === '/api/QQLogin/RefreshQRcode' && body.message === 'QQ Is Logined') throw new NapCatWebUIError('QQ_SESSION_STILL_ONLINE');
+      throw new NapCatWebUIError('UPSTREAM_ERROR');
+    }
     if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) throw new NapCatWebUIError('INVALID_RESPONSE');
     return body.data;
   }
@@ -44,6 +48,7 @@ export class NapCatWebUIClient {
   /** Ask NapCat for a brand-new QR code (QQ codes expire after about two minutes). */
   async refreshQRCode() {
     const data = await this.#read('/api/QQLogin/RefreshQRcode');
+    if (data.restarting === true && data.qrcodeurl === '') throw new NapCatWebUIError('QQ_SESSION_RECONNECTING');
     return { qrcode: typeof data.qrcodeurl === 'string' ? data.qrcodeurl : '' };
   }
 

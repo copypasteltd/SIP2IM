@@ -64,7 +64,10 @@ export class NapCatLoginController {
       // Each login click asks NapCat for a new code; a stale one would already be expired on the phone.
       let fresh = '';
       if (typeof this.#client.refreshQRCode === 'function') {
-        try { fresh = (await this.#client.refreshQRCode()).qrcode; } catch { fresh = ''; }
+        try { fresh = (await this.#client.refreshQRCode()).qrcode; } catch (error) {
+          if (this.#valid(a) && ['QQ_SESSION_STILL_ONLINE','QQ_SESSION_RECONNECTING'].includes(error?.code)) { this.#end(a, 'error', error.code); return; }
+          fresh = '';
+        }
         if (!this.#valid(a)) return;
       }
       if (this.#requireFresh && !fresh) { this.#end(a, 'error', 'RECOVERY_UNCONFIRMED'); return; }

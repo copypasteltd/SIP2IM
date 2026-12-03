@@ -178,8 +178,7 @@
       "copyFailed": "剪貼簿不可用，請手動選取並複製唯讀欄位。",
       "expired": "產生的指令已過期，請重新產生，不要重用此信封。"
     }
-  }
-,
+  },
   "businessHealth": {
     "platformStatus": "{{name}} 連線與業務狀態",
     "authentication": "發送驗證",
@@ -952,6 +951,10 @@
       "phone": "流動電話號碼",
       "code": "驗證碼",
       "password": "兩步驗證密碼"
+    },
+    "loginHint": {
+      "QQ_SESSION_STILL_ONLINE": "NapCat 仍將此 QQ 工作階段標記為在線，拒絕產生新的登入二維碼；發送驗證失敗仍保持封鎖。請在官方 QQ 用戶端或手機的登入裝置管理中登出這台桌面工作階段，然後按「重新整理二維碼」。此按鈕不會替你登出帳號。",
+      "QQ_SESSION_RECONNECTING": "QQ 正在重新連線，NapCat 尚未產生新二維碼。連線處理完成後，再手動按一次「重新整理二維碼」；系統不會自動登出或重複重新整理。"
     }
   },
   "settingsPage": {
