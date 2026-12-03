@@ -4,6 +4,12 @@
 
 ## 简体中文
 
+### 2026-12-03 · 修复QQ重新登录无反馈并部署
+
+- 修复Core接纳包装丢失登录operationId、认证阻断覆写pending使QR被拒收、缓存在线提示清空二维码。强认证latch保持，只有同操作真实离线/新认证证据可恢复。
+- 横幅精确定位QQ区域、10秒请求反馈、只读操作状态与精确审计释放；新增0041的retired_unknown仅记录旧连接退役，不自动清unknown，不代表成功或未执行。
+- 精确展示公开NapCat在线拒绝/重连提示，官方QQ退出桌面会话后手动刷新，不自动logout/restart或取缓存二维码。已部署0.1.1-qqfix.2fff7fb，用户已配置的邮件及业务记录保留。[实测与部署](<docs/deployments/20261203-qq-relogin-2fff7fb.md>)。
+
 ### 2026-12-03 · 持续交付包含生产部署，邮件扩展上线
 
 - 用户要求后续需求同步部署与线上验证，已写入AGENTS双语长期指令；阻塞须说明原因及版本差异，不以仅本地实现冒交付。真实探测、账号操作、破坏性变更等仍单独授权。
@@ -432,6 +438,12 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### 2026-12-03 · Repair and deploy QQ relogin feedback
+
+- Preserve durable operation IDs through final admission, keep pending QR flow separate from authentication failure, and retain the QR during cached-online warnings. Correlated fresh offline/authentication proof remains required.
+- Add precise banner navigation, bounded request feedback and exact operation/audit reconciliation. Migration0041 adds retired_unknown for explicitly retired old transports, without automatically changing unknown work or claiming success/nonexecution.
+- Show fixed actionable public NapCat online/reconnecting refusals; no implicit logout, restart or cached-QR fallback. Deployed0.1.1-qqfix.2fff7fb while preserving enabled email settings and business records. [Validation and deployment](<docs/deployments/20261203-qq-relogin-2fff7fb.md>).
 
 ### 2026-12-03 · Deployment-complete delivery and online email extension
 
