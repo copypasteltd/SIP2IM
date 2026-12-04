@@ -1,0 +1,56 @@
+{
+  "version": "0.1.4",
+  "versionCode": 8,
+  "package": "io.voipgw.gateway",
+  "artifact": "SIP2IM-v0.1.4-android.apk",
+  "sha256": "78db299aafa7d9eaa9f55df7ee133722cc1f42869f045e07ae5538769c0bd656",
+  "bytes": 1889726,
+  "certificateSha256": "5bc3a78318492ee883f7175d41cff65e62082403a202413cdbffe76676c5845d",
+  "debuggable": false,
+  "verified": true,
+  "signatureV1": true,
+  "signatureV2": true,
+  "signatureV3": false,
+  "signatureV31": false,
+  "signatureV4": false,
+  "minSdk": 19,
+  "targetSdk": 34,
+  "compileSdk": 35,
+  "buildExitCode": 0,
+  "lintExitCode": 0,
+  "apksignerExitCode": 0,
+  "aaptExitCode": 0,
+  "lintCounts": {
+    "Warning": 51
+  },
+  "unitTestCounts": {
+    "tests": 177,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "checks": {
+    "signedReleaseBuild": true,
+    "lintRelease": true,
+    "signatureValid": true,
+    "singleSigner": true,
+    "sameFormalCertificate": true,
+    "aaptBadging": true,
+    "applicationId": true,
+    "notPreview": true,
+    "versionName": true,
+    "versionCode": true,
+    "nonDebuggable": true,
+    "minSdk19": true,
+    "targetSdk34": true,
+    "compileSdk35": true,
+    "signatureV1": true,
+    "signatureV2": true,
+    "releaseAndProtocolUnitTests": true,
+    "androidSourceFrozen": true
+  },
+  "limitations": [
+    "No installation, ADB operation, emulator, real device upgrade or live business probe was run.",
+    "Android source includes the code frozen by the Android owner for v0.1.4; offline lint/unit/build checks do not prove MIUI permissions or live SMS forwarding."
+  ]
+}
