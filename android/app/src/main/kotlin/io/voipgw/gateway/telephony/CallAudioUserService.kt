@@ -14,6 +14,8 @@ import android.os.Binder
 import android.os.Parcel
 import android.os.Process
 import android.os.SystemClock
+import io.voipgw.gateway.platform.ServiceSmsAccess
+import io.voipgw.gateway.platform.ServiceSmsPermission
 import java.util.ArrayDeque
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
@@ -34,16 +36,70 @@ class CallAudioUserService(private val base: Context?) : Binder() {
     constructor() : this(null)
 
     private var bridge: AudioBridge? = null
+    @Volatile private var serviceSmsRepair = ServiceSmsPermission.Repair.UNOBSERVED
+
+    private inline fun <T> shellIdentity(read: () -> T): T {
+        val identity = Binder.clearCallingIdentity()
+        return try { read() } finally { Binder.restoreCallingIdentity(identity) }
+    }
+
+    private fun exactTarget(pkg: String, uid: Int, caller: Int): Boolean = shellIdentity {
+        if (pkg != (base?.packageName ?: "io.voipgw.gateway") || uid != caller || uid < 10_000) return@shellIdentity false
+        ServiceSmsAccess.matchesPackage(uid, pkg)
+    }
+
+    private fun effectiveServiceSms(pkg: String, uid: Int): ServiceSmsPermission.State = shellIdentity {
+        val op = ServiceSmsAccess.verifiedMiuiOp() ?: return@shellIdentity ServiceSmsPermission.State.UNOBSERVED
+        val local = base?.let { ServiceSmsAccess.effective(it, op, uid, pkg) } ?: ServiceSmsPermission.State.UNOBSERVED
+        if (local == ServiceSmsPermission.State.UNOBSERVED) ServiceSmsAccess.effectiveFromBinder(op, uid, pkg) else local
+    }
+
+    private fun readServiceSms(pkg: String, uid: Int, caller: Int): ServiceSmsPermission.Readback {
+        if (!exactTarget(pkg, uid, caller)) return ServiceSmsPermission.Readback()
+        // Fresh effective read, never the last setup ACK or an old successful SMS.
+        return ServiceSmsPermission.Readback(effectiveServiceSms(pkg, uid), serviceSmsRepair)
+    }
+
+    private fun repairServiceSms(pkg: String, uid: Int) {
+        // Optional SMS observation does not change the call / outbound setup result.
+        serviceSmsRepair = try { shellIdentity {
+            val op = ServiceSmsAccess.verifiedMiuiOp()
+            ServiceSmsPermission.repair(op,
+                readEffective = { effectiveServiceSms(pkg, uid) },
+                readPackage = { ServiceSmsPermission.shellMode(output("appops", "get", pkg, "10018")) },
+                readUid = { ServiceSmsPermission.shellMode(output("appops", "get", "--uid", pkg, "10018"), uidScope = true) },
+                allowPackage = { run("appops", "set", pkg, "10018", "allow") },
+                allowUid = { run("appops", "set", "--uid", pkg, "10018", "allow") },
+            ).repair
+        } } catch (_: RuntimeException) { ServiceSmsPermission.Repair.UNOBSERVED }
+          catch (_: LinkageError) { ServiceSmsPermission.Repair.UNOBSERVED }
+    }
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         when (code) {
             SETUP -> {
                 data.enforceInterface(DESCRIPTOR)
+                val caller = Binder.getCallingUid()
                 val pkg = data.readString().orEmpty()
                 watch(data.readInt())
+                val uid = data.readInt()
                 val ok = setup(pkg)
-                keepSetUp(pkg)
+                // Service SMS is optional and cannot change the legacy call/outbound setup result.
+                val repairTarget = ServiceSmsPermission.repairTarget(pkg, uid, caller, exactTarget(pkg, uid, caller))
+                if (repairTarget != null) repairServiceSms(repairTarget.pkg, repairTarget.uid)
+                keepSetUp(pkg, repairTarget)
                 reply?.writeNoException(); reply?.writeInt(if (ok) 1 else 0)
+                return true
+            }
+            READ_SERVICE_SMS -> {
+                data.enforceInterface(DESCRIPTOR)
+                val caller = Binder.getCallingUid()
+                val pkg = data.readString().orEmpty()
+                val uid = data.readInt()
+                val state = readServiceSms(pkg, uid, caller)
+                reply?.writeNoException()
+                reply?.writeInt(state.state.ordinal)
+                reply?.writeInt(state.repair.ordinal)
                 return true
             }
             START -> {
@@ -85,13 +141,15 @@ class CallAudioUserService(private val base: Context?) : Binder() {
     @Volatile private var repairing = false
 
     /** Check every five minutes while the app runs; repair only what is actually missing. */
-    private fun keepSetUp(pkg: String) {
+    private fun keepSetUp(pkg: String, repairTarget: ServiceSmsPermission.RepairTarget?) {
         if (repairing) return
         repairing = true
         Thread({
             while (true) {
                 try { Thread.sleep(5 * 60_000L) } catch (_: InterruptedException) { return@Thread }
                 setup(pkg)
+                // Capture only the initially verified Binder caller, never re-authorize a rejected request.
+                repairTarget?.takeIf { exactTarget(it.pkg, it.uid, it.uid) }?.let { repairServiceSms(it.pkg, it.uid) }
             }
         }, "keep-setup").apply { isDaemon = true; start() }
     }
@@ -194,6 +252,7 @@ class CallAudioUserService(private val base: Context?) : Binder() {
 
     companion object {
         const val DESCRIPTOR = "io.voipgw.gateway.ICallAudio"
+        const val READ_SERVICE_SMS = 5
         const val SEND_SMS = 4
         const val SMS_NOT_SUBMITTED = 0
         const val SMS_SUBMITTED = 1

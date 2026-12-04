@@ -235,4 +235,15 @@
     <string name="tile_call_permission">通話權限</string>
     <string name="call_ongoing">通話中</string>
     <string name="call_pending">連線中</string>
+    <string name="check_sms_service">服務短訊與驗證碼</string>
+    <string name="permission_sms_receive_allowed">普通短訊接收權限和 AppOps 目前允許；不代表已收到或轉發，也不代表服務短訊已獲准。</string>
+    <string name="permission_sms_receive_blocked">普通短訊接收被權限或 AppOps 阻止。請檢查授權；服務短訊另行顯示。</string>
+    <string name="permission_sms_receive_unobserved">未能確認普通短訊的有效接收權限，不顯示為可用。</string>
+    <string name="permission_sms_service_allowed">目前已確認此應用程式的 MIUI 服務短訊權限允許；不代表驗證碼已收到、轉發或送達。</string>
+    <string name="permission_sms_service_blocked">此應用程式的 MIUI 服務短訊權限被阻止，106 等服務短訊可能無法交給應用程式。檢查 Shizuku 授權或系統服務短訊權限。</string>
+    <string name="permission_sms_service_unobserved">未能確認此 ROM 上此應用程式的服務短訊權限（包括不支援、映射或讀取失敗）；普通短訊成功不能證明此項可用。</string>
+    <string name="permission_sms_service_repair_not_needed">自動修復：上次檢查已允許，未作修改。</string>
+    <string name="permission_sms_service_repaired">自動修復：上次已修復，並有效讀回為允許；以上為本次權限讀回。</string>
+    <string name="permission_sms_service_repair_blocked">自動修復：上次處理後仍被阻止；沒有匯入或重發舊短訊。</string>
+    <string name="permission_sms_service_repair_unobserved">自動修復：尚未確認修復成功。閘道已有 Shizuku 設定流程只在明確阻止且映射已驗證時修改本應用程式權限。</string>
 </resources>

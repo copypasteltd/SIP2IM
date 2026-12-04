@@ -1,6 +1,7 @@
 package io.voipgw.gateway.platform
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -31,11 +32,33 @@ internal object CapabilityProber {
                 !declared -> Observation("unsupported", now, "SMS_FEATURE_UNAVAILABLE")
                 context.checkCallingOrSelfPermission(permission) != PackageManager.PERMISSION_GRANTED -> Observation("fail", now, "SMS_PERMISSION_MISSING")
                 !hasSmsManager(context) -> Observation("fail", now, "SMS_SERVICE_UNAVAILABLE")
+                name == "smsReceive" -> receive(context, now)
                 else -> Observation("ok", now, null)
             }
         } catch (_: RuntimeException) {
             Observation("fail", now, "SMS_OBSERVATION_UNAVAILABLE")
         }
+    }
+
+    /** Runtime RECEIVE_SMS does not establish either effective ordinary or OEM service-SMS access. */
+    fun ordinaryReceive(context: Context, now: Long): Observation {
+        if (context.checkCallingOrSelfPermission(Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED)
+            return Observation("fail", now, "SMS_PERMISSION_MISSING")
+        val mode = try {
+            if (Build.VERSION.SDK_INT < 23) return Observation("untested", now, "SMS_RECEIVE_PERMISSION_UNOBSERVED")
+            val manager = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
+            manager?.checkOpNoThrow(AppOpsManager.OPSTR_RECEIVE_SMS, android.os.Process.myUid(), context.packageName)
+        } catch (_: RuntimeException) { null } catch (_: LinkageError) { null }
+        return when (ServiceSmsPermission.state(mode)) {
+            ServiceSmsPermission.State.ALLOWED -> Observation("ok", now, null)
+            ServiceSmsPermission.State.BLOCKED -> Observation("fail", now, "SMS_RECEIVE_PERMISSION_BLOCKED")
+            ServiceSmsPermission.State.UNOBSERVED -> Observation("untested", now, "SMS_RECEIVE_PERMISSION_UNOBSERVED")
+        }
+    }
+
+    private fun receive(context: Context, now: Long): Observation {
+        val ordinary = ordinaryReceive(context, now)
+        return if (ordinary.result != "ok") ordinary else ServiceSmsPermission.observation(ServiceSmsAccess.read(context), now)
     }
 
     @Suppress("DEPRECATION")

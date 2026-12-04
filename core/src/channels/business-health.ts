@@ -21,7 +21,7 @@ export const persistedBusinessHealth = z.object({
   recovery: z.object({operationId:z.string().uuid(),scope:businessScope,authRevision:safeInt,startedAt:time,expiresAt:time,sawLoggedOut:z.boolean()}).strict().nullable(),
 }).strict().refine(value => !value.authLatched || value.authentication === 'reauth_required');
 export type PersistedBusinessHealth = z.infer<typeof persistedBusinessHealth>;
-export type BusinessHealthSnapshot = Readonly<PersistedBusinessHealth & { fenced: boolean }>;
+export type BusinessHealthSnapshot = Readonly<PersistedBusinessHealth & { fenced: boolean; busy: boolean }>;
 export type BusinessHealthFence = { generation: number; isCurrent(): boolean };
 export interface BusinessHealthStoreOptions { ownsDatabase(): boolean; now?: () => number; evidenceTtlMs?: number; recoveryTtlMs?: number }
 const STALE = new Error('Stale business-health scope');
@@ -75,14 +75,19 @@ export class BusinessHealthStore {
     const stored = this.states.get(platform);
     const failure=this.failures.get(platform);
     const state=stored && failure && stored.accountId===failure.scope.accountId ? {...stored,authentication:'reauth_required' as const,authLatched:true,evidence:failure.evidence} : stored;
-    return state ? freeze({...copy(state),fenced:!this.ready || !this.options.ownsDatabase() || this.fenced.has(platform) || (this.busy.get(platform) ?? 0) > 0}) : null;
+    return state ? freeze({...copy(state),fenced:!this.ready || !this.options.ownsDatabase() || this.fenced.has(platform),busy:(this.busy.get(platform) ?? 0) > 0}) : null;
   }
-  /** Called synchronously immediately before handoff, also for legacy adapters. */
-  admit(platform: AdapterPlatform, scope: BusinessScope | null, accountId: string): void {
+  /** Capture may tolerate a pending write, never a hard fence or known negative. */
+  assertCurrent(platform: AdapterPlatform, scope: BusinessScope | null, accountId: string): void {
     const value = this.current(platform);
     if (!value || value.fenced || value.authLatched || value.accountId !== accountId || value.evidence.reason==='API_CREDENTIALS' || (scope !== null && (!sameBusinessScope(value.scope,scope) || value.evidence.expiresAt === null || this.now() > value.evidence.expiresAt || value.evidence.receivedAt === null || this.now() < value.evidence.receivedAt))) {
       throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
     }
+  }
+  /** Final synchronous gate: pending persistence still prohibits the actual handoff. */
+  admit(platform: AdapterPlatform, scope: BusinessScope | null, accountId: string): void {
+    this.assertCurrent(platform,scope,accountId);
+    if (this.current(platform)?.busy) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
   }
   async observe(platform: AdapterPlatform, report: {state:string;selfId:string|null;businessHealth?:BusinessHealthObservation}, fence: BusinessHealthFence): Promise<boolean> {
     const parsed = report.businessHealth === undefined ? undefined : businessHealthObservation.parse(report.businessHealth);

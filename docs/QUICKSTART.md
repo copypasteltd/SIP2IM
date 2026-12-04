@@ -6,9 +6,9 @@
 
 ### 先让服务跑起来
 
-面向首次下载 [v0.1.3 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.3) 的用户：先准备 PostgreSQL 15+ 的专用角色和专用空库，再下载适合本机的 Linux x86_64 baseline 成品或 Windows ZIP。成品包含 Core、Web 和全部迁移；不需要另装 Bun / Node.js，也不包含 PostgreSQL。原生建库和完整初始化步骤见[安装指南](INSTALL.md#简体中文)。
+面向首次下载 [v0.1.4 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.4) 的用户：先准备 PostgreSQL 15+ 的专用角色和专用空库，再下载适合本机的 Linux x86_64 baseline 成品或 Windows ZIP。成品包含 Core、Web 和全部迁移；不需要另装 Bun / Node.js，也不包含 PostgreSQL。原生建库和完整初始化步骤见[安装指南](INSTALL.md#简体中文)。
 
-> **v0.1.3：** QQ 确认认证失效后，系统自动退出失效旧登录态并通过公开 NapCat worker 重建新二维码，无需手动退出或解绑；配对、账号、session 和业务数据保留，用户只需扫码确认。每个确认失败自动重建一次，API ACK 不算登录成功。 实际 Node 22：Core 1697 pass / 8 条件 skip、Web 428 全过、QQ 134、Protocol 43；Linux / Windows 最终原生检查各 61 项及 PostgreSQL 42 迁移新装 / 升级各通过。正式 APK 0.1.3 / code7 构建、Lint 与原证书签名通过，业务 UI 不变。 [验收](<RELEASE-0.1.3.md>) · [发行说明](<RELEASE-NOTES-0.1.3.md>)。
+> **v0.1.4：** v0.1.4 修复 MIUI 服务短信权限漏检与 QQ 新短信首次转发的健康探测竞态；不补发旧验证码。实际 Node 22.23.5：Core 1718 通过 / 8 条件跳过，Web 428、Protocol 43、QQ + 演示 148 通过；最终 Linux / Windows 各 61 原生检查、同 Linux 38 合成业务检查、PostgreSQL 42 迁移新装 / 升级通过。正式 Android 0.1.4 / code8 共 177 测试通过，Lint 0 errors / 51 warnings，原证书签名及版本核验通过。 生产邮件 revision4、配对及业务记录保持；当前手机旧 debug code3 未更新，新自然服务短信端到端仍待观察。 [验收](<RELEASE-0.1.4.md>) · [发行说明](<RELEASE-NOTES-0.1.4.md>)。
 
 在解压后包含程序的目录中运行：
 
@@ -40,7 +40,7 @@ Windows PowerShell：
 
 **手机上的 `127.0.0.1` 指手机自己。** 初装默认 loopback，先按[安装指南的手机网络步骤](INSTALL.md#简体中文)停止 Core、备份配置并设置：监听地址 `0.0.0.0`，公开主机为手机可达的服务器 IP / 域名，端口示例 `47860`。安装后可按上述流程编辑 `data/config.toml`，重启仍保持安装入口关闭。用原绝对数据目录重启，在手机浏览器打开例如 `http://192.168.1.20:47860/login`，先确认网络可达，再签发绑定码。当前使用明文 HTTP / WebSocket，请使用可信局域网或 VPN，保留 WebSocket 通路。
 
-正式SIP2IM-v0.1.3-android.apk已重新构建，0.1.3/code7，Lint和同证书签名核验通过；本轮不执行手机原位升级。下载后核对SHA256SUMS/release-apk.json，签名不兼容时停止，不卸载或清数据。
+正式SIP2IM-v0.1.4-android.apk已重新构建，0.1.4/code8，Lint和同证书签名核验通过；本轮不执行手机原位升级。下载后核对SHA256SUMS/release-apk.json，签名不兼容时停止，不卸载或清数据。
 
 ### 3. 绑定一台 Android 网关
 
@@ -73,7 +73,7 @@ Windows PowerShell：
 
 Shizuku 需在手机上单独安装并按 [Shizuku 官方指南](https://shizuku.rikka.app/guide/setup/)启动，随后回到 App 的「检查」请求授权。它是本机可选权限，**不是基本短信收发的前提**；「已授权」也不能证明通话控制或双向音频可用。设备重启后按实际状态手动恢复 Shizuku 与网关，不假设它会自动恢复。
 
-历史 v0.1.0 / code 4 UI 参考（非本版 code 7 新 QA）：[App 状态](media/app/light-status-zh.png) · [权限与后台检查](media/app/light-checks-zh.png) · [检查明细](media/app/light-checks-detail-zh.png) · [App 设置](media/app/light-settings-zh.png)。截图中出现的服务器、权限或能力仅用于展示界面，不是新设备的默认配置。
+历史 v0.1.0 / code 4 UI 参考（非本版 code8 新 QA）：[App 状态](media/app/light-status-zh.png) · [权限与后台检查](media/app/light-checks-zh.png) · [检查明细](media/app/light-checks-detail-zh.png) · [App 设置](media/app/light-settings-zh.png)。截图中出现的服务器、权限或能力仅用于展示界面，不是新设备的默认配置。
 
 ### 5. 从短信开始使用
 
@@ -101,7 +101,7 @@ QQ / Telegram 后端、Python、ntgcalls、QQ、NapCat、Koishi 等独立平台�
 
 ### 邮件与 QQ 重登
 
-邮件位于独立 `/email`，新配置四开关默认关闭；当前 0.1.3 / schema42 保留用户已启用的邮件配置（含 revision3）。HMAC 生成只返回文本，SMTP 250 不证明送达。QQ 确认认证失效后，系统自动退出失效旧登录态并通过公开 NapCat worker 重建新二维码，无需手动退出或解绑；配对、账号、session 和业务数据保留，用户只需扫码确认。每个确认失败自动重建一次，API ACK 不算登录成功。 详见[邮件说明](<EMAIL.md>)与[本版验收](<RELEASE-0.1.3.md>)，不执行真实消息 / SMS / 电话探测。
+邮件位于独立 `/email`，新配置四开关默认关闭；当前 0.1.4 / schema42 保留用户已启用的邮件配置（含 revision3）。HMAC 生成只返回文本，SMTP 250 不证明送达。QQ 确认认证失效后，系统自动退出失效旧登录态并通过公开 NapCat worker 重建新二维码，无需手动退出或解绑；配对、账号、session 和业务数据保留，用户只需扫码确认。每个确认失败自动重建一次，API ACK 不算登录成功。 详见[邮件说明](<EMAIL.md>)与[本版验收](<RELEASE-0.1.4.md>)，不执行真实消息 / SMS / 电话探测。
 
 ### 7. 看懂健康状态再恢复
 
@@ -121,9 +121,9 @@ QQ w21 / kernel -10003 表示该次认证拒绝：新外发被阻断，重启、
 
 ### Start the service
 
-For your first [v0.1.3 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.3) download, prepare a PostgreSQL 15+ dedicated role and empty database, then choose the Linux x86_64 baseline binary or Windows ZIP. The executable includes Core, Web and all migrations; it needs no separately installed Bun / Node.js and does not include PostgreSQL. Follow the [installation guide](INSTALL.md#english) for native database creation and complete setup.
+For your first [v0.1.4 Release](https://github.com/copypasteltd/SIP2IM/releases/tag/v0.1.4) download, prepare a PostgreSQL 15+ dedicated role and empty database, then choose the Linux x86_64 baseline binary or Windows ZIP. The executable includes Core, Web and all migrations; it needs no separately installed Bun / Node.js and does not include PostgreSQL. Follow the [installation guide](INSTALL.md#english) for native database creation and complete setup.
 
-> **v0.1.3:** After confirmed QQ authentication failure, SIP2IM automatically retires the invalid session and rebuilds the public NapCat worker to display a fresh QR. No manual logout or unpairing is required; pairing, account, session and business data remain. The user only scans and confirms. Each confirmed failure gets one automatic rebuild; API ACK is not login. Actual Node 22: Core 1697 pass / 8 conditional skips, Web 428, QQ 134 and Protocol 43; final Linux / Windows native checks each passed 61, and PostgreSQL 42-migration fresh install / upgrade each passed. Official Android 0.1.3 / code7 passed build / Lint / unchanged-certificate signing; business UI is unchanged. [Acceptance](<RELEASE-0.1.3.md>) · [Notes](<RELEASE-NOTES-0.1.3.md>).
+> **v0.1.4:** v0.1.4 fixes missing MIUI service-SMS prerequisite checks and QQ health-observation races during first forwarding of new SMS; old OTPs are never resent. Actual Node 22.23.5: Core 1718 passed / 8 conditional skips; Web 428, Protocol 43 and QQ + demo 148 passed. Final Linux / Windows binaries passed 61 native checks each; the same Linux binary passed 38 synthetic business checks, and PostgreSQL 42-migration fresh install / upgrade passed. Official Android 0.1.4 / code8 passed 177 tests, Lint (0 errors / 51 warnings), original-certificate signing and version verification. Production mail revision4, pairing and business records remain; the phone still runs old debug code3, and future natural service-SMS end-to-end delivery remains unverified.
 
 From the extracted program directory:
 
@@ -153,7 +153,7 @@ The [Devices screenshot](media/admin/light-devices.png) uses synthetic demonstra
 
 **On a phone, `127.0.0.1` refers to that phone.** Setup defaults to loopback. Follow the [installation guide’s device-network steps](INSTALL.md#english): stop Core, back up configuration and select bind host `0.0.0.0`, a server IP / DNS name reachable by the phone, and the service port, for example `47860`. After setup, editing `data/config.toml` while Core is stopped is supported; setup remains closed after restart. Restart using the original absolute data directory. Open an address such as `http://192.168.1.20:47860/login` in the phone browser before issuing a binding code. HTTP / WebSocket is currently cleartext; use a trusted LAN or VPN and preserve WebSocket connectivity.
 
-The rebuilt SIP2IM-v0.1.3-android.apk is0.1.3/code7 with verified Lint and unchanged release signing identity. No phone upgrade was tested this round. Verify SHA256SUMS/release-apk.json; never uninstall or clear data to force a signature mismatch.
+The rebuilt SIP2IM-v0.1.4-android.apk is0.1.4/code8 with verified Lint and unchanged release signing identity. No phone upgrade was tested this round. Verify SHA256SUMS/release-apk.json; never uninstall or clear data to force a signature mismatch.
 
 ### 3. Bind an Android gateway
 
@@ -214,7 +214,7 @@ The server binary does not bundle QQ / Telegram backends, Python, ntgcalls, QQ, 
 
 ### Mail and QQ re-login
 
-Mail has an independent `/email` page; fresh configuration defaults off. Current 0.1.3 / schema42 preserves enabled mail configuration, including revision3. HMAC generation returns text and SMTP 250 is not delivery. After confirmed QQ authentication failure, SIP2IM automatically retires the invalid session and rebuilds the public NapCat worker to display a fresh QR. No manual logout or unpairing is required; pairing, account, session and business data remain. The user only scans and confirms. Each confirmed failure gets one automatic rebuild; API ACK is not login. See [mail operations](<EMAIL.md>) and [acceptance](<RELEASE-0.1.3.md>); no real message / SMS / call probe was run.
+Mail has an independent `/email` page; fresh configuration defaults off. Current 0.1.4 / schema42 preserves enabled mail configuration, including revision3. HMAC generation returns text and SMTP 250 is not delivery. After confirmed QQ authentication failure, SIP2IM automatically retires the invalid session and rebuilds the public NapCat worker to display a fresh QR. No manual logout or unpairing is required; pairing, account, session and business data remain. The user only scans and confirms. Each confirmed failure gets one automatic rebuild; API ACK is not login. See [mail operations](<EMAIL.md>) and [acceptance](<RELEASE-0.1.4.md>); no real message / SMS / call probe was run.
 
 ### 7. Read health before recovery
 

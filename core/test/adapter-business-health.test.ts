@@ -40,11 +40,42 @@ describe('negotiated adapter business health',()=>{
     const fail=await session({onEvent:async(_p,message)=>{if(message.type==='capabilities')throw Error('commit failed');}});
     expect(fail.writes.map(read).some(m=>(m.payload as {businessHealthV1?:number}).businessHealthV1===1)).toBe(false);expect(fail.socket.destroy).toHaveBeenCalled();fail.manager.close();
   });
-  it('awaits admission and rechecks latch, identity, and socket at actual write',async()=>{
+  it('keeps the same identity across an ordinary online probe during asynchronous admission',async()=>{
     const f=await session();const capture=f.manager.captureQqText()!;let resume!:()=>void;const wait=new Promise<void>(r=>resume=r);
     const sent=capture.send('9','fixture',()=>wait);expect(f.writes).toHaveLength(3);
-    f.connection.data(frame('account.state',{state:'logged_in',selfId:'42',alias:null,detail:null,businessHealth:observation(f.s,2)},4));await tick();resume();
-    await expect(sent).rejects.toBeInstanceOf(AdapterAdmissionRejected);expect(f.writes.map(read).filter(m=>m.type==='message.send')).toHaveLength(0);f.manager.close();
+    f.connection.data(frame('account.state',{state:'logged_in',selfId:'42',alias:null,detail:null,businessHealth:observation(f.s,2)},4));await tick();resume();await tick();
+    const commands=f.writes.map(read).filter(m=>m.type==='message.send');expect(commands).toHaveLength(1);
+    f.connection.data(frame('ack',{refId:commands[0]!.id,ok:true,error:null},5));await sent;expect(capture.isCurrent()).toBe(true);f.manager.close();
+  });
+  it.each(['pair','policy'] as const)('does not wait after admission without revalidation when %s authority changes',async()=>{
+    let release!:()=>void;const held=new Promise<void>(resolve=>release=resolve);let holding=false,authorized=true;
+    const f=await session({onEvent:async()=>{if(holding)await held;}}),capture=f.manager.captureQqText()!;
+    try {
+      holding=true;
+      const sent=capture.send('9','synthetic reply',async()=>{
+        expect(authorized).toBe(true);
+        // Original policy/pair check is finished; report persistence is still pending.
+        f.connection.data(frame('account.state',{state:'logged_in',selfId:'42',alias:null,detail:null,businessHealth:observation(f.s,2)},4));
+        authorized=false;
+      });
+      await expect(sent).rejects.toBeInstanceOf(AdapterAdmissionRejected);
+      expect(f.writes.map(read).filter(m=>m.type==='message.send')).toHaveLength(0);
+      release();await tick();expect(capture.isCurrent()).toBe(true);
+      expect(f.writes.map(read).filter(m=>m.type==='message.send')).toHaveLength(0);
+    } finally {release();await tick();f.manager.close();}
+  });
+  it.each(['w21','account','epoch','offline','capability','disconnect','shutdown'] as const)('still invalidates pinned identity immediately on %s',async kind=>{
+    let releaseReport!:()=>void;const blocked=new Promise<void>(r=>releaseReport=r);let hold=false;
+    const f=await session({onEvent:async()=>{if(hold)await blocked;}});const capture=f.manager.captureQqText()!;
+    let resume!:()=>void;const waiting=new Promise<void>(r=>resume=r);const sent=capture.send('9','fixture',()=>waiting);
+    const rejection=expect(sent).rejects.toBeInstanceOf(AdapterAdmissionRejected);hold=true;
+    if(kind==='disconnect')f.connection.close();
+    else if(kind==='shutdown')f.manager.stopAdmission();
+    else if(kind==='capability')f.connection.data(frame('capabilities',{...caps(),sendMessage:false},4));
+    else { const s=kind==='account'?{...f.s,accountId:'99'}:kind==='epoch'?{...f.s,authEpoch:randomUUID()}:f.s;
+      f.connection.data(frame('account.state',{state:kind==='offline'?'offline':'logged_in',selfId:s.accountId,alias:null,detail:null,businessHealth:observation(s,2,kind==='w21'?{source:'kernel_response',authentication:'reauth_required',reason:'QQ_AUTH_REQUIRED',kernelResult:-10003}:{})},4)); }
+    expect(capture.isIdentityCurrent?.()).toBe(false);resume();await rejection;releaseReport();await tick();
+    expect(f.writes.map(read).filter(m=>m.type==='message.send')).toHaveLength(0);f.manager.close();
   });
   it('matches pending ref+operation+scope and locks immediately on w21; online cannot undo it',async()=>{
     const results=vi.fn(async()=>{}),f=await session({onBusinessResult:results});const sent=f.manager.sendText('qq','9','fixture');await tick();const command=read(f.writes.at(-1)!);

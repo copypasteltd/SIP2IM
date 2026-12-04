@@ -235,4 +235,15 @@
     <string name="tile_call_permission">Call access</string>
     <string name="call_ongoing">In progress</string>
     <string name="call_pending">Connecting</string>
+    <string name="check_sms_service">Service SMS and verification codes</string>
+    <string name="permission_sms_receive_allowed">Ordinary SMS reception is currently allowed by the runtime permission and AppOps. This does not prove receipt, forwarding or service-SMS access.</string>
+    <string name="permission_sms_receive_blocked">Ordinary SMS reception is blocked by a permission or AppOps. Check access; service SMS is shown separately.</string>
+    <string name="permission_sms_receive_unobserved">Effective ordinary-SMS permission could not be confirmed. It is not marked available.</string>
+    <string name="permission_sms_service_allowed">The current MIUI service-SMS permission for this app is allowed. Receipt, forwarding and delivery of verification codes remain unconfirmed.</string>
+    <string name="permission_sms_service_blocked">MIUI blocks service SMS for this app. Messages from services such as 106 may not reach it. Check Shizuku access or the system service-SMS permission.</string>
+    <string name="permission_sms_service_unobserved">Service-SMS permission for this app on this ROM could not be confirmed, including unsupported mappings or read failures. An ordinary SMS does not establish access.</string>
+    <string name="permission_sms_service_repair_not_needed">Automatic repair: access was allowed at the last check; nothing was changed.</string>
+    <string name="permission_sms_service_repaired">Automatic repair: the last repair was verified by effective readback. The permission above is read again now.</string>
+    <string name="permission_sms_service_repair_blocked">Automatic repair: access remained blocked after the last pass. No old SMS was imported or resent.</string>
+    <string name="permission_sms_service_repair_unobserved">Automatic repair: success has not been confirmed. The existing Shizuku gateway setup changes only this app, only for a verified mapping and an observed block.</string>
 </resources>

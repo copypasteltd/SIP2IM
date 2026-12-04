@@ -5,7 +5,7 @@ tasks.test { useJUnit() }
 
 tasks.processTestResources {
     from(rootProject.layout.projectDirectory.dir("../packages/protocol/fixtures")) {
-        include("device/call-reject-generation.tsv", "media-v1.tsv")
+        include("device/call-reject-generation.tsv", "device/command-ingress.tsv", "media-v1.tsv")
         into("voipgw-fixtures")
     }
 }

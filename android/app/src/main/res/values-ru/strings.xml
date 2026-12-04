@@ -253,4 +253,15 @@
     <string name="tile_call_permission">Звонки</string>
     <string name="call_ongoing">Идёт разговор</string>
     <string name="call_pending">Подключение</string>
+    <string name="check_sms_service">Служебные SMS и коды проверки</string>
+    <string name="permission_sms_receive_allowed">Разрешение и AppOps сейчас допускают приём обычных SMS. Это не подтверждает получение, пересылку или доступ к служебным SMS.</string>
+    <string name="permission_sms_receive_blocked">Приём обычных SMS заблокирован разрешением или AppOps. Проверьте доступ; служебные SMS показаны отдельно.</string>
+    <string name="permission_sms_receive_unobserved">Действующее разрешение на приём обычных SMS не подтверждено. Доступ не отмечен как готовый.</string>
+    <string name="permission_sms_service_allowed">MIUI сейчас разрешает служебные SMS этому приложению. Получение, пересылка и доставка кодов проверки не подтверждены.</string>
+    <string name="permission_sms_service_blocked">MIUI блокирует служебные SMS для этого приложения. Сообщения от служб, например 106, могут не поступать. Проверьте доступ Shizuku или системное разрешение служебных SMS.</string>
+    <string name="permission_sms_service_unobserved">Разрешение служебных SMS для этого приложения на этой ROM не подтверждено, в том числе при неизвестной схеме или ошибке чтения. Обычная SMS не подтверждает этот доступ.</string>
+    <string name="permission_sms_service_repair_not_needed">Автоисправление: при последней проверке доступ был разрешён; изменений не было.</string>
+    <string name="permission_sms_service_repaired">Автоисправление: результат последнего исправления подтверждён действующей проверкой. Выше показано новое чтение разрешения.</string>
+    <string name="permission_sms_service_repair_blocked">Автоисправление: после последней попытки доступ остался заблокирован. Старые SMS не импортировались и не отправлялись повторно.</string>
+    <string name="permission_sms_service_repair_unobserved">Автоисправление: успех не подтверждён. Настройка шлюза через Shizuku меняет только доступ этого приложения при подтверждённой схеме и явной блокировке.</string>
 </resources>

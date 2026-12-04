@@ -23,6 +23,9 @@ import android.widget.Toast
 import io.voipgw.gateway.R
 import io.voipgw.gateway.core.GatewayForegroundNotification
 import io.voipgw.gateway.platform.ProcessExitHistory
+import io.voipgw.gateway.platform.CapabilityProber
+import io.voipgw.gateway.platform.ServiceSmsAccess
+import io.voipgw.gateway.platform.ServiceSmsPermission
 import io.voipgw.gateway.platform.ProcessExitHistory.Result
 import io.voipgw.gateway.platform.ShizukuPermission
 import io.voipgw.gateway.platform.ShizukuPermission.State as ShizukuState
@@ -50,6 +53,8 @@ internal class GatewayPermissionPanel(private val activity: Activity, private va
     }
 
     private val receive = check(Glyph.CHAT_IN, R.string.check_sms_receive)
+    private val serviceSms = check(Glyph.CHAT_IN, R.string.check_sms_service)
+    private var serviceSmsGeneration = 0
     private val send = check(Glyph.SEND, R.string.check_sms_send)
     private val simState = check(Glyph.SIM, R.string.check_sim_state)
     private val simNumber = check(Glyph.SIGNAL, R.string.check_sim_number, counted = false)
@@ -61,7 +66,7 @@ internal class GatewayPermissionPanel(private val activity: Activity, private va
     private val miuiApplies = SmsSender.miuiConsentExpected() || listOf("ro.miui.ui.version.name", "ro.mi.os.version.name").any { key ->
         (try { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, key) as? String } catch (_: Throwable) { null }).orEmpty().isNotEmpty()
     }
-    private val checks = listOfNotNull(receive, send, simState, simNumber, notifications, shizuku, battery, background, if (miuiApplies) miui else null)
+    private val checks = listOfNotNull(receive, serviceSms, send, simState, simNumber, notifications, shizuku, battery, background, if (miuiApplies) miui else null)
 
     private val exitStatus = ui.statusRow()
     private val exitRead = action(R.string.gateway_exit_read, secondary = true, click = ::readExitHistory)
@@ -107,6 +112,7 @@ internal class GatewayPermissionPanel(private val activity: Activity, private va
     val view: LinearLayout = ui.list().apply {
         for (c in checks) ui.addRow(this, c.row)
         receive.row.detail.addView(smsRequests[0]); send.row.detail.addView(smsRequests[1]); simState.row.detail.addView(smsRequests[2])
+        serviceSms.row.detail.addView(settingsAction())
         simNumber.row.detail.addView(simNumberRequest)
         notifications.row.detail.addView(notificationRequest)
         shizuku.row.detail.addView(ui.caption(R.string.permission_shizuku_info))
@@ -185,6 +191,7 @@ internal class GatewayPermissionPanel(private val activity: Activity, private va
     }
 
     fun stopShizukuObservation() {
+        serviceSmsGeneration++
         stopShizuku?.invoke()
         stopShizuku = null
         shizukuRequest.isEnabled = false
@@ -223,6 +230,11 @@ internal class GatewayPermissionPanel(private val activity: Activity, private va
             val granted = hasPermission(permission)
             set(check, if (granted) Semantic.OK else Semantic.WARN, if (granted) R.string.chip_granted else R.string.chip_not_granted, smsDetail)
         }
+        val ordinary = CapabilityProber.ordinaryReceive(activity, System.currentTimeMillis())
+        set(receive, when (ordinary.result) { "ok" -> Semantic.OK; "fail" -> Semantic.WARN; else -> Semantic.UNKNOWN },
+            when (ordinary.result) { "ok" -> R.string.chip_allowed; "fail" -> R.string.chip_blocked; else -> R.string.chip_unknown },
+            activity.getString(when (ordinary.result) { "ok" -> R.string.permission_sms_receive_allowed; "fail" -> R.string.permission_sms_receive_blocked; else -> R.string.permission_sms_receive_unobserved }))
+        refreshServiceSms()
         smsRequests.forEach { it.visibility = if (Build.VERSION.SDK_INT >= 23 && missing.isNotEmpty()) View.VISIBLE else View.GONE }
 
         val allowed = notificationsAllowed()
@@ -255,6 +267,44 @@ internal class GatewayPermissionPanel(private val activity: Activity, private va
             set(miui, if (on) Semantic.WARN else Semantic.OK, if (on) R.string.chip_miui_on else R.string.chip_miui_off, activity.getString(R.string.miui_detail))
             miuiOpen.visibility = if (on) View.VISIBLE else View.GONE
         }
+        publishSummary()
+    }
+
+    private fun refreshServiceSms() {
+        val generation = ++serviceSmsGeneration
+        showServiceSms(ServiceSmsPermission.Readback())
+        val panel = WeakReference(this)
+        val app = activity.applicationContext
+        val handler = Handler(Looper.getMainLooper())
+        try { Thread {
+            val readback = ServiceSmsAccess.read(app)
+            handler.post {
+                panel.get()?.takeIf { it.serviceSmsGeneration == generation && !it.activity.isFinishing && !it.activity.isDestroyed }
+                    ?.showServiceSms(readback)
+            }
+        }.start() } catch (_: RuntimeException) { /* Unknown stays unknown. */ }
+    }
+
+    private fun showServiceSms(readback: ServiceSmsPermission.Readback) {
+        val detail = activity.getString(when (readback.state) {
+            ServiceSmsPermission.State.ALLOWED -> R.string.permission_sms_service_allowed
+            ServiceSmsPermission.State.BLOCKED -> R.string.permission_sms_service_blocked
+            ServiceSmsPermission.State.UNOBSERVED -> R.string.permission_sms_service_unobserved
+        }) + "\n" + activity.getString(when (readback.repair) {
+            ServiceSmsPermission.Repair.NOT_NEEDED -> R.string.permission_sms_service_repair_not_needed
+            ServiceSmsPermission.Repair.REPAIRED -> R.string.permission_sms_service_repaired
+            ServiceSmsPermission.Repair.BLOCKED -> R.string.permission_sms_service_repair_blocked
+            ServiceSmsPermission.Repair.UNOBSERVED -> R.string.permission_sms_service_repair_unobserved
+        })
+        set(serviceSms, when (readback.state) {
+            ServiceSmsPermission.State.ALLOWED -> Semantic.OK
+            ServiceSmsPermission.State.BLOCKED -> Semantic.WARN
+            ServiceSmsPermission.State.UNOBSERVED -> Semantic.UNKNOWN
+        }, when (readback.state) {
+            ServiceSmsPermission.State.ALLOWED -> R.string.chip_allowed
+            ServiceSmsPermission.State.BLOCKED -> R.string.chip_blocked
+            ServiceSmsPermission.State.UNOBSERVED -> R.string.chip_unknown
+        }, detail)
         publishSummary()
     }
 

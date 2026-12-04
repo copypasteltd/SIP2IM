@@ -55,6 +55,15 @@ export class QqText {
     this.deps.assertOwnership();this.deps.assertAdmission();
     if(!this.accepting||!attachment.isCurrent())throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
   }
+  private identityCurrent(attachment:AdapterQqTextAttachment):void {
+    this.deps.assertOwnership();this.deps.assertAdmission();
+    if(!this.accepting||!(attachment.isIdentityCurrent?.() ?? attachment.isCurrent()))throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+  }
+  private async stableCurrent(attachment:AdapterQqTextAttachment):Promise<void> {
+    this.identityCurrent(attachment);
+    if(attachment.awaitStableCurrent && !await attachment.awaitStableCurrent(1000))throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+    this.current(attachment);
+  }
   private capacity():boolean {return this.inflight.size<Math.max(1,Math.min(this.deps.maxInflight??64,256));}
   private track<T>(work:Promise<T>):Promise<T> {
     this.inflight.add(work);
@@ -275,6 +284,7 @@ export class QqText {
     if(!this.deps.features.smsForward){await this.settle(claim,'suppressed','disabled');return;}
     if(!attachment){await this.settle(claim,'suppressed','not_ready');return;}
     if(!sameSmsForwardScope(original,attachment)){await this.settle(claim,'suppressed','identity_changed');return;}
+    try { await this.stableCurrent(attachment); } catch { await this.settle(claim,'suppressed','not_ready');return; }
     // Read original content only after the one-way claim; there is never a copied body in projection.
     const stored=await this.deps.pool.query<{peer:string;body:string;device:string|null;slot:number|null}>(`SELECT m.peer,m.body,d.name AS device,s.slot
       FROM sms_message m JOIN device d ON d.id=m.device_id LEFT JOIN sim s ON s.id=m.sim_id AND s.device_id=m.device_id
@@ -289,8 +299,9 @@ export class QqText {
     try{
       const head='【短信】来自 '+sms.peer+(sms.device?'（'+sms.device+(sms.slot===null?'':' 卡'+(sms.slot+1))+'）':'');
       // Admission commits a durable one-way handoff BEFORE runtime may write; no SQL locks cross the ACK.
-      const ack=await attachment.send(user,head+'\n'+sms.body,async()=>{
-        this.current(attachment);
+      const validate=async(markHandoff:boolean)=>{
+        // Never await a health report while holding the channel/pair/device SQL locks.
+        await this.stableCurrent(attachment);
         if(!this.deps.features.smsForward)throw new AdapterAdmissionRejected('CAPABILITY_UNSUPPORTED');
         await this.transact(async client=>{
           const device=await client.query(`SELECT 1 FROM sms_message m JOIN device d ON d.id=m.device_id
@@ -304,17 +315,19 @@ export class QqText {
           const pair=await client.query(`SELECT 1 FROM paired_user WHERE id=$1 AND platform='qq' AND platform_user_id=$2
             AND revoked_at IS NULL AND (account_id IS NULL OR account_id=$3) FOR SHARE`,[original.pairId,user,attachment.accountId]);
           if(pair.rowCount!==1)throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
-          this.current(attachment);
+          this.identityCurrent(attachment);
           if(!this.deps.features.smsForward)throw new AdapterAdmissionRejected('CAPABILITY_UNSUPPORTED');
+          if(!markHandoff)return;
           const handoff={...claim.projection,state:'handoff',stage:'handoff'};
           const changed=await client.query(`UPDATE sms_message SET qq_forward_result=$3::jsonb WHERE id=$1
             AND qq_forward_result->>'attemptId'=$2 AND qq_forward_result->>'state'='prepared'
             AND qq_forward_result->'scope'=$4::jsonb`,[claim.id,claim.projection.attemptId,JSON.stringify(handoff),JSON.stringify(original)]);
           if(changed.rowCount!==1)throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
-        },()=>this.current(attachment));
-        handoffConfirmed=true;
-        this.current(attachment);
-      });
+        },()=>this.identityCurrent(attachment));
+      };
+      const ack=await attachment.send(user,head+'\n'+sms.body,async()=>{
+        await validate(true);handoffConfirmed=true;
+      },()=>validate(false));
       if(!handoffConfirmed){await this.settle(claim,'unknown','transport_unknown');return;}
       const result=this.classify(ack,attachment);
       await this.settle(claim,result.state,result.reason);

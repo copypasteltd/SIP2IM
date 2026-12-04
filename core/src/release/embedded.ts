@@ -1,3 +1,3 @@
 /** Source-mode defaults. Standalone builds replace this module with reviewed asset bytes. */
-export const releaseVersion = '0.1.3';
+export const releaseVersion = '0.1.4';
 export const embeddedResources: Readonly<Record<string, string>> = {};

@@ -235,4 +235,15 @@
     <string name="tile_call_permission">通话权限</string>
     <string name="call_ongoing">通话中</string>
     <string name="call_pending">连接中</string>
+    <string name="check_sms_service">服务短信与验证码</string>
+    <string name="permission_sms_receive_allowed">普通短信接收权限和 AppOps 当前允许；不代表已收到或转发，也不代表服务短信已获准。</string>
+    <string name="permission_sms_receive_blocked">普通短信接收被权限或 AppOps 阻止。请检查授权；服务短信另行显示。</string>
+    <string name="permission_sms_receive_unobserved">未能确认普通短信的有效接收权限，不显示为可用。</string>
+    <string name="permission_sms_service_allowed">当前已确认此应用的 MIUI 服务短信权限允许；不代表验证码已收到、转发或送达。</string>
+    <string name="permission_sms_service_blocked">此应用的 MIUI 服务短信权限被阻止，106 等服务短信可能无法交给应用。检查 Shizuku 授权或系统服务短信权限。</string>
+    <string name="permission_sms_service_unobserved">未能确认此 ROM 上此应用的服务短信权限（含不支持、映射或读取失败）；普通短信成功不能证明此项可用。</string>
+    <string name="permission_sms_service_repair_not_needed">自动修复：上次检查已允许，未作修改。</string>
+    <string name="permission_sms_service_repaired">自动修复：上次已修复，并有效回读为允许；以上为本次权限读回。</string>
+    <string name="permission_sms_service_repair_blocked">自动修复：上次处理后仍被阻止；没有导入或重发旧短信。</string>
+    <string name="permission_sms_service_repair_unobserved">自动修复：尚未确认修复成功。网关已有 Shizuku 设置流程仅在明确阻止且映射已验证时修改本应用权限。</string>
 </resources>

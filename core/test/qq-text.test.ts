@@ -88,11 +88,15 @@ function fixture(options:{projection?:SmsForwardResult|null;ack?:AdapterAck|Prom
 
 describe('QQ pinned private replies',()=>{
   it('queues a paired SMS command, replies and follows only the original device result',async()=>{
-    const f=fixture({taskStates:['dispatched','failed']});expect(await f.worker.accept(message('短信 13800000000 synthetic'))).toBe(true);
-    expect(f.createSms).toHaveBeenCalledWith('qq-sms:10001:fixture_message','sim_fixture','+8613800000000','synthetic');
-    expect(f.wakeDevice).toHaveBeenCalledWith('dev_fixture');
-    await vi.waitFor(()=>expect(f.transport.mock.calls.some(call=>call[1].includes('CAPABILITY_UNSUPPORTED'))).toBe(true));
-    expect(f.createSms).toHaveBeenCalledOnce();await f.worker.stop();
+    vi.useFakeTimers();const f=fixture({taskStates:['dispatched','failed']});
+    try {
+      expect(await f.worker.accept(message('短信 13800000000 synthetic'))).toBe(true);
+      expect(f.createSms).toHaveBeenCalledWith('qq-sms:10001:fixture_message','sim_fixture','+8613800000000','synthetic');
+      expect(f.wakeDevice).toHaveBeenCalledWith('dev_fixture');
+      await vi.advanceTimersByTimeAsync(10);
+      expect(f.transport.mock.calls.some(call=>call[1].includes('CAPABILITY_UNSUPPORTED'))).toBe(true);
+      expect(f.createSms).toHaveBeenCalledOnce();
+    } finally {await f.worker.stop();vi.useRealTimers();}
   });
   it('routes calls, refuses group/stranger input and replies to unknown commands',async()=>{
     const f=fixture();expect(await f.worker.accept({...message('hello'),chatType:'group'})).toBe(false);

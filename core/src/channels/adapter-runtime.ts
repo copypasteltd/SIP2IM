@@ -74,6 +74,10 @@ export class AdapterRuntime {
         if (this.isStopping() || !this.hasOwnership()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
         options.businessHealth?.admit(platform,scope,accountId);
       },
+      assertBusinessCurrent: (platform,scope,accountId) => {
+        if (this.isStopping() || !this.hasOwnership()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+        options.businessHealth?.assertCurrent(platform,scope,accountId);
+      },
       onBusinessFailure:(platform,observation,generation)=>options.businessHealth?.noteFailure(platform,observation,{generation,isCurrent:()=>this.reportCurrent(platform,generation)}),
       onBusinessResult: async (platform,result,lane,generation,isCurrent) => {
         if (!this.reportCurrent(platform,generation) || !isCurrent()) return;
@@ -241,9 +245,12 @@ export class AdapterRuntime {
     if (!attachment) return null;
     const isCurrent=()=>attachment.isCurrent() && this.reportCurrent('qq',generation!) &&
       (!this.options.businessHealth || attachment.scope===null || sameBusinessScope(attachment.scope,this.businessHealthCurrent('qq')?.scope));
-    return Object.freeze({...attachment,isCurrent,send:async(user:string,text:string,admit:()=>void|Promise<void>)=>{
-      if (!isCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
-      return attachment.send(user,text,async()=>{ await admit(); if (!isCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'); });
+    const isIdentityCurrent=()=>(attachment.isIdentityCurrent?.() ?? attachment.isCurrent()) && this.reportCurrent('qq',generation!);
+    const awaitStableCurrent=async(timeoutMs=1000)=>isIdentityCurrent() &&
+      (attachment.awaitStableCurrent ? await attachment.awaitStableCurrent(timeoutMs) : attachment.isCurrent()) && isCurrent();
+    return Object.freeze({...attachment,isCurrent,isIdentityCurrent,awaitStableCurrent,send:async(user:string,text:string,admit:()=>void|Promise<void>,revalidate?:()=>Promise<void>)=>{
+      if (!isIdentityCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+      return attachment.send(user,text,async()=>{ await admit(); if (!isIdentityCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE'); },revalidate);
     }});
   }
   captureTelegramText(requireSms=false,notificationKind?:TelegramNotificationKind): AdapterTextAttachment | null {

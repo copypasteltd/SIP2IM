@@ -97,6 +97,7 @@ class GatewayService : Service() {
     private val outboxWake: () -> Unit = {
         handler.post { lifecycle.run { withCurrentSocket { active, ws -> flushNext(active, ws) } } }
     }
+    private var currentSmsReceive: CapabilityProber.Observation? = null
     private var lastSnapshotState: String? = null
     private var lastSnapshotAckAt = 0L
     private var pendingSnapshotId: String? = null
@@ -327,7 +328,16 @@ class GatewayService : Service() {
         val probes = JSONObject()
         val observations = commandLedger.probeObservations(active.bindingId)
         for (name in CapabilityProber.names) {
-            val item = observations[name] ?: CapabilityProber.untested
+            // RECEIVE_SMS and the optional OEM service-SMS gate must be observed now, not a seven-day-old probe.
+            val item = if (name == "smsReceive") {
+                val observed = CapabilityProber.observe(this, name, System.currentTimeMillis().coerceAtLeast(1L))
+                val previous = currentSmsReceive
+                // Still read each pass. Keep an unchanged observation timestamp for at most 60 s,
+                // while any allow/block/unknown transition immediately invalidates the snapshot key.
+                if (previous == null || previous.result != observed.result || previous.detail != observed.detail ||
+                    observed.probedAt - previous.probedAt !in 0L..59_999L) currentSmsReceive = observed
+                checkNotNull(currentSmsReceive)
+            } else observations[name] ?: CapabilityProber.untested
             probes.put(name, JSONObject().put("result", item.result).put("probedAt", item.probedAt).put("detail", item.detail ?: JSONObject.NULL))
         }
         val key = authoritative.toString() + sims.toString() + permissions.toString() + probes.toString()

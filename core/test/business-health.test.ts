@@ -6,6 +6,8 @@ import {AdapterAdmissionRejected} from '../src/channels/adapter-manager.js';
 import {TransactionCommitUnknown} from '../src/db/pool.js';
 import {IpcDecoder,decodeAdapterJson,encodeAdapterJson,encodeIpcFrame,type BusinessScope,type BusinessHealthObservation,type BusinessResult} from '@voipgw/protocol';
 import {AdapterRuntime,type AdapterRuntimeRepository} from '../src/channels/adapter-runtime.js';
+import {QqText} from '../src/channels/qq-text.js';
+import {prepareQqSmsForward,type SmsForwardResult} from '../src/channels/sms-forward-results.js';
 import {PersistentLoginOperations,type LoginOperationRepository} from '../src/channels/login-persistent.js';
 import type {AdapterTransportHandlers,AdapterTransportSocket} from '../src/adapters/ipc-listener.js';
 
@@ -156,11 +158,12 @@ const frame=(type:string,payload:unknown,n:number)=>encodeIpcFrame({type:1,data:
 const read=(bytes:Uint8Array)=>{const f=new IpcDecoder().push(bytes)[0]!;if(f.type!==1)throw Error();return decodeAdapterJson(f.data);};
 const tick=()=>new Promise<void>(done=>setImmediate(done));
 async function runtimeFixture() {
-  const db=database(),store=new BusinessHealthStore(db.pool,{ownsDatabase:()=>true,now:()=>100_000});
+  let owned=true;const stopping=new AbortController();
+  const db=database(),store=new BusinessHealthStore(db.pool,{ownsDatabase:()=>owned,now:()=>100_000});
   const repo:AdapterRuntimeRepository={list:vi.fn(async()=>[]),adapterOffline:vi.fn(async()=>{}),adapterState:vi.fn(async()=>{}),adapterCapabilities:vi.fn(async()=>{})};
   let attach!:(socket:AdapterTransportSocket)=>AdapterTransportHandlers;
   const listener={start:vi.fn(async()=>{}),close:vi.fn(async()=>{})};
-  const runtime=new AdapterRuntime({businessHealth:store,repository:repo,ownsDatabase:()=>true,publish:vi.fn(async()=>{}),adapters:{qq:{enabled:true,socket:'fixture'},telegram:{enabled:false,socket:'unused'}},listenerFactory:opts=>{attach=opts.onConnection;return listener;}});
+  const runtime=new AdapterRuntime({businessHealth:store,repository:repo,ownsDatabase:()=>owned,stopping:stopping.signal,publish:vi.fn(async()=>{}),adapters:{qq:{enabled:true,socket:'fixture'},telegram:{enabled:false,socket:'unused'}},listenerFactory:opts=>{attach=opts.onConnection;return listener;}});
   await runtime.start();
   async function peer(s:BusinessScope) {
     const writes:Uint8Array[]=[],socket={write:(bytes:Uint8Array)=>writes.push(bytes),destroy:vi.fn()},link=attach(socket);
@@ -169,9 +172,95 @@ async function runtimeFixture() {
     await tick();link.data(frame('account.state',{alias:null,detail:null,...report(s,1,100_000)},3));await tick();await tick();
     return {link,writes,socket};
   }
-  const s=scope(),client=await peer(s);return {db,store,runtime,repo,peer,s,client,listener};
+  const s=scope(),client=await peer(s);return {db,store,runtime,repo,peer,s,client,listener,stopping,loseOwnership:()=>{owned=false;}};
 }
+
+/** Real QqText + manager/runtime/store; only PostgreSQL and IPC peer are synthetic. */
+function forwardingFixture(f:Awaited<ReturnType<typeof runtimeFixture>>) {
+  let durable:SmsForwardResult={schemaVersion:1,state:'prepared',scope:{accountId:f.s.accountId,authEpoch:f.s.authEpoch,scope:f.s,
+    pairId:'pair_fixture',policyRevision:'2026-12-02 00:00:00.123456+00'},attemptId:null,reason:null,stage:'admission',settledAt:null,noRetry:true};
+  let lockHeld=0;const faults={beforeSql:undefined as undefined|((sql:string)=>Promise<void>),pair:true,policy:true};
+  const result=(...rows:Record<string,unknown>[])=>({rows,rowCount:rows.length});
+  const pool={query:async(sql:string)=>{
+    if(sql.includes('SELECT m.peer,m.body'))return result({peer:'synthetic_sender',body:'synthetic body',device:'Fixture',slot:null});
+    if(sql.includes('SELECT platform_user_id AS "userId"'))return result({userId:'10001'});
+    throw Error('unexpected read');
+  },connect:async()=>{let tx=clone(durable);return {release:()=>{},query:async(sql:string,args:unknown[]=[])=>{
+    const s=sql.trim();if(s==='BEGIN'){lockHeld++;return {command:'BEGIN',...result()};}
+    if(s==='COMMIT'){durable=clone(tx);lockHeld--;return {command:'COMMIT',...result()};}
+    if(s==='ROLLBACK'){lockHeld--;return {command:'ROLLBACK',...result()};}
+    if(s.startsWith('SET '))return result();
+    await faults.beforeSql?.(s);
+    if(s.includes("jsonb_set(qq_forward_result,'{attemptId}'")){
+      if(tx.state!=='prepared'||tx.attemptId!==null)return result();tx.attemptId=String(args[1]);return result({id:'sms_fixture',projection:clone(tx)});
+    }
+    if(s.startsWith('SELECT 1 FROM setting'))return faults.policy?result({}):result();
+    if(s.startsWith('SELECT 1 FROM paired_user'))return faults.pair?result({}):result();
+    if(s.startsWith('SELECT 1 FROM'))return result({});
+    if(s.includes('SET qq_forward_result=$3::jsonb')){
+      if(tx.attemptId!==args[1])return result();
+      if(s.includes("->'scope'=$4")&&(tx.state!=='prepared'||JSON.stringify(tx.scope)!==args[3]))return result();
+      if(s.includes("IN ('prepared','handoff')")&&!['prepared','handoff'].includes(tx.state))return result();
+      tx=JSON.parse(String(args[2]));return result({});
+    }
+    throw Error('unexpected SQL '+s);
+  }};}} as unknown as pg.Pool;
+  const q=new QqText({pool,features:{smsCommands:true,smsForward:true},capture:()=>f.runtime.captureQqText(),currentScope:()=>f.runtime.qqForwardIntentScope(),
+    assertAdmission:()=>{if(f.stopping.signal.aborted)throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');},assertOwnership:()=>{},
+    createSms:async()=>null,wakeDevice:()=>{}});
+  return {q,faults,locks:()=>lockHeld,projection:()=>clone(durable)};
+}
+function holdProbe(f:Awaited<ReturnType<typeof runtimeFixture>>,sequence=2) {
+  let enter!:()=>void,release!:()=>void;const started=new Promise<void>(r=>enter=r),hold=new Promise<void>(r=>release=r);
+  f.db.faults.beforeSelect=async()=>{f.db.faults.beforeSelect=undefined;enter();await hold;};
+  f.client.link.data(frame('account.state',{alias:null,detail:null,...report(f.s,sequence,100_000)},sequence+10));
+  return {started,release};
+}
+
 describe('runtime health handoff integration',()=>{
+  it.each(['capture','sql'] as const)('new SMS waits for same-scope probe at %s and performs exactly one wire handoff',async window=>{
+    const f=await runtimeFixture(),sms=forwardingFixture(f);let release=()=>{};
+    try {
+      if(window==='capture'){
+        const probe=holdProbe(f);release=probe.release;await probe.started;
+        expect(f.store.current('qq')).toMatchObject({busy:true,fenced:false,authLatched:false});
+        expect(()=>f.store.admit('qq',f.s,'42')).toThrow(AdapterAdmissionRejected);
+        const intent=f.runtime.qqForwardIntentScope()!;expect(intent).not.toHaveProperty('blockedReason');
+        // The actual ingress preparation would retain a new intent, not permanently suppress it.
+        let captured:unknown[]=[];await prepareQqSmsForward({query:async(_sql:string,args:unknown[])=>{captured=args;return {rowCount:1};}} as unknown as pg.PoolClient,'sms_fixture',intent);
+        expect(captured[3]).toBeNull();
+      } else {
+        sms.faults.beforeSql=async sql=>{if(!sql.startsWith('SELECT 1 FROM channel'))return;sms.faults.beforeSql=undefined;
+          const probe=holdProbe(f);release=probe.release;await probe.started;};
+      }
+      const forwarding=sms.q.forward('evt_new');
+      await vi.waitFor(()=>{expect(sms.locks()).toBe(0);if(window==='sql')expect(sms.projection().state).toBe('handoff');});
+      expect(f.client.writes.map(read).filter(m=>m.type==='message.send')).toHaveLength(0);
+      release();await vi.waitFor(()=>expect(f.client.writes.map(read).filter(m=>m.type==='message.send')).toHaveLength(1));
+      const command=f.client.writes.map(read).find(m=>m.type==='message.send')!;
+      f.client.link.data(frame('ack',{refId:command.id,ok:true,error:null,result:{...accepted(f.s),operationId:command.id}},30));
+      await forwarding;expect(sms.projection()).toMatchObject({state:'accepted',noRetry:true});
+      await sms.q.forward('evt_new');expect(f.client.writes.map(read).filter(m=>m.type==='message.send')).toHaveLength(1);
+    } finally {release();await sms.q.stop();await f.runtime.close();}
+  });
+  it.each(['w21','account','epoch','offline','disconnect','shutdown','ownership','commit_unknown','pair','policy'] as const)('new SMS never wires through %s in the SQL window',async kind=>{
+    const f=await runtimeFixture(),sms=forwardingFixture(f);
+    try {
+      sms.faults.beforeSql=async sql=>{if(!sql.startsWith(kind==='policy'?'SELECT 1 FROM setting':'SELECT 1 FROM channel'))return;sms.faults.beforeSql=undefined;
+        if(kind==='pair'){sms.faults.pair=false;return;}if(kind==='policy'){sms.faults.policy=false;return;}
+        if(kind==='disconnect'){f.client.link.close();return;}if(kind==='shutdown'){f.stopping.abort();return;}
+        if(kind==='ownership'){f.loseOwnership();return;}
+        if(kind==='commit_unknown'){f.db.faults.commit=true;await f.store.observe('qq',report(f.s,2,100_000),fence()).catch(()=>{});f.db.faults.commit=false;return;}
+        const s=kind==='account'?{...f.s,accountId:'99'}:kind==='epoch'?{...f.s,authEpoch:randomUUID()}:f.s;
+        f.client.link.data(frame('account.state',{alias:null,detail:null,...report(s,2,100_000,kind==='w21'?{source:'kernel_response',authentication:'reauth_required',reason:'QQ_AUTH_REQUIRED',kernelResult:-10003}:{},kind==='offline'?'offline':'logged_in')},20));
+      };
+      await sms.q.forward('evt_new');await sms.q.forward('evt_new').catch(()=>{});
+      expect(f.client.writes.map(read).filter(m=>m.type==='message.send')).toHaveLength(0);expect(sms.projection().state).toBe('suppressed');
+      if(kind==='w21'){await f.store.drain();expect(f.store.current('qq')?.authLatched).toBe(true);}
+      if(kind==='commit_unknown')expect(f.store.current('qq')).toMatchObject({busy:false,fenced:true});
+    } finally {await sms.q.stop();await f.runtime.close();}
+  });
+
   it('records correlated w21 before settling send and blocks replies and supported voice despite later online/reconnect',async()=>{
     const f=await runtimeFixture();try {
       const captured=f.runtime.captureQqText()!;expect(captured.scope).toEqual(f.s);

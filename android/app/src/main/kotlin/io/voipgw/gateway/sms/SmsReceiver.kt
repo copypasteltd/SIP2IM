@@ -11,7 +11,6 @@ import android.telephony.SmsMessage
 import android.telephony.SubscriptionManager
 import io.voipgw.gateway.core.Outbox
 import io.voipgw.gateway.core.OutboxWake
-import io.voipgw.protocol.SmsParts
 import org.json.JSONObject
 
 /** Only processes the system-delivered SMS_RECEIVED broadcast; never sends SMS. */
@@ -19,19 +18,17 @@ class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         // The manifest requires BROADCAST_SMS of the sender; do not accept another action.
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+        SmsReceiveDiagnostics.received()
         val observedAt = System.currentTimeMillis()
-        val extras = intent.extras ?: return
-        val pdus = extras.get("pdus") as? Array<*> ?: return
-        val format = extras.getString("format")
-        val parts = ArrayList<SmsParts.Part>()
-        for (raw in pdus) {
-            val bytes = raw as? ByteArray ?: return
+        val extras = try { intent.extras } catch (_: RuntimeException) { null }
+            ?: return SmsReceiveDiagnostics.reject(SmsReceiveDiagnostics.Reason.EXTRAS_UNAVAILABLE)
+        val pdus = try { extras.get("pdus") as? Array<*> } catch (_: RuntimeException) { null }
+        val format = try { extras.getString("format") } catch (_: RuntimeException) { null }
+        val decoded = SmsBroadcastDecoder.decode(pdus) { bytes ->
             val sms = if (Build.VERSION.SDK_INT >= 23) SmsMessage.createFromPdu(bytes, format) else SmsMessage.createFromPdu(bytes)
-            if (sms == null) return
-            val address = sms.originatingAddress ?: return
-            parts.add(SmsParts.Part(address, sms.messageBody ?: return, sms.timestampMillis))
+            sms?.let { SmsBroadcastDecoder.Part(it.originatingAddress, it.messageBody, it.timestampMillis) }
         }
-        val message = try { SmsParts.assemble(parts) } catch (_: IllegalArgumentException) { return }
+        val message = decoded.message ?: return SmsReceiveDiagnostics.reject(decoded.reason)
         // Public extra names can be present, but SMS_RECEIVED does not guarantee them.
         // Never substitute the current/default subscription or infer slot zero.
         val observation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -47,10 +44,14 @@ class SmsReceiver : BroadcastReceiver() {
             .put("from", message.from).put("fromKind", "unknown").put("body", message.body)
             .put("receivedAt", message.receivedAt).put("parts", message.parts).put("broadcast", broadcast)
         val committed = try { Outbox.shared(context).enqueueInboundSms(payload.toString()) }
-        catch (_: RuntimeException) { return }
+        catch (_: RuntimeException) { return SmsReceiveDiagnostics.reject(SmsReceiveDiagnostics.Reason.ENQUEUE_FAILED) }
         // An existing listener wins. If post-commit notification is uncertain, do not also start a service.
-        val signalled = try { OutboxWake.notifyCommitted() } catch (_: RuntimeException) { return }
-        if (!signalled) InboundSmsWake.request(context, committed)
+        val signalled = try { OutboxWake.notifyCommitted() } catch (_: RuntimeException) {
+            return SmsReceiveDiagnostics.reject(SmsReceiveDiagnostics.Reason.NOTIFY_UNCONFIRMED)
+        }
+        if (!signalled) try { InboundSmsWake.request(context, committed) } catch (_: RuntimeException) {
+            SmsReceiveDiagnostics.reject(SmsReceiveDiagnostics.Reason.WAKE_UNCONFIRMED)
+        }
     }
 
     @Suppress("DEPRECATION") // Read the actual Bundle value; an absent or mistyped extra has no default.

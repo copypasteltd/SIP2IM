@@ -32,12 +32,17 @@ export interface AdapterTextAttachment {
 export interface AdapterQqTextAttachment {
   readonly accountId: string; readonly authEpoch: string | null; readonly scope: BusinessScope | null;
   isCurrent(): boolean;
-  send(userId: string, text: string, admit: () => void | Promise<void>): Promise<AdapterAck>;
+  /** Pinned identity/hard authority only; never authorizes a socket write. */
+  isIdentityCurrent?(): boolean;
+  /** Bounded pre-handoff wait for this identity, not a recapture/retry. */
+  awaitStableCurrent?(timeoutMs?: number): Promise<boolean>;
+  send(userId: string, text: string, admit: () => void | Promise<void>, revalidate?: () => Promise<void>): Promise<AdapterAck>;
 }
 export interface AdapterSocket { write(data: Uint8Array): void; destroy(): void }
 export interface AdapterManagerDeps {
   telegramTextAccountId?: string;
   admitBusiness?(platform: AdapterPlatform, scope: BusinessScope | null, accountId: string): void;
+  assertBusinessCurrent?(platform: AdapterPlatform, scope: BusinessScope | null, accountId: string): void;
   onBusinessResult?(platform: AdapterPlatform, result: BusinessResult, lane: 'text'|'voice', generation: number, isCurrent: () => boolean): Promise<void>;
   onBusinessFailure?(platform:AdapterPlatform,observation:BusinessHealthObservation,generation:number):void;
   onRecoveryDispatch?(platform: AdapterPlatform, context: BusinessContext, generation: number, isCurrent: () => boolean): Promise<void>;
@@ -186,6 +191,8 @@ class Session {
   private account: AccountState | undefined;
   private step: AdapterLoginStep | null = null;
   private controlRevision = 0;
+  private qqIdentityRevision = 0;
+  private qqInvalidatingReports = 0;
   private controlReports = 0;
   private queue = Promise.resolve();
   private queued = 0;
@@ -230,11 +237,24 @@ class Session {
         }
         if (++this.queued > 500) { this.stop(); return; }
         let reportPending = ['capabilities','account.state','login.step'].includes(message.type);
+        const invalidatesQq = reportPending && !this.sameQqOnlineObservation(message);
+        // Fence changed/negative identity at enqueue, before any report SQL can await.
+        if (invalidatesQq) { this.qqIdentityRevision++; this.qqInvalidatingReports++; }
         if (reportPending) this.controlReports++;
-        const reportSettled = () => { if (reportPending) { reportPending = false; this.controlReports--; } };
+        const reportSettled = () => { if (reportPending) { reportPending = false; this.controlReports--; if (invalidatesQq) this.qqInvalidatingReports--; } };
         this.queue = this.queue.then(() => this.receive(message, reportSettled)).catch(() => this.stop()).finally(() => { reportSettled(); this.queued--; });
       }
     } catch { this.stop(); }
+  }
+  /** Only a normal same-scope online probe is observational, not a new identity. */
+  private sameQqOnlineObservation(message: Message): boolean {
+    if (message.type !== 'account.state' || !this.isReady() || this.textPaused) return false;
+    const next=message.payload as AccountState & {businessHealth?:BusinessHealthObservation};
+    const health=next.businessHealth;
+    return next.state==='logged_in' && this.account?.state==='logged_in' && next.selfId===this.account.selfId &&
+      (!this.businessHealthV1 ? health===undefined : !!health && sameScope(this.healthScope,health.scope) &&
+        health.source==='status_probe' && health.reason==='STATUS_UNVERIFIED' &&
+        (health.authentication==='needs_revalidation' || health.authentication==='recently_accepted'));
   }
   private async receive(message: Message, reportSettled: () => void): Promise<void> {
     if (!this.active) return;
@@ -322,22 +342,37 @@ class Session {
     this.deps.admitBusiness?.(this.platform,scope,accountId);
   }
   private businessAdmitted():boolean { try { this.assertBusiness(); return true; } catch { return false; } }
+  private qqIdentityReady(scope=this.healthScope,accountId=this.account?.selfId):boolean {
+    if (!this.admitsLogin() || !this.isReady() || this.qqInvalidatingReports!==0 || this.authLatched || !accountId ||
+      this.account?.state!=='logged_in' || this.account.selfId!==accountId || this.textPaused || !this.plainText ||
+      !sameScopeOrNull(this.healthScope,scope) || (this.businessHealthV1 && !scope)) return false;
+    try { (this.deps.assertBusinessCurrent ?? this.deps.admitBusiness)?.(this.platform,scope,accountId); return true; } catch { return false; }
+  }
   /** Metadata only. In particular a known failed identity is not hidden by capture returning null. */
   qqIntentScope():{accountId:string;authEpoch:string|null;scope:BusinessScope|null;blockedReason?:'reauth_required'|'not_ready'}|null {
     const accountId=this.healthScope?.accountId ?? this.account?.selfId;
     if (!accountId) return null;
     return Object.freeze({accountId,authEpoch:this.healthScope?.authEpoch ?? null,scope:this.healthScope,
-      ...(!this.businessAdmitted()?{blockedReason:this.authLatched?'reauth_required':'not_ready'}:{})});
+      ...(!this.qqIdentityReady()?{blockedReason:this.authLatched?'reauth_required':'not_ready'}:{})});
   }
   captureQqText(generation?:number):AdapterQqTextAttachment|null {
     const accountId=this.account?.selfId;
     if (!accountId || generation!==undefined && generation!==this.generation) return null;
-    const revision=this.controlRevision,scope=this.healthScope;
-    const isCurrent=()=>this.controlRevision===revision && this.account?.selfId===accountId && this.account.state==='logged_in' &&
-      this.controlReports===0 && !this.textPaused && this.plainText && sameScopeOrNull(this.healthScope,scope) && this.businessAdmitted();
-    if (!isCurrent()) return null;
-    return Object.freeze({accountId,authEpoch:scope?.authEpoch??null,scope,isCurrent,send:async(userId:string,text:string,admit:()=>void|Promise<void>)=>{
-      if (!isCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+    const revision=this.qqIdentityRevision,scope=this.healthScope;
+    const isIdentityCurrent=()=>this.qqIdentityRevision===revision && this.qqIdentityReady(scope,accountId);
+    const isCurrent=()=>isIdentityCurrent() && this.controlReports===0 && this.businessAdmitted();
+    if (!isIdentityCurrent()) return null;
+    const awaitStableCurrent=async(timeoutMs=1000):Promise<boolean>=>{
+      const deadline=performance.now()+Math.max(0,Math.min(timeoutMs,1000));
+      while (isIdentityCurrent()) {
+        if (isCurrent()) return true;
+        const remaining=deadline-performance.now(); if (remaining<=0) return false;
+        await new Promise<void>(resolve=>setTimeout(resolve,Math.min(10,remaining)));
+      }
+      return false;
+    };
+    return Object.freeze({accountId,authEpoch:scope?.authEpoch??null,scope,isCurrent,isIdentityCurrent,awaitStableCurrent,send:async(userId:string,text:string,admit:()=>void|Promise<void>,revalidate?:()=>Promise<void>)=>{
+      if (!isIdentityCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
       if (!/^[1-9][0-9]{0,18}$/.test(userId) || !text.length || text.length>16384) throw new AdapterAdmissionRejected('BAD_MESSAGE');
       const id='ipc_'+ulid();
       const context:BusinessContext|undefined=scope?{version:1,scope,operationId:id}:undefined;
@@ -345,6 +380,13 @@ class Session {
       try { bytes=encodeIpcFrame({type:1,data:encodeAdapterJson({v:1,type:'message.send',id,ts:Date.now(),payload:{accountId,userId,text,...(context?{businessContext:context}:{})}})});write=this.socket.write; }
       catch { throw new AdapterAdmissionRejected('BAD_MESSAGE'); }
       await admit();
+      const stableDeadline=performance.now()+1000;
+      while (!isCurrent()) {
+        if (!revalidate || performance.now()>=stableDeadline) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+        if (!await awaitStableCurrent(Math.max(0,stableDeadline-performance.now()))) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
+        // A wait after durable handoff must not borrow changed pair/policy/device authority.
+        await revalidate();
+      }
       // No await between final policy/identity/health gate and the actual write.
       if (!isCurrent()) throw new AdapterAdmissionRejected('CHANNEL_UNAVAILABLE');
       this.assertBusiness(scope,accountId);
@@ -436,7 +478,7 @@ class Session {
         try {write=this.socket.write;} catch {throw new AdapterAdmissionRejected('INTERNAL');}
         assertCurrent();
         if (this.pending.has(id) || this.lateAcks.has(id)) throw new AdapterAdmissionRejected('INTERNAL');
-        this.step=null;this.controlRevision++;this.textPaused=true;
+        this.step=null;this.controlRevision++;this.qqIdentityRevision++;this.textPaused=true;
         return this.writeAndWait(id,bytes,write,observeLate,context);
       };
       return context && this.deps.onRecoveryDispatch ? this.deps.onRecoveryDispatch(this.platform,context,this.generation,()=>this.admitsLogin() && this.active && sameScope(this.healthScope,context.scope)).then(dispatch) : dispatch();

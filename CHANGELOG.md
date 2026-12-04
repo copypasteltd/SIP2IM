@@ -4,6 +4,13 @@
 
 ## 简体中文
 
+### 0.1.4 · 2026-12-05 · 服务短信权限与 QQ 首次转发竞态
+
+- 区分普通 RECEIVE_SMS 与 MIUI OP_READ_NOTIFICATION_SMS：仅实际映射匹配才定点读后修、有效回读，未知不冒绿；四语当前权限与接收解析固定诊断，无正文日志、READ_SMS、角色切换或旧短信补抓。
+- QQ 分离短暂 busy 与硬围栏，同 scope 普通状态报告不使当前新短信永久 suppressed；有界等待后精确重核原配对 / 策略 / 设备，没有显式重验的回复不进入新等待。强认证失败、断线、身份变化和提交未知仍阻断，不补发旧验证码。
+- 实际 Node 22.23.5：Core 1718 通过 / 8 条件跳过，Web 428、Protocol 43、QQ + 演示 148 通过；最终 Linux / Windows 各 61 原生检查、同 Linux 38 合成业务检查、PostgreSQL 42 迁移新装 / 升级通过。正式 Android 0.1.4 / code8 共 177 测试通过，Lint 0 errors / 51 warnings，原证书签名及版本核验通过。 生产已部署，邮件 revision4、配对和业务数据保留；手机旧调试包未更新，未主动发送真实短信 / 邮件 / 电话探测。
+- [根因证据](<docs/incidents/20261205-sms-receive-forwarding.md>) · [发行说明](<docs/RELEASE-NOTES-0.1.4.md>) · [验收](<docs/RELEASE-0.1.4.md>)。
+
 ### 0.1.3 · 2026-12-03 · QQ 失效会话全自动重建
 
 - QQ 确认认证失效后，系统自动退出失效旧登录态并通过公开 NapCat worker 重建新二维码，无需手动退出或解绑；配对、账号、session 和业务数据保留，用户只需扫码确认。每个确认失败自动重建一次，API ACK 不算登录成功。
@@ -452,6 +459,13 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### 0.1.4 · 2026-12-05 · Service-SMS access and QQ first-forward races
+
+- Distinguish general RECEIVE_SMS from verified MIUI OP_READ_NOTIFICATION_SMS. Read before targeted repair, verify effective access, never claim unknown as ready; current four-language diagnostics contain no message bodies. No READ_SMS, role changes or inbox backfill.
+- Separate QQ transient busy from hard fences. Ordinary same-scope reports do not permanently suppress a new SMS; bounded settling revalidates the original pair / policy / device. Replies without explicit revalidation cannot use the new wait. Strong auth failures, disconnect, identity changes and uncertain commits stay blocked; old OTPs are never replayed.
+- Actual Node 22.23.5: Core 1718 passed / 8 conditional skips; Web 428, Protocol 43 and QQ + demo 148 passed. Final Linux / Windows binaries passed 61 native checks each; the same Linux binary passed 38 synthetic business checks, and PostgreSQL 42-migration fresh install / upgrade passed. Official Android 0.1.4 / code8 passed 177 tests, Lint (0 errors / 51 warnings), original-certificate signing and version verification. Production deployed with mail revision4 and pairing/business data preserved. The phone was not updated; no real SMS / email / call probe was sent.
+- [Evidence](<docs/incidents/20261205-sms-receive-forwarding.md>) · [Notes](<docs/RELEASE-NOTES-0.1.4.md>) · [Acceptance](<docs/RELEASE-0.1.4.md>).
 
 ### 0.1.3 · 2026-12-03 · Automatic invalid QQ session rebuild
 

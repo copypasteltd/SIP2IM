@@ -4,9 +4,16 @@
 
 ## 简体中文
 
-### v0.1.3 正式发行与当前生产
+### v0.1.4 当前生产与服务短信修复
 
-当前版本 **0.1.3 / schema42** 自动退出失效 QQ 旧登录态并重建公开 NapCat worker / 新 QR；配对、账号、session 和业务数据保留，扫码由用户完成。此前 0.1.2 邮件能力及已启用的 revision3 / 代次和秘密摘要保留；APK 0.1.3 / code7 仅更新版本，业务 UI 不变。[本版验收](<RELEASE-0.1.3.md>) · [发行说明](<RELEASE-NOTES-0.1.3.md>)。
+v0.1.4 修复 MIUI 服务短信权限漏检与 QQ 新短信首次转发的健康探测竞态；不补发旧验证码。实际 Node 22.23.5：Core 1718 通过 / 8 条件跳过，Web 428、Protocol 43、QQ + 演示 148 通过；最终 Linux / Windows 各 61 原生检查、同 Linux 38 合成业务检查、PostgreSQL 42 迁移新装 / 升级通过。正式 Android 0.1.4 / code8 共 177 测试通过，Lint 0 errors / 51 warnings，原证书签名及版本核验通过。 生产邮件 revision4、配对及业务记录保持；当前手机旧 debug code3 未更新，新自然服务短信端到端仍待观察。 详见[事件复盘](<incidents/20261205-sms-receive-forwarding.md>)与[本版验收](<RELEASE-0.1.4.md>)。
+
+- MIUI 仅在 ROM 字段与平台映射一致时处理通知短信 AppOp；当前有效读回不等于历史广播或未来短信已验证，无 READ_SMS / 默认角色 / inbox 补发。
+- QQ 同身份正常报告只更新观察，不改变稳定授权代次；当前新短信有界等待在途观察结束，SQL 锁内不等健康队列。等待后重核原配对 / 策略 / 设备，普通回复无显式重验时保守拒绝，不借新状态授予旧接收者权限。
+
+### v0.1.3 历史发行与生产基线
+
+此前 **0.1.3 / schema42** 自动退出失效 QQ 旧登录态并重建公开 NapCat worker / 新 QR；配对、账号、session 和业务数据保留，扫码由用户完成。此前 0.1.2 邮件能力及已启用的 revision3 / 代次和秘密摘要保留；APK 0.1.3 / code7 仅更新版本，业务 UI 不变。[本版验收](<RELEASE-0.1.3.md>) · [发行说明](<RELEASE-NOTES-0.1.3.md>)。
 
 - [接纳包装](<../core/src/channels/login-admission.ts>)把 durable operationId 完整传给适配器；login_pending 与认证 latch 分离。恢复只接受同账号、同连接 / 代次、同 operation 的新鲜公开离线→登录证据。
 - [0041](<../core/migrations/0041_login_retired_unknown.sql>)只扩 retired_unknown 终态约束，不自动修改、释放旧行或清认证 latch；它记录已确证的控制连接退役，原执行结果仍未知。
@@ -258,6 +265,13 @@ Telegram 文本配对默认关闭。只有私有配置明确启用适配器和 `
 合成演示运行本机内存 API 和实际 Web 构建。录屏展示管理界面和模拟结果。 [演示](../README.md#development)
 
 ## English
+
+### v0.1.4 current production and service-SMS fix
+
+v0.1.4 fixes missing MIUI service-SMS prerequisite checks and QQ health-observation races during first forwarding of new SMS; old OTPs are never resent. Actual Node 22.23.5: Core 1718 passed / 8 conditional skips; Web 428, Protocol 43 and QQ + demo 148 passed. Final Linux / Windows binaries passed 61 native checks each; the same Linux binary passed 38 synthetic business checks, and PostgreSQL 42-migration fresh install / upgrade passed. Official Android 0.1.4 / code8 passed 177 tests, Lint (0 errors / 51 warnings), original-certificate signing and version verification. Production mail revision4, pairing and business records remain; the phone still runs old debug code3, and future natural service-SMS end-to-end delivery remains unverified. See [incident](<incidents/20261205-sms-receive-forwarding.md>) and [acceptance](<RELEASE-0.1.4.md>).
+
+- Only verified MIUI mapping enables targeted service-SMS remediation. Effective access is not historical-broadcast or future-message evidence. No READ_SMS, default role or inbox backfill.
+- Ordinary same-identity reports do not advance QQ authority. Only this new SMS may wait boundedly for in-flight reports; no health wait under SQL locks. Original pair / policy / device are revalidated after waiting; replies without explicit revalidation remain conservatively rejected.
 
 ### v0.1.3 current implementation
 

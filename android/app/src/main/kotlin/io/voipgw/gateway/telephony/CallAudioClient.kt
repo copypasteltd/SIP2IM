@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.Parcel
 import rikka.shizuku.Shizuku
+import io.voipgw.gateway.platform.ServiceSmsPermission
 
 /** App-side handle to the Shizuku shell service. Every call is best effort and never throws. */
 @TargetApi(33)
@@ -44,9 +45,26 @@ object CallAudioClient {
     /** Grants call permissions and registers the Telecom companion override (lost when Telecom restarts). */
     fun setup(pkg: String): Boolean {
         val target = binder ?: run { setupPending = pkg; return false }
-        val ok = transact(target, CallAudioUserService.SETUP) { it.writeString(pkg); it.writeInt(android.os.Process.myPid()) }
+        val ok = transact(target, CallAudioUserService.SETUP) { it.writeString(pkg); it.writeInt(android.os.Process.myPid()); it.writeInt(android.os.Process.myUid()) }
         setupDone = ok
         return ok
+    }
+
+    /** Current OEM SMS permission, independent of call setupDone and never invokes setup. */
+    internal fun serviceSmsPermission(pkg: String, uid: Int): ServiceSmsPermission.Readback {
+        val target = binder?.takeIf { available() && it.pingBinder() } ?: return ServiceSmsPermission.Readback()
+        val data = Parcel.obtain(); val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(CallAudioUserService.DESCRIPTOR)
+            data.writeString(pkg); data.writeInt(uid)
+            if (!target.transact(CallAudioUserService.READ_SERVICE_SMS, data, reply, 0)) return ServiceSmsPermission.Readback()
+            reply.readException()
+            val state = ServiceSmsPermission.State.values().getOrNull(reply.readInt()) ?: return ServiceSmsPermission.Readback()
+            val repair = ServiceSmsPermission.Repair.values().getOrNull(reply.readInt()) ?: return ServiceSmsPermission.Readback()
+            ServiceSmsPermission.Readback(state, repair)
+        } catch (_: Exception) { ServiceSmsPermission.Readback() }
+          catch (_: LinkageError) { ServiceSmsPermission.Readback() }
+        finally { data.recycle(); reply.recycle() }
     }
 
     fun isSetUp() = setupDone

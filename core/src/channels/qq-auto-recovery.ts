@@ -22,7 +22,7 @@ export class QqAutoRecovery {
   if(this.stopped||!this.options.enabled())return null;
   this.options.admit();
   const h=this.options.health(),transport=this.options.transport();
-  if(!h||h.fenced||!h.authLatched||h.authentication!=='reauth_required'||!h.accountId||h.recovery||!transport?.scope||transport.accountId!==h.accountId)return null;
+  if(!h||h.fenced||h.busy||!h.authLatched||h.authentication!=='reauth_required'||!h.accountId||h.recovery||!transport?.scope||transport.accountId!==h.accountId)return null;
   if(h.evidence.source!=='kernel_response'||h.evidence.reason!=='QQ_AUTH_REQUIRED'||h.evidence.observedAt===null)return null;
   const key=createHash('sha256').update(JSON.stringify([h.accountId,h.evidence.source,h.evidence.observedAt,h.evidence.reason,h.evidence.kernelResult??null])).digest('hex');
   return{accountId:h.accountId,scope:{...transport.scope},key,evidence:{...h.evidence}};
