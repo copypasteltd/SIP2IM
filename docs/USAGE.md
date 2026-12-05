@@ -4,9 +4,9 @@
 
 ## 简体中文
 
-### v0.1.4 当前运维入口
+### v0.1.5 当前运维入口
 
-当前版本 v0.1.4 / schema42，精确验证见[验收](<RELEASE-0.1.4.md>)。用户已启用的邮件 revision4 / 代次及秘密摘要保留，新安装默认关闭。
+当前版本 v0.1.5 / schema42，精确验证见[验收](<RELEASE-0.1.5.md>)。用户已启用的邮件 revision4 / 代次及秘密摘要保留，新安装默认关闭。
 
 邮件使用独立 `/email`；SMTP / POP3 需要验证 TLS / 强制 STARTTLS，HMAC 文本生成不寄出 / 入队，连接检查不投递。每次保存会更新配置代次、重建基线，不能为升级或刷新而保存默认值。详见[邮件操作](<EMAIL.md>)。
 
@@ -66,9 +66,9 @@ QQ 确认认证失效后，系统自动退出失效旧登录态并通过公开 N
 
 ## English
 
-### v0.1.4 current operations entry
+### v0.1.5 current operations entry
 
-Current version is v0.1.4 / schema42; see [acceptance](<RELEASE-0.1.4.md>) for verified scope. Preserve enabled mail configuration, revision3 / generation and secret-set state. Fresh configuration alone defaults off.
+Current version is v0.1.5 / schema42; see [acceptance](<RELEASE-0.1.5.md>) for verified scope. Preserve enabled mail configuration, revision3 / generation and secret-set state. Fresh configuration alone defaults off.
 
 Mail uses independent `/email`, validated TLS / mandatory STARTTLS for SMTP / POP3, a generator that neither sends nor enqueues, and a non-delivery connection check. Saving changes generation and resets the baseline; never save defaults to upgrade or refresh. See [mail operations](<EMAIL.md>).
 

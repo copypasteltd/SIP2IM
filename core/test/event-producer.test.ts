@@ -42,6 +42,7 @@ it('requests a recheck after commit even for a history-only snapshot', async () 
       'BEGIN',
       expect.stringMatching(/^SELECT id FROM device WHERE/),
       expect.stringMatching(/^INSERT INTO device_event/),
+      expect.stringMatching(/^INSERT INTO device_status/),
       expect.stringMatching(/^SELECT 1 WHERE/),
       expect.stringMatching(/^SELECT 1 FROM device_event/),
       'COMMIT',

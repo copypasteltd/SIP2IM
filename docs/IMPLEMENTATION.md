@@ -4,7 +4,14 @@
 
 ## 简体中文
 
-### v0.1.4 当前生产与服务短信修复
+### v0.1.5 当前生产与观测时钟修复
+
+v0.1.5 修复设备秒级快钟导致 probe / 必需权限状态投影陈旧：≤5 秒偏差仅截断当前投影时间，保留原始设备时间、原权限数组、排序和同时间 first-wins；大幅未来、重复和延迟不洗新，不回放旧短信。Core1734通过/9条件跳过，Web428、Protocol43、QQ与演示148通过；真实PG时差矩阵、新装/升级，Linux/Windows各61项、同Linux38项业务检查通过。正式Android0.1.5/code9本轮177测试通过，Lint0错误/51警告，原证书签名；仅版本元数据，手机保持已授权更新的0.1.4/code8同签名调试修复版。本轮未再更新手机或发送真实短信。 [验收](<RELEASE-0.1.5.md>) · [时钟证据](<incidents/20261205-probe-clock-skew.md>)。
+
+- 只处理新 status.snapshot 的当前投影。入口时刻与原事件首次接收时间的较早者界定最大正偏差，SQL 保留接收微秒精度；设备 raw payload / device_ts / probedAt 不变，observed_at 永不晚于 received_at。
+- 缓存probe按原始时间严格递增；同normalized时间允许更新的原始FAIL覆盖，raw相同first-wins。权限数组独立于旧SIM gate投影，超界旧快照不能阻止新拒绝权限。
+
+### v0.1.4 历史基线与服务短信修复
 
 v0.1.4 修复 MIUI 服务短信权限漏检与 QQ 新短信首次转发的健康探测竞态；不补发旧验证码。实际 Node 22.23.5：Core 1718 通过 / 8 条件跳过，Web 428、Protocol 43、QQ + 演示 148 通过；最终 Linux / Windows 各 61 原生检查、同 Linux 38 合成业务检查、PostgreSQL 42 迁移新装 / 升级通过。正式 Android 0.1.4 / code8 共 177 测试通过，Lint 0 errors / 51 warnings，原证书签名及版本核验通过。 生产邮件 revision4、配对及业务记录保持；当前手机旧 debug code3 未更新，新自然服务短信端到端仍待观察。 详见[事件复盘](<incidents/20261205-sms-receive-forwarding.md>)与[本版验收](<RELEASE-0.1.4.md>)。
 
@@ -266,7 +273,14 @@ Telegram 文本配对默认关闭。只有私有配置明确启用适配器和 `
 
 ## English
 
-### v0.1.4 current production and service-SMS fix
+### v0.1.5 current production and observation clocks
+
+v0.1.5 fixes stale probe/required-permission projections caused by a slightly fast device clock. At most5s skew clamps projection time only, retaining raw device times, permission arrays, ordering and first-wins ties; large-future timestamps, duplicates and delay never launder freshness or replay SMS. Core1734 passed/9 conditional skips; Web428, Protocol43, QQ/demo148, real-PG clock matrices/fresh/upgrade, native Linux/Windows61 each and Linux business38 passed. Official Android0.1.5/code9 passed177 tests and Lint0errors/51warnings with the original signer; version metadata only. The phone remains on the approved same-signer debug repair0.1.4/code8; no further phone update or real SMS probe occurred. [Acceptance](<RELEASE-0.1.5.md>) · [Incident](<incidents/20261205-probe-clock-skew.md>).
+
+- New snapshots alone project current state. The earlier of ingress time and original first receipt bounds positive skew; SQL retains receipt microseconds. Raw payload/device_ts/probedAt are untouched, and observed_at never exceeds received_at.
+- Original probe time must advance; a later original FAIL at equal normalized time can update, while equal raw time remains first-wins. Permission arrays project independently of the legacy SIM gate; out-of-bound snapshots cannot block a new denial.
+
+### v0.1.4 historical service-SMS baseline
 
 v0.1.4 fixes missing MIUI service-SMS prerequisite checks and QQ health-observation races during first forwarding of new SMS; old OTPs are never resent. Actual Node 22.23.5: Core 1718 passed / 8 conditional skips; Web 428, Protocol 43 and QQ + demo 148 passed. Final Linux / Windows binaries passed 61 native checks each; the same Linux binary passed 38 synthetic business checks, and PostgreSQL 42-migration fresh install / upgrade passed. Official Android 0.1.4 / code8 passed 177 tests, Lint (0 errors / 51 warnings), original-certificate signing and version verification. Production mail revision4, pairing and business records remain; the phone still runs old debug code3, and future natural service-SMS end-to-end delivery remains unverified. See [incident](<incidents/20261205-sms-receive-forwarding.md>) and [acceptance](<RELEASE-0.1.4.md>).
 

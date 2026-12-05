@@ -4,18 +4,18 @@
 
 ## 简体中文
 
-### v0.1.4 最终证据
+### v0.1.5 最终证据
 
-v0.1.4 修复 MIUI 服务短信权限漏检与 QQ 新短信首次转发的健康探测竞态；不补发旧验证码。实际 Node 22.23.5：Core 1718 通过 / 8 条件跳过，Web 428、Protocol 43、QQ + 演示 148 通过；最终 Linux / Windows 各 61 原生检查、同 Linux 38 合成业务检查、PostgreSQL 42 迁移新装 / 升级通过。正式 Android 0.1.4 / code8 共 177 测试通过，Lint 0 errors / 51 warnings，原证书签名及版本核验通过。 生产邮件 revision4、配对及业务记录保持；当前手机旧 debug code3 未更新，新自然服务短信端到端仍待观察。
+v0.1.5 修复设备秒级快钟导致 probe / 必需权限状态投影陈旧：≤5 秒偏差仅截断当前投影时间，保留原始设备时间、原权限数组、排序和同时间 first-wins；大幅未来、重复和延迟不洗新，不回放旧短信。Core1734通过/9条件跳过，Web428、Protocol43、QQ与演示148通过；真实PG时差矩阵、新装/升级，Linux/Windows各61项、同Linux38项业务检查通过。正式Android0.1.5/code9本轮177测试通过，Lint0错误/51警告，原证书签名；仅版本元数据，手机保持已授权更新的0.1.4/code8同签名调试修复版。本轮未再更新手机或发送真实短信。 [验收 / Acceptance](<RELEASE-0.1.5.md>)。
 
-v0.1.4 fixes missing MIUI service-SMS prerequisite checks and QQ health-observation races during first forwarding of new SMS; old OTPs are never resent. Actual Node 22.23.5: Core 1718 passed / 8 conditional skips; Web 428, Protocol 43 and QQ + demo 148 passed. Final Linux / Windows binaries passed 61 native checks each; the same Linux binary passed 38 synthetic business checks, and PostgreSQL 42-migration fresh install / upgrade passed. Official Android 0.1.4 / code8 passed 177 tests, Lint (0 errors / 51 warnings), original-certificate signing and version verification. Production mail revision4, pairing and business records remain; the phone still runs old debug code3, and future natural service-SMS end-to-end delivery remains unverified.
+v0.1.5 fixes stale probe/required-permission projections caused by a slightly fast device clock. At most5s skew clamps projection time only, retaining raw device times, permission arrays, ordering and first-wins ties; large-future timestamps, duplicates and delay never launder freshness or replay SMS. Core1734 passed/9 conditional skips; Web428, Protocol43, QQ/demo148, real-PG clock matrices/fresh/upgrade, native Linux/Windows61 each and Linux business38 passed. Official Android0.1.5/code9 passed177 tests and Lint0errors/51warnings with the original signer; version metadata only. The phone remains on the approved same-signer debug repair0.1.4/code8; no further phone update or real SMS probe occurred. [验收 / Acceptance](<RELEASE-0.1.5.md>)。
 
-v0.1.4 的精确测试与资产范围见[本版验收](<RELEASE-0.1.4.md>)和[发行说明](<RELEASE-NOTES-0.1.4.md>)；源码以不可变 tag / release-input.json、归档以 SHA256SUMS 识别，生产与正式资产身份分别核对，历史发行保留。
+v0.1.5 的精确测试与资产范围见[本版验收](<RELEASE-0.1.5.md>)和[发行说明](<RELEASE-NOTES-0.1.5.md>)；源码以不可变 tag / release-input.json、归档以 SHA256SUMS 识别，生产与正式资产身份分别核对，历史发行保留。
 
-- [ ] 五个 v0.1.4 主资产及 SHA256SUMS / release-input.json / release-apk.json / notices 同源、摘要与下载复核；保留旧 v0.1.1 immutable 资产。
+- [ ] 五个 v0.1.5 主资产及 SHA256SUMS / release-input.json / release-apk.json / notices 同源、摘要与下载复核；保留旧 v0.1.1 immutable 资产。
 - [x] 原生 PostgreSQL 42 迁移新装 / 旧版本升级各通过，保留用户启用的邮件 revision3 / 代次和秘密摘要。
-- [x] MIUI 服务短信权限精确观察 / 定点修复 / 有效读回、当前收信诊断；QQ busy 与硬围栏分离、稳定身份与最多 1 秒首次交接等待、显式策略重验、强负面 / 不明交接不重试。
-- [x] 新正式APK0.1.4/code8重新构建、同证书签名/Lint/包名和版本核验通过；包含服务短信权限修复及当前接收诊断；本轮未安装或升级用户手机。
+- [x] 有界快钟规范化当前probe及必需权限投影，保留原始时间 / 数组、first receipt / 原始排序 / 同时间first-wins；超界 / duplicate / 缓存不洗新，原SMS不补发。
+- [x] 新正式APK0.1.5/code9重新构建、同证书签名/Lint/包名和版本核验通过；仅版本元数据变化、沿用原正式证书；本轮未再次更新手机，手机保持0.1.4/code8。
 - [ ] 核对最终生产源码 / schema42 / 备份 / 线上读回与正式资产身份后记录发布及部署；自动退出失效 QQ 旧会话无需手动解绑，扫码由用户完成，不声明真实消息 / SMS / 电话通过。
 
 ### v0.1.1 历史基线（不作为 v0.1.2 最终验收）
@@ -41,14 +41,14 @@ v0.1.4 的精确测试与资产范围见[本版验收](<RELEASE-0.1.4.md>)和[�
 
 ## English
 
-### v0.1.4 final gates (release owner updates)
+### v0.1.5 final gates (release owner updates)
 
-See [v0.1.4 acceptance](<RELEASE-0.1.4.md>) and [notes](<RELEASE-NOTES-0.1.4.md>) for exact verified scope. Identify source with the immutable tag / release-input.json and assets with SHA256SUMS; verify final production and formal asset identity separately, preserving historical releases.
+See [v0.1.5 acceptance](<RELEASE-0.1.5.md>) and [notes](<RELEASE-NOTES-0.1.5.md>) for exact verified scope. Identify source with the immutable tag / release-input.json and assets with SHA256SUMS; verify final production and formal asset identity separately, preserving historical releases.
 
-- [ ] Verify five v0.1.4 main assets, SHA256SUMS / release-input.json / release-apk.json / notices, exact hashes and downloads; retain immutable v0.1.1 assets.
+- [ ] Verify five v0.1.5 main assets, SHA256SUMS / release-input.json / release-apk.json / notices, exact hashes and downloads; retain immutable v0.1.1 assets.
 - [x] Native PostgreSQL 42-migration fresh install / old-version upgrade each passed; preserve enabled mail config, revision3 / generation and secret-set state.
 - [x] Verify one automatic public worker rebuild / fresh QR, operationId / latch, startup exact retirement audit, locally unsent claim races and no uncertain-handoff repeat; live browser automatically displayed a fresh 256×256 PNG.
-- [x] Official Android 0.1.4 / code8 passed unchanged-certificate signing / Lint / package / version checks; metadata only, no phone install or upgrade.
+- [x] Official Android 0.1.5 / code9 passed unchanged-certificate signing / Lint / package / version checks; metadata only, no phone install or upgrade.
 - [ ] Confirm final production source / schema42 / backup / live readback and formal asset identity before recording publication and deployment; invalid-session retirement needs no manual logout or unpairing, scanning remains the user’s action, and no real message / SMS / call claim follows.
 
 ### v0.1.1 historical baseline (not v0.1.2 final acceptance)
@@ -135,7 +135,7 @@ From the repository root, run `python -B -m doctest docs/RELEASE-CHECKLIST.md`. 
 >>> root = Path.cwd().resolve()
 >>> docs = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md",
 ...         "docs/IMPLEMENTATION.md", "docs/USAGE.md", "docs/VERIFICATION.md", "docs/RELEASE-CHECKLIST.md",
-...         "docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.4.md", "docs/RELEASE-NOTES-0.1.4.md")
+...         "docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.5.md", "docs/RELEASE-NOTES-0.1.5.md")
 >>> link_pattern = re.compile(r"\[[^]\n]+\]\(([^()\n]+)\)")
 >>> heading_pattern = re.compile(r"^#{1,6} (.+)$", re.M)
 >>> def slug(heading):
@@ -162,7 +162,7 @@ From the repository root, run `python -B -m doctest docs/RELEASE-CHECKLIST.md`. 
 >>> issues
 []
 >>> readme = (root / "README.md").read_text(encoding="utf-8")
->>> references = {"docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.4.md", "docs/RELEASE-NOTES-0.1.4.md"}
+>>> references = {"docs/INSTALL.md", "docs/QUICKSTART.md", "docs/RELEASE-0.1.5.md", "docs/RELEASE-NOTES-0.1.5.md"}
 >>> targets = {urlsplit(link.strip("<>" )).path for link in link_pattern.findall(readme)}
 >>> references.issubset(targets)
 True

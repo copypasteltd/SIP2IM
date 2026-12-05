@@ -4,6 +4,12 @@
 
 ## 简体中文
 
+### 0.1.5 · 2026-12-05 · 秒级时差与当前收信状态
+
+- 修复自然快照已receive=ok但投影仍陈旧：小幅正时差≤5秒仅规范当前probe与必需权限投影，原始时间 / 数组 / 历史不改。首次接收锚与入口约束防等待洗白，保留乱序、同时间first-wins、legacy poison修复及超界拒绝。
+- v0.1.5 修复设备秒级快钟导致 probe / 必需权限状态投影陈旧：≤5 秒偏差仅截断当前投影时间，保留原始设备时间、原权限数组、排序和同时间 first-wins；大幅未来、重复和延迟不洗新，不回放旧短信。Core1734通过/9条件跳过，Web428、Protocol43、QQ与演示148通过；真实PG时差矩阵、新装/升级，Linux/Windows各61项、同Linux38项业务检查通过。正式Android0.1.5/code9本轮177测试通过，Lint0错误/51警告，原证书签名；仅版本元数据，手机保持已授权更新的0.1.4/code8同签名调试修复版。本轮未再更新手机或发送真实短信。
+- 线上新自然快照已验证：原始快钟约0.77秒保留，probe / permissions规范时间≤原接收时间且当前fresh；邮件revision4及业务配对数据保留，不重启QQ/NapCat。[验收](<docs/RELEASE-0.1.5.md>) · [发行说明](<docs/RELEASE-NOTES-0.1.5.md>)。
+
 ### 0.1.4 · 2026-12-05 · 服务短信权限与 QQ 首次转发竞态
 
 - 区分普通 RECEIVE_SMS 与 MIUI OP_READ_NOTIFICATION_SMS：仅实际映射匹配才定点读后修、有效回读，未知不冒绿；四语当前权限与接收解析固定诊断，无正文日志、READ_SMS、角色切换或旧短信补抓。
@@ -459,6 +465,12 @@
 发布记录以本次构建和测试证据为准。跨版本迁移、真机、真实平台与电话音频分别验收。[本版实测记录](docs/VERIFICATION.md) · [验收清单](docs/RELEASE-CHECKLIST.md)
 
 ## English
+
+### 0.1.5 · 2026-12-05 · Small clock skew and current receive status
+
+- Fix fresh receive=ok snapshots leaving stale projections. Bounded positive skew≤5s normalizes probe/required-permission projections only; raw times/arrays/history remain intact. Ingress and first receipt prevent delayed freshness laundering; ordering, first-wins, legacy-poison recovery and out-of-bound refusal remain.
+- v0.1.5 fixes stale probe/required-permission projections caused by a slightly fast device clock. At most5s skew clamps projection time only, retaining raw device times, permission arrays, ordering and first-wins ties; large-future timestamps, duplicates and delay never launder freshness or replay SMS. Core1734 passed/9 conditional skips; Web428, Protocol43, QQ/demo148, real-PG clock matrices/fresh/upgrade, native Linux/Windows61 each and Linux business38 passed. Official Android0.1.5/code9 passed177 tests and Lint0errors/51warnings with the original signer; version metadata only. The phone remains on the approved same-signer debug repair0.1.4/code8; no further phone update or real SMS probe occurred.
+- A new natural production snapshot retained about0.77s raw skew while projected probe/permissions were receipt-bounded and fresh; mailrevision4, pairing/business data preserved. QQ/NapCat not restarted. [Acceptance](<docs/RELEASE-0.1.5.md>) · [Notes](<docs/RELEASE-NOTES-0.1.5.md>).
 
 ### 0.1.4 · 2026-12-05 · Service-SMS access and QQ first-forward races
 
